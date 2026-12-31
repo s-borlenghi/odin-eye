@@ -1,0 +1,30 @@
+/** Writes addresses, sizes and dates. */
+
+/** The full address, as other tools show it. The image base is hexadecimal text. */
+export function fullAddress(address: number, imageBase: string, addressSize: number): string {
+  const bits = addressSize * 8;
+  const place = BigInt.asUintN(bits, BigInt(`0x${imageBase}`) + BigInt(address));
+  return place.toString(16).padStart(8, '0');
+}
+
+export function hex(value: number, digits = 1): string {
+  return value.toString(16).padStart(digits, '0');
+}
+
+export function size(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 ** 2) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
+}
+
+export function count(value: number): string {
+  return value.toLocaleString('en');
+}
+
+/** The build date. Many compilers write a fingerprint there instead, which gives a strange year. */
+export function buildDate(seconds: number, now = Date.now()): string {
+  const time = seconds * 1000;
+  if (seconds === 0) return 'not given';
+  if (time < Date.UTC(1993, 0) || time > now) return 'not a real date';
+  return new Date(time).toISOString().slice(0, 10);
+}

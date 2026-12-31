@@ -1,0 +1,42 @@
+import { useCallback } from 'react';
+import { api } from '../api.ts';
+import { LongList } from '../components/LongList.tsx';
+import { hex } from '../lib/format.ts';
+import { useChunks } from '../useChunks.ts';
+import { useProgram } from '../workspace.ts';
+
+const ROW = 16;
+
+/** The bytes of the file. */
+export function BytesPage() {
+  const { overview, view, full, report } = useProgram();
+  const rows = Math.ceil(overview.size / ROW);
+  const read = useCallback((first: number, count: number) => (
+    api.readBytes(first * ROW, count * ROW)
+  ), []);
+  const { get, want } = useChunks(rows, read, report);
+  const position = view.position ?? 0;
+  const target = Math.floor(position / ROW);
+  return (
+    <div className="card fill">
+      <header><h2>Bytes</h2><p className="muted">Position in the file, address in memory, bytes and letters.</p></header>
+      <LongList label="Bytes" count={rows} rowHeight={22} target={target} onSeen={want} row={(place) => {
+        const row = get(place);
+        return (
+          <div key={place} className={place === target && view.position !== undefined ? 'line selected' : 'line'} role="listitem">
+            <span className="position">{hex(place * ROW, 8)}</span>
+            {row && <>
+              <span className="address">{row.address === null ? '–' : full(row.address)}</span>
+              <span className="byte-row">
+                {row.bytes.split(' ').map((byte, column) => (
+                  <span key={column} className={place * ROW + column === view.position ? 'here' : byte === '00' ? 'zero' : ''}>{byte}</span>
+                ))}
+              </span>
+              <span className="letters">{row.text}</span>
+            </>}
+          </div>
+        );
+      }} />
+    </div>
+  );
+}

@@ -2,25 +2,31 @@
 
 use std::fmt::Write;
 
-use odin_eye::pe::{self, Error, Function, Header, Kind, Library, Machine, Section};
+use odin_eye::analysis::{Program, find_signs};
+use odin_eye::pe::{self, Error, Export, Function, Header, Kind, Library, Machine, Section};
 
 use crate::options::Options;
 
-pub fn write(bytes: &[u8], options: &Options) -> Result<String, Error> {
-    let header = Header::read(bytes)?;
+pub fn write(bytes: Vec<u8>, options: &Options) -> Result<String, Error> {
+    let header = Header::read(&bytes)?;
     let mut parts = Vec::new();
 
     if options.header {
         parts.push(header_text(&header, bytes.len()));
     }
-    if options.sections || options.imports {
-        let sections = pe::read_sections(bytes, &header)?;
-        if options.sections {
-            parts.push(sections_text(&sections));
-        }
-        if options.imports {
-            parts.push(imports_text(&pe::read_imports(bytes, &header, &sections)?));
-        }
+    let sections = pe::read_sections(&bytes, &header)?;
+    let layout = pe::Layout::new(&sections);
+    if options.sections {
+        parts.push(sections_text(&sections));
+    }
+    if options.imports {
+        parts.push(imports_text(&pe::read_imports(&bytes, &header, &layout)?));
+    }
+    if options.exports {
+        parts.push(exports_text(&pe::read_exports(&bytes, &header, &layout)?));
+    }
+    if options.signs {
+        parts.push(signs_text(&Program::read(bytes)?));
     }
     Ok(parts.join("\n"))
 }
@@ -95,6 +101,33 @@ fn imports_text(libraries: &[Library]) -> String {
                 Function::Number(number) => writeln!(text, "    #{number}"),
             };
         }
+    }
+    text
+}
+
+fn exports_text(exports: &[Export]) -> String {
+    let mut text = format!("Exports ({})\n", exports.len());
+    for export in exports {
+        let name = export.name.as_deref().unwrap_or("(no name)");
+        let _ = match &export.forward {
+            Some(other) => writeln!(text, "  #{:<5} {name} -> {other}", export.number),
+            None => writeln!(
+                text,
+                "  #{:<5} {name} at {:#x}",
+                export.number, export.address
+            ),
+        };
+    }
+    text
+}
+
+fn signs_text(program: &Program) -> String {
+    let signs = find_signs(program);
+    let mut text = format!("Signs ({})\n", signs.len());
+    for sign in signs {
+        let _ = writeln!(text, "  {:?}: {}", sign.level, sign.title);
+        let _ = writeln!(text, "    {}", sign.reason);
+        let _ = writeln!(text, "    Found: {}", sign.found.join(", "));
     }
     text
 }

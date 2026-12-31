@@ -1,0 +1,86 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { buildDate, fullAddress, size } from '../src/lib/format.ts';
+import { type Box, layOut, toPath } from '../src/lib/graph.ts';
+import { back, forward, start, visit } from '../src/lib/history.ts';
+import { scrollTo, seenRows } from '../src/lib/window.ts';
+
+test('addresses keep all 64 bits', () => {
+  assert.equal(fullAddress(0x1000, '140000000', 8), '140001000');
+  assert.equal(fullAddress(0x1000, 'fffff80000000000', 8), 'fffff80000001000');
+  assert.equal(fullAddress(0x1000, '400000', 4), '00401000');
+  assert.equal(fullAddress(0x2000, 'fffff000', 4), '00001000');
+});
+
+test('sizes and dates are readable', () => {
+  assert.equal(size(1536), '1.5 KB');
+  assert.equal(buildDate(0), 'not given');
+  assert.equal(buildDate(1_700_000_000), '2023-11-14');
+  assert.equal(buildDate(0xffff_ffff, 0), 'not a real date');
+});
+
+test('history goes back and forward', () => {
+  let history = visit(visit(start('a'), 'b'), 'c');
+  history = back(back(back(history)));
+  assert.equal(history.now, 'a');
+  history = forward(history);
+  assert.equal(history.now, 'b');
+  assert.deepEqual(visit(history, 'd').next, []);
+});
+
+test('only the rows that can be seen are drawn', () => {
+  const seen = seenRows(1000, 20, 200, 2000);
+  assert.ok(seen.first <= 100 && seen.end >= 110 && seen.end - seen.first < 40);
+  assert.equal(seen.top, seen.first * 20);
+});
+
+test('very long lists reach their first and last row', () => {
+  const count = 5_000_000;
+  const { height } = seenRows(count, 24, 600, 0);
+  assert.ok(height <= 15_000_000);
+  assert.equal(seenRows(count, 24, 600, 0).first, 0);
+  assert.equal(seenRows(count, 24, 600, height - 600).end, count);
+  for (const row of [0, 1234567, count - 1]) {
+    const seen = seenRows(count, 24, 600, scrollTo(row, count, 24, 600));
+    assert.ok(seen.first <= row && row < seen.end, `row ${row}`);
+  }
+});
+
+const box = (...ways: Box['ways'][number][]): Box => ({ width: 100, height: 40, ways });
+
+function overlaps(boxes: Box[]): boolean {
+  const places = layOut(boxes).boxes;
+  return boxes.some((a, i) => boxes.some((b, j) => i < j
+    && places[i]!.x < places[j]!.x + b.width && places[j]!.x < places[i]!.x + a.width
+    && places[i]!.y < places[j]!.y + b.height && places[j]!.y < places[i]!.y + a.height));
+}
+
+test('a branch stands under its condition and joins below', () => {
+  const boxes = [box([2, 'yes'], [1, 'no']), box([3, 'jump']), box([3, 'next']), box()];
+  const { boxes: places, lines } = layOut(boxes);
+  assert.equal(places[1]!.y, places[2]!.y);
+  assert.ok(places[0]!.y < places[1]!.y && places[1]!.y < places[3]!.y);
+  assert.equal(lines.length, 4);
+  assert.ok(!overlaps(boxes));
+});
+
+test('loops lead back up', () => {
+  const { lines } = layOut([box([1, 'next']), box([1, 'yes'], [2, 'no']), box([0, 'jump'])]);
+  const loops = lines.filter((line) => line.isBack);
+  assert.equal(loops.length, 2);
+  for (const { points } of loops) assert.ok(points.at(-1)!.y < points[0]!.y);
+  assert.match(toPath(loops[0]!.points), /^M/);
+});
+
+test('large graphs do not overlap and do not take long', () => {
+  const boxes = Array.from({ length: 600 }, (_, i) => {
+    const ways: Box['ways'][number][] = [];
+    if (i + 1 < 600) ways.push([i + 1, 'no']);
+    if (i % 3 === 0) ways.push([(i * 7) % 600, 'yes']);
+    return box(...ways);
+  });
+  const begin = performance.now();
+  assert.ok(!overlaps(boxes));
+  assert.ok(performance.now() - begin < 5000);
+  assert.deepEqual(layOut([]).boxes, []);
+});

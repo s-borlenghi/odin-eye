@@ -2,13 +2,22 @@
 //!
 //! The map of the format: <https://learn.microsoft.com/windows/win32/debug/pe-format>
 
-mod bytes;
+pub(crate) mod bytes;
 mod error;
+mod exports;
+mod function_table;
 mod headers;
 mod imports;
+mod layout;
+mod names;
+mod relocations;
 mod sections;
 
 pub use error::Error;
-pub use headers::{Header, Kind, Machine};
+pub use exports::{Export, read_exports};
+pub use function_table::{TableEntry, read_function_table};
+pub use headers::{Directory, Header, Kind, Machine};
 pub use imports::{Function, Library, read_imports};
-pub use sections::{Section, file_position_of, read_sections};
+pub use layout::Layout;
+pub use relocations::read_relocations;
+pub use sections::{Section, read_sections};

@@ -1,0 +1,72 @@
+//! The file that is open now.
+
+use std::path::{Path, PathBuf};
+use std::sync::RwLock;
+
+use odin_eye::analysis::Program;
+use sha2::{Digest, Sha256};
+
+use crate::notes::Notes;
+
+const BIGGEST_FILE: u64 = 1 << 30;
+
+/// What all commands share. Reading is possible at the same time, changing is not.
+#[derive(Default)]
+pub struct State(RwLock<Option<Session>>);
+
+pub struct Session {
+    pub path: PathBuf,
+    /// The fingerprint of the file. Notes belong to it, wherever the file is.
+    pub sha256: String,
+    pub program: Program,
+    pub notes: Notes,
+    /// Library and function of each import, so that they have one number.
+    pub imports: Vec<(u32, u32)>,
+}
+
+impl State {
+    pub fn read<T>(&self, use_it: impl FnOnce(&Session) -> Result<T, String>) -> Result<T, String> {
+        let session = self.0.read().unwrap_or_else(|broken| broken.into_inner());
+        use_it(session.as_ref().ok_or("No file is open.")?)
+    }
+
+    pub fn change<T>(
+        &self,
+        use_it: impl FnOnce(&mut Session) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let mut session = self.0.write().unwrap_or_else(|broken| broken.into_inner());
+        use_it(session.as_mut().ok_or("No file is open.")?)
+    }
+
+    pub fn replace(&self, session: Session) {
+        *self.0.write().unwrap_or_else(|broken| broken.into_inner()) = Some(session);
+    }
+}
+
+impl Session {
+    pub fn open(path: &Path, notes_folder: &Path) -> Result<Session, String> {
+        let size = std::fs::metadata(path).map_err(|e| e.to_string())?.len();
+        if size > BIGGEST_FILE {
+            return Err("The file is bigger than 1 GB.".to_string());
+        }
+        let bytes = std::fs::read(path).map_err(|error| error.to_string())?;
+        let sha256 = format!("{:x}", Sha256::digest(&bytes));
+        let mut program = Program::read(bytes).map_err(|error| error.to_string())?;
+
+        let notes = Notes::load(notes_folder, &sha256)?;
+        for (&address, name) in &notes.names {
+            program.set_name(address, Some(name.clone()));
+        }
+        let mut imports = Vec::new();
+        for (library, entry) in program.imports.iter().enumerate() {
+            imports.extend((0..entry.functions.len()).map(|place| (library as u32, place as u32)));
+        }
+        Ok(Session {
+            path: path.to_path_buf(),
+            sha256,
+            program,
+            notes,
+            imports,
+        })
+    }
+}

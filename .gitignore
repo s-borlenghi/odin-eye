@@ -1,1 +1,13 @@
-/target
+target/
+node_modules/
+app/dist/
+app/src-tauri/gen/
+
+# Private things and real programs do not belong in this public repository.
+.env
+.claude/settings.local.json
+*.exe
+*.dll
+*.sys
+*.pdb
+*.dmp

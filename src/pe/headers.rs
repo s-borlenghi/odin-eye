@@ -12,14 +12,23 @@ const PE_POSITION: usize = 0x3C;
 // Distances from the PE header.
 const MACHINE: usize = 4;
 const SECTION_COUNT: usize = 6;
+const TIME: usize = 8;
 const OPTIONAL_SIZE: usize = 20;
+const FLAGS: usize = 22;
 const OPTIONAL_HEADER: usize = 24;
 
 // Distances from the optional header.
 const START_ADDRESS: usize = 16;
 
-/// The import list is the second entry of the table of directories.
-const IMPORT_ENTRY: usize = 1;
+/// This flag says that the file is a library and not a program.
+const IS_LIBRARY: u16 = 0x2000;
+
+// The places of the lists in the table of directories.
+const EXPORTS: usize = 0;
+const IMPORTS: usize = 1;
+const FUNCTION_TABLE: usize = 3;
+const RELOCATIONS: usize = 5;
+const DOTNET: usize = 14;
 const DIRECTORY_SIZE: usize = 8;
 
 #[derive(Debug, PartialEq)]
@@ -29,14 +38,34 @@ pub struct Header {
     pub machine: Machine,
     pub kind: Kind,
     pub section_count: u16,
+    /// When it was built, in seconds since 1970. Many compilers write something else here.
+    pub time: u32,
+    pub is_library: bool,
     /// Where the section table is in the file.
     pub section_table: usize,
     /// Where the program would like to be in memory.
     pub image_base: u64,
     /// Where it starts to run, counted from the image base. 0 if it does not.
     pub start_address: u32,
-    /// Where the import list is, counted from the image base. `None` if there is none.
-    pub import_address: Option<u32>,
+    pub exports: Option<Directory>,
+    pub imports: Option<Directory>,
+    pub function_table: Option<Directory>,
+    pub relocations: Option<Directory>,
+    /// Present if the program is made for .NET; then the machine code is only a small starter.
+    pub dotnet: Option<Directory>,
+}
+
+/// Where a list is, counted from the image base.
+#[derive(Debug, PartialEq, Clone, Copy)]
+pub struct Directory {
+    pub address: u32,
+    pub size: u32,
+}
+
+impl Directory {
+    pub fn contains(&self, address: u32) -> bool {
+        address >= self.address && address - self.address < self.size
+    }
 }
 
 impl Header {
@@ -55,17 +84,27 @@ impl Header {
         let section_count = read_u16(bytes, position + SECTION_COUNT).ok_or(Error::TooShort)?;
         let optional_size = read_u16(bytes, position + OPTIONAL_SIZE).ok_or(Error::TooShort)?;
 
+        let time = read_u32(bytes, position + TIME).ok_or(Error::TooShort)?;
+        let flags = read_u16(bytes, position + FLAGS).ok_or(Error::TooShort)?;
+
         let optional = position + OPTIONAL_HEADER;
         let kind = Kind::from_number(read_u16(bytes, optional).ok_or(Error::TooShort)?)?;
+        let directory = |entry| read_directory(bytes, optional, kind, entry);
 
         Ok(Header {
             position,
             machine: Machine::from_number(machine),
             section_count,
+            time,
+            is_library: flags & IS_LIBRARY != 0,
             section_table: optional + optional_size as usize,
             image_base: read_image_base(bytes, optional, kind).ok_or(Error::TooShort)?,
             start_address: read_u32(bytes, optional + START_ADDRESS).ok_or(Error::TooShort)?,
-            import_address: read_import_address(bytes, optional, kind)?,
+            exports: directory(EXPORTS)?,
+            imports: directory(IMPORTS)?,
+            function_table: directory(FUNCTION_TABLE)?,
+            relocations: directory(RELOCATIONS)?,
+            dotnet: directory(DOTNET)?,
             kind,
         })
     }
@@ -78,20 +117,26 @@ fn read_image_base(bytes: &[u8], optional: usize, kind: Kind) -> Option<u64> {
     }
 }
 
-fn read_import_address(bytes: &[u8], optional: usize, kind: Kind) -> Result<Option<u32>, Error> {
+fn read_directory(
+    bytes: &[u8],
+    optional: usize,
+    kind: Kind,
+    entry: usize,
+) -> Result<Option<Directory>, Error> {
     let directories = match kind {
         Kind::Bits32 => optional + 96,
         Kind::Bits64 => optional + 112,
     };
     // The number of directories stands directly before them.
     let count = read_u32(bytes, directories - 4).ok_or(Error::TooShort)?;
-    if count as usize <= IMPORT_ENTRY {
+    if count as usize <= entry {
         return Ok(None);
     }
 
-    let entry = directories + IMPORT_ENTRY * DIRECTORY_SIZE;
-    let address = read_u32(bytes, entry).ok_or(Error::TooShort)?;
-    Ok(if address == 0 { None } else { Some(address) })
+    let start = directories + entry * DIRECTORY_SIZE;
+    let address = read_u32(bytes, start).ok_or(Error::TooShort)?;
+    let size = read_u32(bytes, start + 4).ok_or(Error::TooShort)?;
+    Ok((address != 0).then_some(Directory { address, size }))
 }
 
 /// Whether addresses have 32 or 64 bits. The format calls it PE32 and PE32+.
@@ -107,6 +152,14 @@ impl Kind {
             0x010B => Ok(Kind::Bits32),
             0x020B => Ok(Kind::Bits64),
             other => Err(Error::UnknownKind(other)),
+        }
+    }
+
+    /// How many bytes an address has.
+    pub fn address_size(self) -> usize {
+        match self {
+            Kind::Bits32 => 4,
+            Kind::Bits64 => 8,
         }
     }
 }
@@ -146,7 +199,7 @@ mod tests {
         assert_eq!(header.section_count, 1);
         assert_eq!(header.image_base, 0x1_4000_0000);
         assert_eq!(header.start_address, 0x1234);
-        assert_eq!(header.import_address, Some(0x1000));
+        assert_eq!(header.imports.unwrap().address, 0x1000);
     }
 
     #[test]
@@ -156,7 +209,7 @@ mod tests {
         assert_eq!(header.machine, Machine::X86);
         assert_eq!(header.kind, Kind::Bits32);
         assert_eq!(header.image_base, 0x40_0000);
-        assert_eq!(header.import_address, Some(0x1000));
+        assert_eq!(header.imports.unwrap().address, 0x1000);
     }
 
     #[test]

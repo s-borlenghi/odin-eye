@@ -1,0 +1,202 @@
+//! Everything that is known about one file.
+
+use std::collections::HashMap;
+
+use super::code::{Code, is_readable, read_code};
+use super::texts::{MOST_TEXTS, Text, find_texts, text_at};
+use crate::pe::{
+    Error, Export, Function, Header, Layout, Library, Section, read_exports, read_imports,
+    read_sections,
+};
+
+pub struct Program {
+    pub bytes: Vec<u8>,
+    pub header: Header,
+    pub sections: Vec<Section>,
+    pub layout: Layout,
+    pub imports: Vec<Library>,
+    pub exports: Vec<Export>,
+    pub texts: Vec<Text>,
+    pub code: Code,
+    /// What could not be read. Malware is often damaged on purpose; the rest is still useful.
+    pub problems: Vec<String>,
+    /// Names from the file.
+    names: HashMap<u32, String>,
+    /// Names that the user gave. They count more.
+    given_names: HashMap<u32, String>,
+}
+
+impl Program {
+    pub fn read(bytes: Vec<u8>) -> Result<Program, Error> {
+        if u32::try_from(bytes.len()).is_err() {
+            return Err(Error::TooBig);
+        }
+        let header = Header::read(&bytes)?;
+        let sections = read_sections(&bytes, &header)?;
+        let layout = Layout::new(&sections);
+
+        let mut problems = Vec::new();
+        let imports = read_imports(&bytes, &header, &layout).unwrap_or_else(|error| {
+            problems.push(format!("The import list cannot be read: {error}."));
+            Vec::new()
+        });
+        let exports = read_exports(&bytes, &header, &layout).unwrap_or_else(|error| {
+            problems.push(format!("The export list cannot be read: {error}."));
+            Vec::new()
+        });
+        if !is_readable(&header) {
+            problems.push("Only code for Intel and AMD processors can be shown.".to_string());
+        }
+
+        let code = read_code(&bytes, &header, &sections, &layout, &exports);
+        let texts = find_texts(&bytes, |text| {
+            let address = layout.address_of(text.position);
+            address.is_none_or(|address| !code.has_instructions(address, text.size()))
+        });
+        if texts.len() == MOST_TEXTS {
+            problems.push(format!("Only the first {MOST_TEXTS} texts are shown."));
+        }
+        let mut program = Program {
+            texts,
+            bytes,
+            header,
+            sections,
+            layout,
+            imports,
+            exports,
+            code,
+            problems,
+            names: HashMap::new(),
+            given_names: HashMap::new(),
+        };
+        program.names = program.find_names();
+        Ok(program)
+    }
+
+    fn find_names(&self) -> HashMap<u32, String> {
+        let mut names = HashMap::new();
+        for library in &self.imports {
+            for (place, function) in library.functions.iter().enumerate() {
+                let name = match function {
+                    Function::Name(name) => name.clone(),
+                    Function::Number(number) => format!("{}#{number}", library.name),
+                };
+                names.insert(library.slot(place, self.header.kind), name);
+            }
+        }
+
+        // Small functions that only jump to an import take its name.
+        for function in &self.code.functions {
+            let references = self.code.references_from(function.start, function.end);
+            let is_jump = function.end - function.start <= 8;
+            if let ([only], true) = (references, is_jump)
+                && let Some(name) = names.get(&only.to)
+                && only.from == function.start
+                && only.kind == super::ReferenceKind::Jump
+            {
+                names.insert(function.start, name.clone());
+            }
+        }
+
+        if self.header.start_address != 0 {
+            names.insert(self.header.start_address, "start".to_string());
+        }
+        for export in self.exports.iter().filter(|e| e.forward.is_none()) {
+            if let Some(name) = &export.name {
+                names.insert(export.address, name.clone());
+            }
+        }
+        names
+    }
+
+    /// The name of exactly this address, if it has one.
+    pub fn name_of(&self, address: u32) -> Option<String> {
+        let name = self.given_names.get(&address);
+        if let Some(name) = name.or_else(|| self.names.get(&address)) {
+            return Some(name.clone());
+        }
+        let function = self.code.function_at(address)?;
+        let kind = if function.is_part { "part" } else { "sub" };
+        let place = self.header.image_base.wrapping_add(address.into());
+        (function.start == address).then(|| format!("{kind}_{place:x}"))
+    }
+
+    /// Gives an address a name, or takes it back.
+    pub fn set_name(&mut self, address: u32, name: Option<String>) {
+        match name {
+            Some(name) => self.given_names.insert(address, name),
+            None => self.given_names.remove(&address),
+        };
+    }
+
+    /// The text that stands at an address.
+    pub fn text_at(&self, address: u32) -> Option<Text> {
+        let position = self.layout.position_of(address)?;
+        text_at(&self.texts, position.try_into().ok()?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::analysis::code::testing::code_file;
+    use crate::pe::Kind;
+    use crate::pe::bytes::testing::small_file;
+
+    #[test]
+    fn names_come_from_the_file_or_the_user() {
+        // call 1110; ret; ...; 1110: jmp [first import]
+        let mut code = vec![0xE8, 0x0B, 0, 0, 0, 0xC3];
+        code.resize(0x10, 0xCC);
+        code.extend([0xFF, 0x25, 0x6A, 0xFF, 0xFF, 0xFF]);
+        let mut program = Program::read(code_file(Kind::Bits64, &code)).unwrap();
+
+        assert_eq!(program.name_of(0x1080).as_deref(), Some("Open"));
+        assert_eq!(program.name_of(0x1088).as_deref(), Some("test.dll#7"));
+        assert_eq!(program.name_of(0x1100).as_deref(), Some("start"));
+        assert_eq!(program.name_of(0x1110).as_deref(), Some("Open"));
+        assert_eq!(program.name_of(0x1101), None);
+
+        program.set_name(0x1100, Some("first".to_string()));
+        assert_eq!(program.name_of(0x1100).as_deref(), Some("first"));
+        program.set_name(0x1100, None);
+        assert_eq!(program.name_of(0x1100).as_deref(), Some("start"));
+    }
+
+    #[test]
+    fn letters_in_the_code_are_no_texts() {
+        // Five times `push rax`, which is the letter P, and then a text that nothing runs.
+        let program = Program::read(code_file(Kind::Bits64, b"PPPPP\xC3Hello")).unwrap();
+        let texts = program.texts.iter();
+        let texts: Vec<_> = texts.map(|text| text.read(&program.bytes, 100)).collect();
+        assert!(texts.contains(&"Hello".to_string()));
+        assert!(!texts.iter().any(|text| text.starts_with('P')));
+    }
+
+    #[test]
+    fn damaged_lists_are_reported_and_the_rest_is_shown() {
+        let mut bytes = small_file(Kind::Bits64);
+        bytes[0x20E] = 0xFF;
+        let program = Program::read(bytes).unwrap();
+        assert_eq!(program.problems.len(), 1);
+        assert_eq!(program.sections.len(), 1);
+    }
+
+    #[test]
+    fn damaged_files_never_crash() {
+        let good = code_file(Kind::Bits64, &[0xE8, 0, 0, 0, 0, 0xC3]);
+        for place in 0..good.len() {
+            for value in [0x00, 0x01, 0x7F, 0x80, 0xFF] {
+                let mut bytes = good.clone();
+                bytes[place] = value;
+                if let Ok(program) = Program::read(bytes) {
+                    let _ = crate::analysis::find_signs(&program);
+                    for function in &program.code.functions {
+                        let _ = crate::analysis::list_function(&program, *function);
+                    }
+                }
+            }
+            let _ = Program::read(good[..place].to_vec());
+        }
+    }
+}

@@ -9,11 +9,30 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  # The library and the command line tool.
+  tool:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
       - run: rustup update stable --no-self-update
-      - run: cargo fmt --check
+      - run: cargo fmt --all --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
+
+  # The desktop app. Its page is built first, because it becomes a part of the program.
+  app:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: rustup update stable --no-self-update
+      - run: npm ci
+        working-directory: app
+      - run: npm test
+        working-directory: app
+      - run: npm run build
+        working-directory: app
+      - run: cargo clippy -p odin-eye-app --all-targets -- -D warnings
+      - run: cargo test -p odin-eye-app

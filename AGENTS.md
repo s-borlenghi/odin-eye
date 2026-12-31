@@ -1,6 +1,6 @@
 # odin-eye
 
-A small command line tool and Rust library that shows what is inside Windows program files, for people who want a quick first look before they open a disassembler.
+A desktop app, command line tool and Rust library that show what is inside Windows program files, for people who want to understand a program or find out whether it is harmful. It only reads files.
 
 ## Roles
 - **The engineer** makes the decisions, writes new code and core logic, builds, tests, does the QA and commits.
@@ -18,7 +18,10 @@ A small command line tool and Rust library that shows what is inside Windows pro
 - No file may crash the tool. Read bytes only through `src/pe/bytes.rs`, and return an `Error` instead of `unwrap` or `bytes[..]`. Tests may use both.
 - Limit everything whose size comes from the file.
 - Text from a file is escaped before it is printed: it could send commands to the terminal.
-- The library in `src/pe/` prints nothing. Only the program does.
+- The library in `src/` prints nothing and knows nothing about the app. Only `src/main.rs` and `src/report.rs` print.
+- Work on a whole file takes O(n) or O(n log n) steps, and a question about one address O(log n). Say it in a comment where it is not obvious.
+- The page in `app/src` shows text from a file only as text, never as HTML.
+- Nothing goes to the internet before the user has seen it and pressed Send. No keys, file names or folders in it.
 - No dependencies without a decision in `docs/decisions.md`.
 - Tests use small invented files. Never add real programs, or names and paths from them.
 
@@ -35,21 +38,42 @@ A small command line tool and Rust library that shows what is inside Windows pro
 |---|---|
 | `src/pe/bytes.rs` | Reads numbers from bytes; also the small invented file for the tests |
 | `src/pe/headers.rs` | What the file is and which machine it is for |
-| `src/pe/sections.rs` | The section table; turns a memory address into a file position |
+| `src/pe/sections.rs` | The section table |
+| `src/pe/layout.rs` | Turns a memory address into a file position and back |
+| `src/pe/names.rs` | Reads names, and limits how much memory they take |
 | `src/pe/imports.rs` | The libraries and functions that a program asks for |
+| `src/pe/exports.rs` | The functions that a library offers |
+| `src/pe/function_table.rs` | Where the functions of 64-bit programs start and end |
+| `src/pe/relocations.rs` | The places in data that hold an address |
 | `src/pe/error.rs` | What can be wrong with a file |
+| `src/analysis/program.rs` | Everything that is known about one file, and its names |
+| `src/analysis/code.rs` | Finds functions, and who refers to what |
+| `src/analysis/listing.rs` | The lines of one function, and the ways through it |
+| `src/analysis/texts.rs` | Finds readable texts |
+| `src/analysis/search.rs` | Searches for bytes, texts and numbers |
+| `src/analysis/signs.rs` | What is unusual, and why it matters |
 | `src/options.rs` | Reads the command line |
 | `src/report.rs` | Turns the result into text |
 | `src/main.rs` | Connects them and sets the exit code |
 | `tests/program.rs` | Runs the finished program |
+| `app/src-tauri/src/` | The app behind the window: `commands.rs` answers the page, `lists.rs` the long lists, `notes.rs` stores names and comments, `assistant.rs` asks the AI |
+| `app/src/` | The page: `workspace.ts` is what all parts share, `api.ts` all questions to the app, `lib/` logic without a window, then `components/`, `pages/` and `styles/` |
 
 ## Commands
 ```
 cargo run -- <file>
 cargo test
 cargo fmt
-cargo clippy --all-targets -- -D warnings
+cargo clippy --workspace --all-targets -- -D warnings
 ```
+In `app/`:
+```
+npx tauri dev
+npm test
+npm run build
+cargo test -p odin-eye-app
+```
+The app only compiles after `npm run build`.
 
 ## Read only when needed
 - `docs/state.md`: where we are and the next steps

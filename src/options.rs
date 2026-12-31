@@ -12,10 +12,12 @@ Options:
   --header     show only the header
   --sections   show only the sections
   --imports    show only the libraries and functions the program asks for
+  --exports    show only the functions the file offers to others
+  --signs      show only what is unusual about the file
   --help       show this text
   --version    show the version
 
-The first three can be combined. Without them, everything is shown.
+The first five can be combined. Without them, everything is shown.
 Exit codes: 0 fine, 1 the file cannot be read, 2 wrong options.
 ";
 
@@ -32,10 +34,13 @@ pub struct Options {
     pub header: bool,
     pub sections: bool,
     pub imports: bool,
+    pub exports: bool,
+    pub signs: bool,
 }
 
 pub fn read(words: impl Iterator<Item = OsString>) -> Result<Command, String> {
     let (mut header, mut sections, mut imports) = (false, false, false);
+    let (mut exports, mut signs) = (false, false);
     let mut path = None;
 
     for word in words {
@@ -45,6 +50,8 @@ pub fn read(words: impl Iterator<Item = OsString>) -> Result<Command, String> {
             Some("--header") => header = true,
             Some("--sections") => sections = true,
             Some("--imports") => imports = true,
+            Some("--exports") => exports = true,
+            Some("--signs") => signs = true,
             Some(other) if other.starts_with('-') => {
                 return Err(format!("unknown option {other}"));
             }
@@ -53,12 +60,14 @@ pub fn read(words: impl Iterator<Item = OsString>) -> Result<Command, String> {
         }
     }
 
-    let everything = !(header || sections || imports);
+    let everything = !(header || sections || imports || exports || signs);
     Ok(Command::Inspect(Options {
         path: path.ok_or("no file was given")?,
         header: header || everything,
         sections: sections || everything,
         imports: imports || everything,
+        exports: exports || everything,
+        signs: signs || everything,
     }))
 }
 
@@ -77,6 +86,8 @@ mod tests {
             header: true,
             sections: true,
             imports: true,
+            exports: true,
+            signs: true,
         };
         assert_eq!(read_words(&["a.exe"]), Ok(Command::Inspect(expected)));
     }
@@ -88,6 +99,8 @@ mod tests {
             header: false,
             sections: false,
             imports: true,
+            exports: false,
+            signs: false,
         };
         let command = read_words(&["--imports", "a.exe"]);
         assert_eq!(command, Ok(Command::Inspect(expected)));

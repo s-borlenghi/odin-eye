@@ -1,0 +1,66 @@
+import { useEffect, useState } from 'react';
+import { api, type FunctionView, type Link, type Reference } from '../api.ts';
+import { count, size } from '../lib/format.ts';
+import { useWorkspace } from '../workspace.ts';
+
+type Props = {
+  code: FunctionView;
+  /** The address whose uses are shown: where the selected line leads, or else the function. */
+  subject: { address: number; name: string };
+  onRename(): void;
+};
+
+/** The panel beside the code: who uses what. */
+export function Details({ code, subject, onRename }: Props) {
+  const { full, goTo, version, report, show } = useWorkspace();
+  const [references, setReferences] = useState<{ total: number; rows: Reference[] }>();
+
+  useEffect(() => {
+    let isOld = false;
+    api.readReferences(subject.address)
+      .then((found) => { if (!isOld) setReferences(found); }, report);
+    return () => { isOld = true; };
+  }, [subject.address, version, report]);
+
+  return (
+    <div className="details">
+      <section>
+        <h2 title={code.name}>{code.name}</h2>
+        <p className="muted">{full(code.start)} · {size(code.end - code.start)} · {count(code.lines.length)} lines</p>
+        <div className="buttons">
+          <button onClick={onRename}>Rename</button>
+          <button className="main" onClick={() => show({ page: 'assistant' })}>Ask AI</button>
+        </div>
+      </section>
+      <section>
+        <h3>Uses of {subject.name} <small>{count(references?.total ?? 0)}</small></h3>
+        <ul>
+          {references?.rows.map(({ from, name, kind }) => (
+            <li key={`${from} ${kind}`}>
+              <button title={full(from)} onClick={() => void goTo(from)}><i>{kind}</i>{name}</button>
+            </li>
+          ))}
+        </ul>
+        {references && references.total > references.rows.length
+          && <p className="muted">Only the first {count(references.rows.length)} are shown.</p>}
+      </section>
+      <Links title="Called by" links={code.callers} />
+      <Links title="Calls" links={code.callees} />
+    </div>
+  );
+}
+
+function Links({ title, links }: { title: string; links: Link[] }) {
+  const { goTo, full } = useWorkspace();
+  if (links.length === 0) return null;
+  return (
+    <section>
+      <h3>{title} <small>{links.length}</small></h3>
+      <ul>
+        {links.map(({ address, name }) => (
+          <li key={address}><button title={full(address)} onClick={() => void goTo(address)}>{name}</button></li>
+        ))}
+      </ul>
+    </section>
+  );
+}

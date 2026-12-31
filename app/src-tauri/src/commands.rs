@@ -1,0 +1,271 @@
+//! What the page can ask for. All of it runs beside the window, so the window never stands still.
+
+use std::path::Path;
+
+use odin_eye::analysis::{Pattern, ReferenceKind};
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Manager};
+
+use crate::lists::{self, List, Order, Row};
+use crate::session::{Session, State};
+use crate::views::{FunctionView, Overview, hex, name_at};
+
+const MOST_REFERENCES: usize = 2000;
+const MOST_HITS: usize = 5000;
+const MOST_BYTES: usize = 64 * 1024;
+
+#[tauri::command(async)]
+pub fn open_file(
+    app: AppHandle,
+    state: tauri::State<State>,
+    path: &str,
+) -> Result<Overview, String> {
+    let folder = app
+        .path()
+        .app_data_dir()
+        .map_err(|error| error.to_string())?;
+    let session = Session::open(Path::new(path), &folder.join("notes"))?;
+    let overview = Overview::new(&session);
+    state.replace(session);
+    Ok(overview)
+}
+
+#[tauri::command(async)]
+pub fn find_rows(
+    state: tauri::State<State>,
+    list: List,
+    query: &str,
+    order: Order,
+    backwards: bool,
+) -> Result<Vec<u32>, String> {
+    state.read(|session| Ok(lists::find(session, list, query, order, backwards)))
+}
+
+#[tauri::command(async)]
+pub fn read_rows(
+    state: tauri::State<State>,
+    list: List,
+    numbers: Vec<u32>,
+) -> Result<Vec<Row>, String> {
+    state.read(|session| Ok(lists::read(session, list, &numbers)))
+}
+
+/// The function around an address, or nothing if there is none.
+#[tauri::command(async)]
+pub fn read_function(
+    state: tauri::State<State>,
+    address: u32,
+) -> Result<Option<FunctionView>, String> {
+    state.read(|session| {
+        let function = session.program.code.function_at(address);
+        Ok(function.map(|function| FunctionView::new(session, function)))
+    })
+}
+
+#[derive(Serialize)]
+pub struct References {
+    total: usize,
+    rows: Vec<ReferenceRow>,
+}
+
+#[derive(Serialize)]
+struct ReferenceRow {
+    from: u32,
+    name: String,
+    kind: &'static str,
+}
+
+#[tauri::command(async)]
+pub fn read_references(state: tauri::State<State>, address: u32) -> Result<References, String> {
+    state.read(|session| {
+        let references = session.program.code.references_to(address);
+        let rows = references.iter().take(MOST_REFERENCES);
+        Ok(References {
+            total: references.len(),
+            rows: rows
+                .map(|reference| ReferenceRow {
+                    from: reference.from,
+                    name: name_at(session, reference.from),
+                    kind: match reference.kind {
+                        ReferenceKind::Call => "call",
+                        ReferenceKind::Jump => "jump",
+                        ReferenceKind::Address => "address",
+                        ReferenceKind::Data => "data",
+                    },
+                })
+                .collect(),
+        })
+    })
+}
+
+#[derive(Serialize)]
+pub struct ByteRow {
+    position: u32,
+    address: Option<u32>,
+    bytes: String,
+    text: String,
+}
+
+/// Rows with 16 bytes each.
+#[tauri::command(async)]
+pub fn read_bytes(
+    state: tauri::State<State>,
+    position: usize,
+    count: usize,
+) -> Result<Vec<ByteRow>, String> {
+    state.read(|session| {
+        let program = &session.program;
+        let rest = program.bytes.get(position..).unwrap_or_default();
+        let rows = rest[..rest.len().min(count).min(MOST_BYTES)].chunks(16);
+        let row = |(number, bytes): (usize, &[u8])| {
+            let position = (position + number * 16) as u32;
+            let letter = |&byte: &u8| match byte {
+                b' '..=b'~' => byte as char,
+                _ => '.',
+            };
+            ByteRow {
+                position,
+                address: program.layout.address_of(position),
+                bytes: hex(bytes),
+                text: bytes.iter().map(letter).collect(),
+            }
+        };
+        Ok(rows.enumerate().map(row).collect())
+    })
+}
+
+/// A place in the file.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Place {
+    position: Option<usize>,
+    address: Option<u32>,
+    /// The code there can be shown.
+    is_code: bool,
+}
+
+/// Finds what the user typed: an address, with or without the image base, or a name.
+#[tauri::command(async)]
+pub fn go_to(state: tauri::State<State>, text: &str) -> Result<Place, String> {
+    state.read(|session| {
+        let program = &session.program;
+        let text = text.trim();
+        let digits = text.trim_start_matches("0x").trim_start_matches("0X");
+        let number = u64::from_str_radix(digits, 16).ok();
+        let from_number = number.and_then(|number| {
+            let with_base = number.checked_sub(program.header.image_base);
+            let candidates = [with_base, Some(number)].into_iter().flatten();
+            candidates
+                .filter_map(|address| u32::try_from(address).ok())
+                .find(|&address| program.layout.position_of(address).is_some())
+        });
+        let address = find_name(session, text).or(from_number);
+        let address = address.ok_or_else(|| format!("\"{text}\" is no name or address here."))?;
+        Ok(Place {
+            position: program.layout.position_of(address),
+            address: Some(address),
+            is_code: program.code.function_at(address).is_some(),
+        })
+    })
+}
+
+fn find_name(session: &Session, name: &str) -> Option<u32> {
+    let program = &session.program;
+    let given = session.notes.names.iter().find(|(_, given)| *given == name);
+    if let Some((&address, _)) = given {
+        return Some(address);
+    }
+    let functions = program.code.functions.iter().map(|function| function.start);
+    let imports = program.imports.iter().flat_map(|library| {
+        let kind = program.header.kind;
+        (0..library.functions.len()).map(move |place| library.slot(place, kind))
+    });
+    functions
+        .chain(imports)
+        .find(|&address| program.name_of(address).as_deref() == Some(name))
+}
+
+/// What is searched for.
+#[derive(Deserialize, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
+pub enum SearchKind {
+    Bytes,
+    Text,
+    Wide,
+    Int8,
+    Int16,
+    Int32,
+    Int64,
+    Float,
+    Double,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Hits {
+    rows: Vec<Hit>,
+    /// There are more than are shown.
+    is_cut: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Hit {
+    position: u32,
+    address: Option<u32>,
+    name: String,
+    bytes: String,
+    is_code: bool,
+}
+
+#[tauri::command(async)]
+pub fn search(state: tauri::State<State>, kind: SearchKind, query: &str) -> Result<Hits, String> {
+    let pattern = match kind {
+        SearchKind::Bytes => Pattern::from_hex(query),
+        SearchKind::Text => Pattern::from_text(query, false),
+        SearchKind::Wide => Pattern::from_text(query, true),
+        SearchKind::Int8 => Pattern::from_number(query, 1),
+        SearchKind::Int16 => Pattern::from_number(query, 2),
+        SearchKind::Int32 => Pattern::from_number(query, 4),
+        SearchKind::Int64 => Pattern::from_number(query, 8),
+        SearchKind::Float => Pattern::from_decimal(query, 4),
+        SearchKind::Double => Pattern::from_decimal(query, 8),
+    };
+    let pattern = pattern.map_err(|error| format!("Cannot search: {error}."))?;
+    state.read(|session| {
+        let program = &session.program;
+        let mut found = pattern.find(&program.bytes, MOST_HITS + 1);
+        let is_cut = found.len() > MOST_HITS;
+        found.truncate(MOST_HITS);
+        let hit = |&position: &u32| {
+            let address = program.layout.address_of(position);
+            let start = position as usize;
+            let end = (start + pattern.length().max(16)).min(program.bytes.len());
+            Hit {
+                position,
+                address,
+                name: address.map_or(String::new(), |address| name_at(session, address)),
+                bytes: hex(&program.bytes[start..end]),
+                is_code: address.is_some_and(|a| program.code.function_at(a).is_some()),
+            }
+        };
+        Ok(Hits {
+            rows: found.iter().map(hit).collect(),
+            is_cut,
+        })
+    })
+}
+
+#[tauri::command(async)]
+pub fn set_name(state: tauri::State<State>, address: u32, name: &str) -> Result<(), String> {
+    state.change(|session| {
+        let name = session.notes.set_name(address, name)?;
+        session.program.set_name(address, name);
+        Ok(())
+    })
+}
+
+#[tauri::command(async)]
+pub fn set_comment(state: tauri::State<State>, address: u32, comment: &str) -> Result<(), String> {
+    state.change(|session| session.notes.set_comment(address, comment))
+}

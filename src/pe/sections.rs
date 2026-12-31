@@ -43,6 +43,12 @@ impl Section {
         })
     }
 
+    /// Its bytes in the file. A damaged file may have fewer than it says.
+    pub fn bytes<'a>(&self, file: &'a [u8]) -> &'a [u8] {
+        let rest = file.get(self.file_position as usize..).unwrap_or(&[]);
+        &rest[..rest.len().min(self.file_size as usize)]
+    }
+
     pub fn can_read(&self) -> bool {
         self.flags & CAN_READ != 0
     }
@@ -64,17 +70,6 @@ pub fn read_sections(bytes: &[u8], header: &Header) -> Result<Vec<Section>, Erro
         sections.push(Section::read(bytes, start).ok_or(Error::TooShort)?);
     }
     Ok(sections)
-}
-
-/// Where a memory address is in the file. `None` if it is in no section.
-pub fn file_position_of(sections: &[Section], address: u32) -> Option<usize> {
-    for section in sections {
-        if address >= section.address && address - section.address < section.file_size {
-            let distance = address - section.address;
-            return Some(section.file_position as usize + distance as usize);
-        }
-    }
-    None
 }
 
 #[cfg(test)]
@@ -99,16 +94,6 @@ mod tests {
         assert!(sections[0].can_read());
         assert!(!sections[0].can_write());
         assert!(!sections[0].can_run());
-    }
-
-    #[test]
-    fn turns_an_address_into_a_file_position() {
-        let sections = sections();
-
-        assert_eq!(file_position_of(&sections, 0x1000), Some(0x200));
-        assert_eq!(file_position_of(&sections, 0x1010), Some(0x210));
-        assert_eq!(file_position_of(&sections, 0x0FFF), None);
-        assert_eq!(file_position_of(&sections, 0x1000 + 0x200), None);
     }
 
     #[test]

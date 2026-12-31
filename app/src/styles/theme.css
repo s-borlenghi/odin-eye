@@ -1,0 +1,85 @@
+/* Colours, sizes and the look of simple elements. Everything else uses the names defined here. */
+
+:root {
+  /* From deep violet to warm yellow. */
+  --violet: #7b208f;
+  --magenta: #c9349b;
+  --pink: #f36a78;
+  --orange: #ff9b55;
+  --yellow: #ffb458;
+  --dusk: linear-gradient(90deg, var(--magenta), var(--pink), var(--orange), var(--yellow));
+  --warm: linear-gradient(90deg, #fb7572, var(--orange), var(--yellow));
+
+  --page: #13071f;
+  --card: #200d35;
+  --well: #12061d;
+  --raised: #3a1a5e;
+  --line: #4a2470;
+  --glass: #13071fc7;
+  --text: #fdf3f6;
+  --soft-text: #cfb8df;
+  --good: #79d9a0;
+  --bad: #ff7a90;
+
+  --titlebar: 40px;
+  --sidebar: 196px;
+  --footer: 34px;
+  --gap: 14px;
+  --control: 34px;
+  --round: 9px;
+  --round-card: 14px;
+  --heading: Bahnschrift, "Segoe UI Variable Display", "Segoe UI", sans-serif;
+  --mono: "Cascadia Mono", Consolas, monospace;
+
+  color-scheme: dark;
+  color: var(--text);
+  background: var(--page);
+  font: 14px/1.45 "Segoe UI Variable Text", "Segoe UI", sans-serif;
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0; overflow: hidden;
+  background: radial-gradient(120% 90% at 100% 100%, #7b208f66, transparent 65%),
+    linear-gradient(160deg, var(--page), #2a0f4d);
+}
+button, input, select, textarea { font: inherit; margin: 0; }
+h1, h2, h3, p, ul, dl, dd { margin: 0; padding: 0; }
+ul { list-style: none; }
+h1, h2, h3, button { font-family: var(--heading); letter-spacing: .02em; }
+h2 { font-size: 1.15rem; font-weight: 700; line-height: 1.25; }
+h3 { font-size: .9rem; color: var(--soft-text); }
+small { font-size: .8rem; color: var(--soft-text); }
+:focus-visible { outline: 2px solid var(--yellow); outline-offset: 1px; }
+::selection { background: var(--magenta); color: var(--text); }
+::-webkit-scrollbar { width: 12px; height: 12px; }
+::-webkit-scrollbar-thumb { background: var(--line); border: 3px solid transparent; border-radius: 6px; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background-color: var(--violet); }
+::-webkit-scrollbar-corner { background: none; }
+
+.muted { color: var(--soft-text); }
+.mono { font-family: var(--mono); font-size: .92em; overflow-wrap: anywhere; }
+.bad { color: var(--bad); }
+
+button {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  height: var(--control); padding: 0 15px; border: 1px solid #ffffff30; border-radius: var(--round);
+  cursor: pointer; color: var(--text); background: #ffffff12; font-weight: 600;
+  transition: background .12s, color .12s, filter .12s;
+}
+button:hover:not(:disabled) { background: #ffffff2b; }
+button:disabled { cursor: default; opacity: .45; }
+button.main { border: 0; color: #2a0b3a; background: var(--warm); font-weight: 700; }
+button.main:hover:not(:disabled) { background: var(--warm); filter: brightness(1.12); }
+button.big { height: 44px; padding: 0 28px; justify-self: start; font-size: 1.1rem; }
+button.link { height: auto; padding: 0; border: 0; background: none; color: var(--yellow); font: inherit; }
+button.link:hover:not(:disabled) { background: none; text-decoration: underline; }
+
+input, select, textarea {
+  width: 100%; height: var(--control); padding: 0 11px; color: inherit; background: var(--well);
+  border: 1px solid var(--line); border-radius: var(--round);
+}
+input::placeholder { color: #a78bbb; }
+textarea { height: auto; padding: 10px 12px; resize: vertical; font: 12.5px/1.5 var(--mono); }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

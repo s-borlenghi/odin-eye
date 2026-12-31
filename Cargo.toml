@@ -1,13 +1,23 @@
+[workspace]
+members = ["app/src-tauri"]
+# `cargo test` and `cargo run` mean the library and the command line tool. The desktop app needs
+# its web page to be built first; see README.md.
+default-members = ["."]
+
 [package]
 name = "odin-eye"
 version = "0.1.0"
 edition = "2024"
-description = "Looks inside Windows program files: header, sections and imported functions."
+description = "Looks inside Windows program files: header, sections, functions, texts and machine code."
 license = "MIT"
 readme = "README.md"
-keywords = ["pe", "exe", "dll", "reverse-engineering", "imports"]
+keywords = ["pe", "exe", "dll", "reverse-engineering", "disassembler"]
 categories = ["command-line-utilities", "parser-implementations"]
 # Only for people who work on the project, not for those who use it.
-exclude = [".claude", ".github", "docs", "AGENTS.md", "CLAUDE.md"]
+exclude = [".claude", ".github", "app", "docs", "AGENTS.md", "CLAUDE.md"]
 
 [dependencies]
+iced-x86 = { version = "1.21", default-features = false, features = ["std", "decoder", "instr_info", "intel"] }
+
+[profile.release]
+lto = "thin"

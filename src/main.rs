@@ -36,7 +36,7 @@ fn main() -> ExitCode {
 /// Reads everything first, so that a damaged file gives an error and not half a report.
 fn inspect(options: &Options) -> Result<String, Box<dyn std::error::Error>> {
     let bytes = std::fs::read(&options.path)?;
-    Ok(report::write(&bytes, options)?)
+    Ok(report::write(bytes, options)?)
 }
 
 fn print(text: &str) -> io::Result<()> {

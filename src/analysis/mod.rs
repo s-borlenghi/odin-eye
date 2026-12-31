@@ -1,0 +1,18 @@
+//! Finds out what is in a program: functions, texts, who uses what, and warning signs.
+//!
+//! Everything is prepared once, in O(n) steps for a file of n bytes, plus sorting. After that each
+//! question is a binary search. All addresses are counted from the image base.
+
+mod code;
+mod listing;
+mod program;
+mod search;
+mod signs;
+mod texts;
+
+pub use code::{Code, Function, Reference, ReferenceKind};
+pub use listing::{Block, Line, Listing, Part, PartKind, Way, WayKind, list_function};
+pub use program::Program;
+pub use search::{Pattern, PatternError};
+pub use signs::{Level, Sign, find_signs, randomness};
+pub use texts::{Text, find_texts, text_at};

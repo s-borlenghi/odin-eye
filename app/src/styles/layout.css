@@ -1,0 +1,50 @@
+/* The frame of the window: title bar, side menu, page and status bar. */
+
+.titlebar {
+  position: fixed; z-index: 2; inset: 0 0 auto; height: var(--titlebar); display: flex; align-items: center; gap: 4px;
+  background: var(--glass); border-bottom: 1px solid var(--line); user-select: none;
+}
+.brand { display: flex; align-items: center; gap: 9px; width: calc(var(--sidebar) - 14px); padding-left: 14px; font-weight: 600; }
+.brand img { width: 20px; height: 20px; pointer-events: none; }
+.titlebar .icon {
+  width: 44px; height: 100%; padding: 0; border: 0; border-radius: 0; background: none;
+  font: 10px "Segoe Fluent Icons", "Segoe MDL2 Assets";
+}
+.titlebar .icon:hover:not(:disabled) { background: var(--raised); }
+.titlebar .close:hover:not(:disabled) { background: #c42b45; }
+.titlebar form { flex: 0 1 380px; margin-left: 6px; }
+.titlebar input, .titlebar .open { height: 28px; }
+.titlebar .open { margin-right: 8px; }
+.space { flex: 1; align-self: stretch; }
+
+aside {
+  position: fixed; z-index: 1; inset: var(--titlebar) auto 0 0; width: var(--sidebar);
+  display: flex; flex-direction: column; padding: 20px 0; user-select: none;
+  background: var(--glass); border-right: 1px solid #ffffff1f;
+}
+aside > img { width: 76px; height: 76px; align-self: center; }
+h1 {
+  margin-top: 10px; text-align: center; font-size: 1.45rem; text-transform: uppercase; letter-spacing: .1em;
+  color: transparent; background: var(--dusk); background-clip: text;
+}
+.motto { margin: 2px 0 20px; text-align: center; color: var(--soft-text); font-size: .82rem; }
+nav { display: flex; flex-direction: column; gap: 3px; padding: 0 12px; }
+nav button {
+  height: 38px; justify-content: space-between; border: 0; background: none;
+  color: var(--soft-text); font-size: 1.05rem;
+}
+nav button:hover:not(:disabled) { color: var(--text); background: #ffffff14; }
+nav button[aria-current] { color: var(--text); background: linear-gradient(90deg, #c9349b8c, #7b208f4d); }
+
+main {
+  position: fixed; inset: var(--titlebar) 0 var(--footer) var(--sidebar); padding: 16px;
+  display: flex; flex-direction: column; gap: var(--gap); min-height: 0;
+}
+.scroll { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--gap); overflow-y: auto; scrollbar-gutter: stable; }
+
+footer {
+  position: fixed; inset: auto 0 0 var(--sidebar); height: var(--footer); padding: 0 16px;
+  display: flex; align-items: center; gap: 12px; font-size: .85rem; color: var(--soft-text);
+  background: var(--glass); border-top: 1px solid var(--line);
+}
+footer p { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

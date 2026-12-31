@@ -1,0 +1,146 @@
+//! The long lists: functions, texts, imports and exports.
+//!
+//! A list can have a million rows, so the page gets it in two steps. First only the numbers of the
+//! rows that fit, in order: O(n), or O(n log n) if they are sorted. Then, while the user scrolls,
+//! the contents of the few rows that can be seen.
+
+use odin_eye::pe::Function;
+use serde::{Deserialize, Serialize};
+
+use crate::session::Session;
+
+const LONGEST_TEXT: usize = 400;
+const MOST_ROWS_AT_ONCE: usize = 1000;
+
+#[derive(Deserialize, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
+pub enum List {
+    Functions,
+    Texts,
+    Imports,
+    Exports,
+}
+
+#[derive(Deserialize, Clone, Copy, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Order {
+    /// As in the file, by address.
+    Place,
+    Name,
+    Size,
+    Uses,
+}
+
+#[derive(Serialize)]
+pub struct Row {
+    /// Missing if it is not in memory while the program runs.
+    address: Option<u32>,
+    name: String,
+    detail: String,
+    size: u32,
+    /// How many places refer to it.
+    uses: usize,
+}
+
+/// The numbers of all rows whose name contains `query`, in upper or lower case.
+pub fn find(session: &Session, list: List, query: &str, order: Order, backwards: bool) -> Vec<u32> {
+    let program = &session.program;
+    let count = match list {
+        List::Functions => program.code.functions.len(),
+        List::Texts => program.texts.len(),
+        List::Imports => session.imports.len(),
+        List::Exports => program.exports.len(),
+    };
+    let query = query.trim().to_lowercase();
+    let mut rows: Vec<u32> = (0..count as u32).collect();
+    if !query.is_empty() {
+        rows.retain(|&number| {
+            row(session, list, number).is_some_and(|row| {
+                row.name.to_lowercase().contains(&query)
+                    || row.detail.to_lowercase().contains(&query)
+            })
+        });
+    }
+
+    // Each key is made once for each row, not for each comparison.
+    match order {
+        Order::Place => {}
+        Order::Name => rows.sort_by_cached_key(|&number| {
+            row(session, list, number).map(|row| row.name.to_lowercase())
+        }),
+        Order::Size => {
+            rows.sort_by_cached_key(|&number| row(session, list, number).map(|row| row.size));
+        }
+        Order::Uses => {
+            rows.sort_by_cached_key(|&number| row(session, list, number).map(|row| row.uses));
+        }
+    }
+    if backwards {
+        rows.reverse();
+    }
+    rows
+}
+
+pub fn read(session: &Session, list: List, numbers: &[u32]) -> Vec<Row> {
+    let numbers = numbers.iter().take(MOST_ROWS_AT_ONCE);
+    numbers
+        .filter_map(|&number| row(session, list, number))
+        .collect()
+}
+
+fn row(session: &Session, list: List, number: u32) -> Option<Row> {
+    let program = &session.program;
+    let place = number as usize;
+    let uses = |address| program.code.references_to(address).len();
+    Some(match list {
+        List::Functions => {
+            let function = program.code.functions.get(place)?;
+            Row {
+                address: Some(function.start),
+                name: program.name_of(function.start)?,
+                detail: String::new(),
+                size: function.end - function.start,
+                uses: uses(function.start),
+            }
+        }
+        List::Texts => {
+            let text = program.texts.get(place)?;
+            let address = program.layout.address_of(text.position);
+            Row {
+                address,
+                name: text.read(&program.bytes, LONGEST_TEXT),
+                detail: if text.wide { "wide" } else { "" }.to_string(),
+                size: text.length,
+                uses: address.map_or(0, uses),
+            }
+        }
+        List::Imports => {
+            let &(library, place) = session.imports.get(place)?;
+            let library = program.imports.get(library as usize)?;
+            let address = library.slot(place as usize, program.header.kind);
+            Row {
+                address: Some(address),
+                name: match library.functions.get(place as usize)? {
+                    Function::Name(name) => name.clone(),
+                    Function::Number(number) => format!("#{number}"),
+                },
+                detail: library.name.clone(),
+                size: 0,
+                uses: uses(address),
+            }
+        }
+        List::Exports => {
+            let export = program.exports.get(place)?;
+            Row {
+                address: export.forward.is_none().then_some(export.address),
+                name: export.name.clone().unwrap_or(format!("#{}", export.number)),
+                detail: match &export.forward {
+                    Some(other) => format!("is {other}"),
+                    None => format!("#{}", export.number),
+                },
+                size: 0,
+                uses: uses(export.address),
+            }
+        }
+    })
+}

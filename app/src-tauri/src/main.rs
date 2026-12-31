@@ -1,0 +1,35 @@
+//! The desktop app: connects the page to the library. The page is in `app/src`.
+
+// No extra console window behind the app.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod assistant;
+mod commands;
+mod lists;
+mod notes;
+mod session;
+mod views;
+
+fn main() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .manage(session::State::default())
+        .invoke_handler(tauri::generate_handler![
+            commands::open_file,
+            commands::find_rows,
+            commands::read_rows,
+            commands::read_function,
+            commands::read_references,
+            commands::read_bytes,
+            commands::go_to,
+            commands::search,
+            commands::set_name,
+            commands::set_comment,
+            assistant::has_key,
+            assistant::set_key,
+            assistant::write_prompt,
+            assistant::ask,
+        ])
+        .run(tauri::generate_context!())
+        .expect("the window could not be opened");
+}

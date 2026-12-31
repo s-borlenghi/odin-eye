@@ -1,0 +1,335 @@
+//! Points out what is unusual about a program, and why it matters.
+//!
+//! A sign is a reason to look closer, never a proof: honest programs use the same functions.
+
+use std::collections::HashSet;
+
+use super::Program;
+use crate::pe::Function;
+
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Clone, Copy)]
+pub enum Level {
+    Note,
+    Look,
+    Warning,
+}
+
+#[derive(Debug)]
+pub struct Sign {
+    pub level: Level,
+    pub title: &'static str,
+    pub reason: &'static str,
+    /// What was found, for example the names of functions.
+    pub found: Vec<String>,
+}
+
+/// A group of functions that together allow something.
+struct Rule {
+    level: Level,
+    title: &'static str,
+    reason: &'static str,
+    /// Without the `A` or `W` at the end that Windows adds for texts.
+    functions: &'static [&'static str],
+    /// How many of them must be there.
+    needed: usize,
+}
+
+const RULES: &[Rule] = &[
+    Rule {
+        level: Level::Warning,
+        title: "Can put code into other programs",
+        reason: "These functions together write to the memory of another program and start code there. Debuggers do this too, but so does malware that hides in other programs.",
+        functions: &[
+            "WriteProcessMemory",
+            "VirtualAllocEx",
+            "CreateRemoteThread",
+            "CreateRemoteThreadEx",
+            "NtWriteVirtualMemory",
+            "NtMapViewOfSection",
+            "NtUnmapViewOfSection",
+            "QueueUserAPC",
+            "SetThreadContext",
+            "RtlCreateUserThread",
+        ],
+        needed: 2,
+    },
+    Rule {
+        level: Level::Look,
+        title: "Can watch the keyboard",
+        reason: "Reading the keys of all windows is needed for shortcuts, and for stealing passwords.",
+        functions: &[
+            "SetWindowsHookEx",
+            "GetAsyncKeyState",
+            "GetRawInputData",
+            "RegisterRawInputDevices",
+        ],
+        needed: 1,
+    },
+    Rule {
+        level: Level::Look,
+        title: "Looks for a debugger",
+        reason: "Programs that do not want to be studied check whether someone is watching them.",
+        functions: &[
+            "CheckRemoteDebuggerPresent",
+            "NtQueryInformationProcess",
+            "NtSetInformationThread",
+            "OutputDebugString",
+        ],
+        needed: 1,
+    },
+    Rule {
+        level: Level::Look,
+        title: "Can start with Windows or as a service",
+        reason: "Services run in the background and come back after a restart.",
+        functions: &["CreateService", "StartService", "ChangeServiceConfig"],
+        needed: 1,
+    },
+    Rule {
+        level: Level::Look,
+        title: "Can take more rights",
+        reason: "Changing its own rights lets a program do what the user normally cannot.",
+        functions: &[
+            "AdjustTokenPrivileges",
+            "ImpersonateLoggedOnUser",
+            "DuplicateTokenEx",
+            "CreateProcessWithToken",
+        ],
+        needed: 1,
+    },
+    Rule {
+        level: Level::Note,
+        title: "Uses the network",
+        reason: "It can send and receive data. Look in the texts for addresses.",
+        functions: &[
+            "InternetOpen",
+            "InternetOpenUrl",
+            "HttpSendRequest",
+            "WinHttpOpen",
+            "WinHttpSendRequest",
+            "URLDownloadToFile",
+            "WSAStartup",
+            "WSASocket",
+            "connect",
+        ],
+        needed: 1,
+    },
+    Rule {
+        level: Level::Note,
+        title: "Encrypts or decrypts",
+        reason: "Normal for safe connections. Together with going through all files it can mean ransomware.",
+        functions: &[
+            "CryptEncrypt",
+            "CryptDecrypt",
+            "BCryptEncrypt",
+            "BCryptDecrypt",
+            "CryptProtectData",
+            "CryptUnprotectData",
+        ],
+        needed: 1,
+    },
+    Rule {
+        level: Level::Note,
+        title: "Can start other programs",
+        reason: "Look in the texts for the commands that it runs.",
+        functions: &["CreateProcess", "ShellExecute", "ShellExecuteEx", "WinExec"],
+        needed: 1,
+    },
+    Rule {
+        level: Level::Note,
+        title: "Changes the registry",
+        reason: "Settings are stored there, and also what starts with Windows.",
+        functions: &[
+            "RegSetValue",
+            "RegSetValueEx",
+            "RegCreateKeyEx",
+            "RegDeleteKey",
+        ],
+        needed: 1,
+    },
+    Rule {
+        level: Level::Note,
+        title: "Looks for functions while it runs",
+        reason: "The import list may not show everything that it uses.",
+        functions: &["GetProcAddress", "LdrGetProcedureAddress"],
+        needed: 1,
+    },
+];
+
+/// Above this, bytes look like chance: they are packed or encrypted.
+const RANDOM: f64 = 7.2;
+const SMALLEST_FOR_RANDOM: usize = 4096;
+
+/// All signs, the most important first.
+pub fn find_signs(program: &Program) -> Vec<Sign> {
+    let mut names = HashSet::new();
+    for library in &program.imports {
+        for function in &library.functions {
+            if let Function::Name(name) = function {
+                names.insert(name.as_str());
+            }
+        }
+    }
+
+    let mut signs: Vec<Sign> = RULES
+        .iter()
+        .filter_map(|rule| {
+            let found = find_functions(&names, rule.functions);
+            (found.len() >= rule.needed).then_some(Sign {
+                level: rule.level,
+                title: rule.title,
+                reason: rule.reason,
+                found,
+            })
+        })
+        .collect();
+    signs.extend(section_signs(program));
+    signs.sort_by_key(|sign| std::cmp::Reverse(sign.level));
+    signs
+}
+
+fn find_functions(names: &HashSet<&str>, wanted: &[&str]) -> Vec<String> {
+    let mut found = Vec::new();
+    for name in wanted {
+        for name in [name.to_string(), format!("{name}A"), format!("{name}W")] {
+            if names.contains(name.as_str()) {
+                found.push(name);
+            }
+        }
+    }
+    found
+}
+
+fn section_signs(program: &Program) -> Vec<Sign> {
+    let mut signs = Vec::new();
+    let mut add = |level, title, reason, found: Vec<String>| {
+        if !found.is_empty() {
+            signs.push(Sign {
+                level,
+                title,
+                reason,
+                found,
+            });
+        }
+    };
+    let names = |wanted: &dyn Fn(&crate::pe::Section) -> bool| {
+        let sections = program.sections.iter().filter(|section| wanted(section));
+        sections.map(|section| section.name.clone()).collect()
+    };
+
+    add(
+        Level::Warning,
+        "Can change its own code",
+        "A part of the file may be both written and run. Packed programs unpack themselves there.",
+        names(&|section| section.can_write() && section.can_run()),
+    );
+    // Sections may share their bytes; reading them again and again would take too long.
+    let mut left = program.bytes.len();
+    let random = program
+        .sections
+        .iter()
+        .filter(|section| {
+            let bytes = section.bytes(&program.bytes);
+            let can_read = bytes.len() <= left;
+            left -= if can_read { bytes.len() } else { 0 };
+            can_read
+                && section.can_run()
+                && bytes.len() >= SMALLEST_FOR_RANDOM
+                && randomness(bytes) > RANDOM
+        })
+        .map(|section| section.name.clone())
+        .collect();
+    add(
+        Level::Warning,
+        "The code looks packed or encrypted",
+        "Its bytes look like chance. What is shown here may be only the part that unpacks the rest.",
+        random,
+    );
+
+    let start = program.header.start_address;
+    let start_section = program
+        .sections
+        .iter()
+        .find(|section| start >= section.address && start - section.address < section.memory_size);
+    if let Some(section) = start_section.filter(|_| start != 0)
+        && !section.can_run()
+    {
+        add(
+            Level::Warning,
+            "Starts in a part that is no code",
+            "Compilers do not do this. The file was probably changed later.",
+            vec![section.name.clone()],
+        );
+    }
+    if program.header.dotnet.is_some() {
+        add(
+            Level::Note,
+            "Made for .NET",
+            "The real code is in another form that is not shown here. Use a tool for .NET, such as ILSpy.",
+            vec!["CLR header".to_string()],
+        );
+    }
+    signs
+}
+
+/// How much the bytes look like chance, from 0 (all the same) to 8. This is Shannon's entropy.
+pub fn randomness(bytes: &[u8]) -> f64 {
+    let mut counts = [0_u64; 256];
+    for &byte in bytes {
+        counts[byte as usize] += 1;
+    }
+    let total = bytes.len() as f64;
+    let used = counts.iter().filter(|&&count| count > 0);
+    used.map(|&count| {
+        let share = count as f64 / total;
+        -share * share.log2()
+    })
+    .sum()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pe::Kind;
+    use crate::pe::Library;
+    use crate::pe::bytes::testing::small_file;
+
+    fn signs(names: &[&str]) -> Vec<Sign> {
+        let mut program = Program::read(small_file(Kind::Bits64)).unwrap();
+        program.header.start_address = 0;
+        program.imports = vec![Library {
+            name: "test.dll".to_string(),
+            functions: names
+                .iter()
+                .map(|n| Function::Name(n.to_string()))
+                .collect(),
+            first_slot: 0,
+        }];
+        find_signs(&program)
+    }
+
+    #[test]
+    fn needs_enough_functions() {
+        assert!(signs(&["Open", "WriteProcessMemory"]).is_empty());
+        let signs = signs(&["CreateProcessW", "WriteProcessMemory", "VirtualAllocEx"]);
+        assert_eq!(signs.len(), 2);
+        assert_eq!(signs[0].level, Level::Warning);
+        assert_eq!(signs[0].found.len(), 2);
+        assert_eq!(signs[1].found, ["CreateProcessW"]);
+    }
+
+    #[test]
+    fn a_start_outside_of_the_code_is_a_sign() {
+        let program = Program::read(small_file(Kind::Bits64)).unwrap();
+        let mut program = program;
+        program.header.start_address = 0x1010;
+        assert_eq!(find_signs(&program)[0].found, [".rdata"]);
+    }
+
+    #[test]
+    fn measures_randomness() {
+        assert_eq!(randomness(&[]), 0.0);
+        assert_eq!(randomness(&[7; 100]), 0.0);
+        let all: Vec<u8> = (0..=255).collect();
+        assert_eq!(randomness(&all), 8.0);
+    }
+}

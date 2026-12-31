@@ -1,0 +1,88 @@
+/* Cards, lists, dialogs and the simple pages. */
+
+.card, .notice {
+  flex: none; padding: 14px 18px; background: var(--card);
+  border: 1px solid var(--line); border-radius: var(--round-card);
+}
+.card { display: grid; gap: 12px; }
+.card.fill { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.card > header { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+.card h2 { overflow-wrap: anywhere; }
+.notice { border-left: 4px solid var(--orange); }
+.notice.error { background: #3d0f2c; border-color: #a3325f; }
+.empty { padding: 24px; }
+.buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.tag { flex: none; padding: 1px 8px; border-radius: 6px; font-size: .8rem; color: var(--text); background: var(--raised); }
+.tag.safe { color: #0f2a1b; background: var(--good); }
+
+.bar { width: 160px; height: 6px; border-radius: 3px; background: #ffffff2e; overflow: hidden; }
+.bar > div { width: 35%; height: 100%; border-radius: 3px; background: var(--dusk); animation: waiting 1.1s ease-in-out infinite alternate; }
+@keyframes waiting { to { margin-left: 65%; } }
+
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.stat { display: grid; padding: 10px 14px; border-radius: var(--round); background: var(--well); }
+.stat strong { font: 700 1.45rem/1.2 var(--heading); font-variant-numeric: tabular-nums; }
+.stat span { color: var(--soft-text); font-size: .84rem; }
+dl { display: grid; grid-template-columns: 130px 1fr; gap: 5px 12px; }
+dt { color: var(--soft-text); }
+dd { overflow-wrap: anywhere; user-select: text; }
+
+.signs { display: grid; gap: 8px; }
+.signs li { display: grid; grid-template-columns: 104px 1fr; gap: 12px; align-items: start; padding: 10px 14px; border-radius: var(--round); background: var(--well); }
+.signs .tag { text-align: center; }
+.signs .warning .tag { color: #3a0713; background: var(--bad); }
+.signs .look .tag { color: #3a1d00; background: var(--yellow); }
+
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th { text-align: left; font-weight: 500; color: var(--soft-text); }
+th, td { padding: 6px 10px 6px 0; border-bottom: 1px solid #4a247080; }
+td { font-family: var(--mono); font-size: .92em; }
+meter { width: 90px; height: 10px; vertical-align: middle; }
+
+.welcome { display: grid; gap: var(--gap); width: min(680px, 100%); margin: auto; }
+.recent { display: grid; gap: 4px; }
+.recent button { width: 100%; height: auto; padding: 8px 12px; display: grid; justify-items: start; text-align: left; border: 0; }
+.recent small { overflow-wrap: anywhere; }
+
+.search { display: flex; gap: 10px; }
+.search select { flex: 0 0 210px; }
+.send { display: flex; align-items: center; gap: 10px; }
+.send small { flex: 1; }
+.send select { width: 230px; }
+.answer { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; line-height: 1.6; }
+
+/* Long lists. Each row has a fixed height, as LongList expects. */
+.long-list { flex: 1; min-height: 0; overflow: auto; outline: none; }
+.row-list { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.filter { position: relative; margin-bottom: 6px; }
+.filter small { position: absolute; right: 12px; top: 8px; }
+.row {
+  display: grid; align-items: center; justify-content: stretch; gap: 12px; width: 100%; height: 28px; padding: 0 10px;
+  border: 0; border-radius: 6px; background: none; text-align: left; font: inherit; letter-spacing: 0;
+}
+.row > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row[aria-current] { background: linear-gradient(90deg, #c9349b66, #7b208f33); }
+.row:disabled { opacity: 1; }
+.row.head { color: var(--soft-text); font-size: .84rem; }
+.row.head button { height: 24px; padding: 0; border: 0; background: none; justify-content: flex-start; color: inherit; }
+.row.head button:hover { color: var(--text); }
+.wide .row { grid-template-columns: 130px minmax(0, 1fr) 190px 70px; }
+.hits .row { grid-template-columns: 90px 130px minmax(0, 1fr) minmax(0, 390px); }
+
+.list-page { flex: 1; min-height: 0; display: flex; gap: var(--gap); }
+.details { flex: 0 0 280px; min-height: 0; overflow-y: auto; display: grid; align-content: start; gap: 10px; }
+.details section { display: grid; gap: 8px; padding: 12px 14px; background: var(--card); border: 1px solid var(--line); border-radius: var(--round-card); }
+.details h2 { overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.details h3 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.details ul { max-height: 260px; overflow-y: auto; margin: 0 -6px; }
+.details li button {
+  display: block; width: 100%; height: 24px; padding: 0 6px; border: 0; border-radius: 5px; background: none;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; font: 12px var(--mono); letter-spacing: 0;
+}
+.details i { display: inline-block; width: 58px; color: var(--soft-text); font-style: normal; }
+
+dialog { width: 440px; padding: 18px 20px; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: var(--round-card); }
+dialog::backdrop { background: #0a0312b3; }
+dialog form { display: grid; gap: 12px; }
+dialog .buttons { justify-content: flex-end; }
