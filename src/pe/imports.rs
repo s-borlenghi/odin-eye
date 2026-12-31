@@ -17,7 +17,9 @@ const ADDRESS_TABLE: usize = 16;
 const HINT_SIZE: u32 = 2;
 
 // A manipulated file could use the same table or name again and again, to fill the memory.
-const MOST_IMPORTS: usize = 100_000;
+// So what the result needs is counted: its text, and about this much for each entry.
+const MOST_MEMORY: usize = 16 * 1024 * 1024;
+const ENTRY_MEMORY: usize = 64;
 const LONGEST_NAME: usize = 4096;
 
 #[derive(Debug, PartialEq)]
@@ -62,10 +64,9 @@ pub fn read_imports(
         // Some old programs have only the second table. Both hold the same in a file.
         let functions = if names != 0 { names } else { addresses };
         let functions = read_functions(bytes, header.kind, sections, functions, &mut total)?;
-        libraries.push(Library {
-            name: read_text(bytes, position(sections, name)?)?,
-            functions,
-        });
+        let name = read_text(bytes, position(sections, name)?)?;
+        count_memory(&mut total, name.len())?;
+        libraries.push(Library { name, functions });
     }
     Ok(libraries)
 }
@@ -87,20 +88,27 @@ fn read_functions(
             break;
         }
 
-        *total += 1;
-        if *total > MOST_IMPORTS {
-            return Err(Error::TooManyImports);
-        }
-
         functions.push(if by_number {
+            count_memory(total, 0)?;
             Function::Number(value as u16)
         } else {
             // Only the lower 31 bits are the address of the name.
             let name = (value & 0x7FFF_FFFF) as u32 + HINT_SIZE;
-            Function::Name(read_text(bytes, position(sections, name)?)?)
+            let name = read_text(bytes, position(sections, name)?)?;
+            count_memory(total, name.len())?;
+            Function::Name(name)
         });
     }
     Ok(functions)
+}
+
+/// Adds one library or function to the total, and stops when the list is too big to be real.
+fn count_memory(total: &mut usize, text: usize) -> Result<(), Error> {
+    *total += ENTRY_MEMORY + text;
+    if *total > MOST_MEMORY {
+        return Err(Error::TooManyImports);
+    }
+    Ok(())
 }
 
 /// One number of a function table, and whether its highest bit is set.
@@ -185,6 +193,50 @@ mod tests {
         let mut bytes = small_file(Kind::Bits64);
         bytes[0x2C0..].fill(b'A');
         assert_eq!(imports(&bytes), Err(Error::EndlessName));
+    }
+
+    /// A file with room for a big table at 0x1200 in memory, and a long name at 0x1400 + `size`.
+    fn big_file(size: usize) -> (Vec<u8>, Header, Vec<Section>) {
+        let mut bytes = small_file(Kind::Bits64);
+        let header = Header::read(&bytes).unwrap();
+        let mut sections = read_sections(&bytes, &header).unwrap();
+        bytes.resize(0x600 + size, 0);
+        bytes.extend([b'A'; 4000]);
+        bytes.push(0);
+        sections[0].file_size = bytes.len() as u32 - 0x200;
+        (bytes, header, sections)
+    }
+
+    #[test]
+    fn refuses_too_many_libraries_without_functions() {
+        let size = 5000 * ENTRY_SIZE;
+        let (mut bytes, mut header, sections) = big_file(size);
+        header.import_address = Some(0x1200);
+        for number in 0..5000 {
+            let entry = 0x400 + number * ENTRY_SIZE;
+            put(
+                &mut bytes,
+                entry + NAME,
+                &(0x1400 + size as u32).to_le_bytes(),
+            );
+            // There are only zeros at 0x1100: a table without functions.
+            put(&mut bytes, entry + ADDRESS_TABLE, &0x1100_u32.to_le_bytes());
+        }
+        let result = read_imports(&bytes, &header, &sections);
+        assert!(result == Err(Error::TooManyImports));
+    }
+
+    #[test]
+    fn refuses_too_many_long_function_names() {
+        let size = 5000 * 8;
+        let (mut bytes, header, sections) = big_file(size);
+        put(&mut bytes, 0x200 + NAME_TABLE, &0x1200_u32.to_le_bytes());
+        for number in 0..5000 {
+            let name = 0x1400 + size as u64 - u64::from(HINT_SIZE);
+            put(&mut bytes, 0x400 + number * 8, &name.to_le_bytes());
+        }
+        let result = read_imports(&bytes, &header, &sections);
+        assert!(result == Err(Error::TooManyImports));
     }
 
     /// Whatever is wrong with a file, reading it must never panic.
