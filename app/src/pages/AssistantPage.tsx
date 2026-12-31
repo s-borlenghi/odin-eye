@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { api, type Task } from '../api.ts';
 import { Card } from '../components/Card.tsx';
 import { currentLanguage, LANGUAGES, t } from '../languages/index.ts';
 import { count } from '../lib/format.ts';
+import { Talk } from '../lib/talk.ts';
 import { useProgram } from '../workspace.ts';
 
 const TASKS: { task: Task; title: string }[] = [
@@ -17,12 +18,13 @@ const MODELS = [
   ['claude-haiku-5-5', 'Claude Haiku 5.5 (cheapest)'],
 ] as const;
 
+// Kept while other pages are shown: an answer takes a while, and it costs money.
+const talk = new Talk();
+
 export function AssistantPage() {
-  const { codeAddress, report } = useProgram();
+  const { overview: { sha256 }, codeAddress, report } = useProgram();
+  const { prompt, answer, isAsking } = useSyncExternalStore(talk.listen, () => talk.about(sha256));
   const [hasKey, setHasKey] = useState<boolean>();
-  const [prompt, setPrompt] = useState('');
-  const [answer, setAnswer] = useState('');
-  const [isAsking, setIsAsking] = useState(false);
   const [model, setModel] = useState<string>(MODELS[0][0]);
 
   const checkKey = useCallback(() => { api.hasKey().then(setHasKey, report); }, [report]);
@@ -32,16 +34,13 @@ export function AssistantPage() {
     try {
       const text = await api.writePrompt(task, codeAddress ?? null);
       const language = currentLanguage();
-      setPrompt(language === 'en' ? text : `${text}\n\nAnswer in this language: ${LANGUAGES[language].title}.`);
-      setAnswer('');
+      talk.start(sha256, language === 'en' ? text : `${text}\n\nAnswer in this language: ${LANGUAGES[language].title}.`);
       report('');
     } catch (reason) { report(reason); }
   };
   const ask = async () => {
-    setIsAsking(true);
-    setAnswer('');
     report('');
-    try { setAnswer(await api.ask(model, prompt)); } catch (reason) { report(reason); } finally { setIsAsking(false); }
+    try { await talk.ask(() => api.ask(model, prompt)); } catch (reason) { report(reason); }
   };
 
   return (
@@ -58,7 +57,7 @@ export function AssistantPage() {
         </div>
         {prompt && <>
           <textarea value={prompt} spellCheck={false} aria-label={t('What is sent')} rows={14}
-            onChange={(event) => setPrompt(event.target.value)} />
+            readOnly={isAsking} onChange={(event) => talk.write(event.target.value)} />
           <div className="send">
             <small className="muted">{t('{count} letters will be sent', { count: count(prompt.length) })}</small>
             <select value={model} aria-label={t('Model')} onChange={(event) => setModel(event.target.value)}>

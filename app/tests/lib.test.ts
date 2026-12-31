@@ -8,6 +8,7 @@ import { parseProgress } from '../src/guide/progress.ts';
 import { Pieces } from '../src/lib/pieces.ts';
 import { colourWords } from '../src/lib/rust.ts';
 import { back, forward, start, visit } from '../src/lib/history.ts';
+import { Talk } from '../src/lib/talk.ts';
 import { nextVersion, stepFor } from '../release.ts';
 import { isShortcut, systemOf } from '../src/lib/system.ts';
 import { scrollTo, seenRows } from '../src/lib/window.ts';
@@ -146,6 +147,28 @@ test('each picture of the guide exists', () => {
   for (const { name } of images) {
     assert.ok(existsSync(new URL(`../public/guide/${name}.webp`, import.meta.url)), name);
   }
+});
+
+test('an answer is kept for its own question only', async () => {
+  const talk = new Talk();
+  talk.start('a', 'What is this?');
+  let arrive = (_: string) => {};
+  const asked = talk.ask(() => new Promise((resolve) => { arrive = resolve; }));
+  assert.ok(talk.about('a').isAsking);
+  assert.equal(talk.about('b').prompt, '', 'another file starts with nothing');
+  // Nobody listens now, as when another page is shown.
+  arrive('A clock.');
+  await asked;
+  assert.deepEqual(talk.about('a'), { prompt: 'What is this?', answer: 'A clock.', isAsking: false });
+
+  const late = talk.ask(() => new Promise((resolve) => { arrive = resolve; }));
+  talk.start('a', 'And this?');
+  arrive('Too late.');
+  await late;
+  assert.equal(talk.about('a').answer, '');
+
+  await assert.rejects(talk.ask(() => Promise.reject(new Error('no internet'))));
+  assert.ok(!talk.about('a').isAsking);
 });
 
 test('the commit messages decide the next version', () => {
