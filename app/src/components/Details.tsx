@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, type FunctionView, type Link, type Reference } from '../api.ts';
+import { api, type FunctionView, type Links, type Reference } from '../api.ts';
 import { t } from '../languages/index.ts';
 import { count, kindOfUse, size } from '../lib/format.ts';
 import { useWorkspace } from '../workspace.ts';
@@ -42,26 +42,31 @@ export function Details({ code, subject, onRename }: Props) {
             </li>
           ))}
         </ul>
-        {references && references.total > references.rows.length
-          && <p className="muted">{t('Only the first {count} are shown.', { count: count(references.rows.length) })}</p>}
+        {references && <CutNote found={references} />}
       </section>
-      <Links title={t('Called by')} links={code.callers} />
-      <Links title={t('Calls')} links={code.callees} />
+      <LinkList title={t('Called by')} links={code.callers} />
+      <LinkList title={t('Calls')} links={code.callees} />
     </div>
   );
 }
 
-function Links({ title, links }: { title: string; links: Link[] }) {
+/** Says when a list has more rows than are shown. */
+export function CutNote({ found: { total, rows } }: { found: { total: number; rows: readonly unknown[] } }) {
+  return total > rows.length && <p className="muted">{t('Only the first {count} are shown.', { count: count(rows.length) })}</p>;
+}
+
+function LinkList({ title, links }: { title: string; links: Links }) {
   const { goTo, full } = useWorkspace();
-  if (links.length === 0) return null;
+  if (links.total === 0) return null;
   return (
     <section>
-      <h3>{title} <small>{links.length}</small></h3>
+      <h3>{title} <small>{count(links.total)}</small></h3>
       <ul>
-        {links.map(({ address, name }) => (
+        {links.rows.map(({ address, name }) => (
           <li key={address}><button title={full(address)} onClick={() => void goTo(address)}>{name}</button></li>
         ))}
       </ul>
+      <CutNote found={links} />
     </section>
   );
 }

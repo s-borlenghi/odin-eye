@@ -19,7 +19,7 @@ use odin_eye::analysis::{Function, find_signs, list_function};
 use serde::Deserialize;
 
 use crate::session::{Session, State};
-use crate::views::{Link, callees, callers, name_at};
+use crate::views::{Links, callees, callers, name_at};
 
 const MODELS: [&str; 3] = ["claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5"];
 /// Older models do not take over from this one.
@@ -203,11 +203,16 @@ fn program_facts(session: &Session) -> String {
     text
 }
 
-fn add_names(text: &mut String, title: &str, links: &[Link]) {
-    let names: Vec<&str> = links.iter().map(|link| link.name.as_str()).collect();
-    if !names.is_empty() {
-        let _ = writeln!(text, "{title}: {}", names.join(", "));
+fn add_names(text: &mut String, title: &str, links: &Links) {
+    let names: Vec<&str> = links.rows.iter().map(|link| link.name.as_str()).collect();
+    if names.is_empty() {
+        return;
     }
+    let _ = write!(text, "{title}: {}", names.join(", "));
+    if links.total > names.len() {
+        let _ = write!(text, " and {} more", links.total - names.len());
+    }
+    text.push('\n');
 }
 
 fn add_list(text: &mut String, title: &str, total: usize, rows: impl Iterator<Item = String>) {

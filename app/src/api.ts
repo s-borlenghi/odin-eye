@@ -24,10 +24,11 @@ export type CodeLine = {
   target: number | null; note: string | null; comment: string | null;
 };
 export type Block = { first: number; end: number; ways: [number, WayKind][] };
-export type Link = { address: number; name: string };
+/** The first of them, and how many there are. */
+export type Links = { total: number; rows: { address: number; name: string }[] };
 export type FunctionView = {
   start: number; end: number; name: string; lines: CodeLine[]; blocks: Block[]; isCut: boolean;
-  callers: Link[]; callees: Link[];
+  callers: Links; callees: Links;
 };
 
 export type RustLine = { depth: number; text: string; address: number | null };

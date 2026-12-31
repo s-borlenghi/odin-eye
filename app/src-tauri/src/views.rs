@@ -9,7 +9,7 @@ use serde::Serialize;
 
 use crate::session::Session;
 
-const MOST_CALLERS: usize = 200;
+const MOST_LINKS: usize = 200;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -137,8 +137,8 @@ pub struct FunctionView {
     lines: Vec<LineView>,
     blocks: Vec<BlockView>,
     is_cut: bool,
-    callers: Vec<Link>,
-    callees: Vec<Link>,
+    callers: Links,
+    callees: Links,
 }
 
 #[derive(Serialize)]
@@ -183,6 +183,13 @@ impl From<RustLine> for RustLineView {
 pub struct Link {
     pub address: u32,
     pub name: String,
+}
+
+/// The first of them, and how many there are.
+#[derive(Serialize)]
+pub struct Links {
+    pub total: usize,
+    pub rows: Vec<Link>,
 }
 
 impl FunctionView {
@@ -251,7 +258,7 @@ fn block_view(block: Block) -> BlockView {
 }
 
 /// The functions that use this one.
-pub fn callers(session: &Session, function: Function) -> Vec<Link> {
+pub fn callers(session: &Session, function: Function) -> Links {
     let code = &session.program.code;
     let mut starts: Vec<u32> = code
         .references_to(function.start)
@@ -263,7 +270,7 @@ pub fn callers(session: &Session, function: Function) -> Vec<Link> {
 }
 
 /// The functions and imports that this one calls.
-pub fn callees(session: &Session, function: Function) -> Vec<Link> {
+pub fn callees(session: &Session, function: Function) -> Links {
     let mut targets: Vec<u32> = session
         .program
         .code
@@ -279,14 +286,17 @@ pub fn callees(session: &Session, function: Function) -> Vec<Link> {
     links(session, &mut targets)
 }
 
-fn links(session: &Session, addresses: &mut Vec<u32>) -> Vec<Link> {
+fn links(session: &Session, addresses: &mut Vec<u32>) -> Links {
     addresses.sort_unstable();
     addresses.dedup();
     let link = |&address: &u32| Link {
         address,
         name: name_at(session, address),
     };
-    addresses.iter().take(MOST_CALLERS).map(link).collect()
+    Links {
+        total: addresses.len(),
+        rows: addresses.iter().take(MOST_LINKS).map(link).collect(),
+    }
 }
 
 /// The name of an address, or of the function around it with the distance.

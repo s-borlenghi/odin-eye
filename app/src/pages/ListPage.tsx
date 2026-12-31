@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, type Reference, type Row } from '../api.ts';
+import { CutNote } from '../components/Details.tsx';
 import { RowList } from '../components/RowList.tsx';
 import { t } from '../languages/index.ts';
 import { count, kindOfUse } from '../lib/format.ts';
@@ -72,6 +73,7 @@ function Uses({ address }: { address: number }) {
           </li>
         ))}
       </ul>
+      {found && <CutNote found={found} />}
     </section>
   );
 }
