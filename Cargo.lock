@@ -2627,14 +2627,14 @@ dependencies = [
 
 [[package]]
 name = "odin-eye"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "iced-x86",
 ]
 
 [[package]]
 name = "odin-eye-app"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anthropic",
  "keyring",
