@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { api, type Reference, type Row } from '../api.ts';
 import { RowList } from '../components/RowList.tsx';
 import { t } from '../languages/index.ts';
-import { count } from '../lib/format.ts';
+import { count, kindOfUse } from '../lib/format.ts';
 import { useProgram } from '../workspace.ts';
 
 type Props = { list: 'texts' | 'imports' | 'exports' };
@@ -12,6 +12,9 @@ const TITLES = {
   imports: { title: 'Imports', detail: 'Library', hint: 'Functions that the program asks Windows and other libraries for.' },
   exports: { title: 'Exports', detail: 'Number', hint: 'Functions that the file offers to others.' },
 };
+
+/** Only this detail is a word of ours. The others are names and numbers from the file. */
+const detailOf = (list: Props['list'], row: Row) => (list === 'texts' && row.detail ? t('wide') : row.detail);
 
 /** Texts, imports or exports, and beside them who uses the chosen one. */
 export function ListPage({ list }: Props) {
@@ -29,7 +32,7 @@ export function ListPage({ list }: Props) {
           ]}
           cells={(row) => <>
             <span className="mono">{row.address === null ? '–' : full(row.address)}</span>
-            <span title={row.name}>{row.name}</span><span title={row.detail}>{row.detail}</span><span>{row.uses}</span>
+            <span title={row.name}>{row.name}</span><span title={detailOf(list, row)}>{detailOf(list, row)}</span><span>{row.uses}</span>
           </>}
           isCurrent={(row) => row.address === chosen?.address}
           onOpen={setChosen} />
@@ -38,7 +41,7 @@ export function ListPage({ list }: Props) {
         <div className="details">
           <section>
             <h2 title={chosen.name}>{chosen.name}</h2>
-            <p className="muted">{full(chosen.address)}{chosen.detail && ` · ${chosen.detail}`}</p>
+            <p className="muted">{full(chosen.address)}{chosen.detail && ` · ${detailOf(list, chosen)}`}</p>
             <div className="buttons">
               <button className="main" onClick={() => void goTo(chosen.address!)}>{t('Go there')}</button>
             </div>
@@ -65,7 +68,7 @@ function Uses({ address }: { address: number }) {
       <ul>
         {found?.rows.map(({ from, name, kind }) => (
           <li key={`${from} ${kind}`}>
-            <button title={full(from)} onClick={() => void goTo(from)}><i>{kind}</i>{name}</button>
+            <button title={full(from)} onClick={() => void goTo(from)}><i>{kindOfUse(kind)}</i>{name}</button>
           </li>
         ))}
       </ul>

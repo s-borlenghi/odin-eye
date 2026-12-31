@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, type FunctionView, type Link, type Reference } from '../api.ts';
 import { t } from '../languages/index.ts';
-import { count, size } from '../lib/format.ts';
+import { count, kindOfUse, size } from '../lib/format.ts';
 import { useWorkspace } from '../workspace.ts';
 
 type Props = {
@@ -38,7 +38,7 @@ export function Details({ code, subject, onRename }: Props) {
         <ul>
           {references?.rows.map(({ from, name, kind }) => (
             <li key={`${from} ${kind}`}>
-              <button title={full(from)} onClick={() => void goTo(from)}><i>{kind}</i>{name}</button>
+              <button title={full(from)} onClick={() => void goTo(from)}><i>{kindOfUse(kind)}</i>{name}</button>
             </li>
           ))}
         </ul>

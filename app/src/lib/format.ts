@@ -1,4 +1,5 @@
 /** Writes addresses, sizes and dates. */
+import type { Reference } from '../api.ts';
 import { currentLanguage, t } from '../languages/index.ts';
 
 /** The full address, as other tools show it. The image base is hexadecimal text. */
@@ -20,6 +21,16 @@ export function size(bytes: number): string {
 
 export function count(value: number): string {
   return value.toLocaleString(currentLanguage());
+}
+
+/** How a place uses an address. */
+export function kindOfUse(kind: Reference['kind']): string {
+  switch (kind) {
+    case 'call': return t('call');
+    case 'jump': return t('jump');
+    case 'address': return t('address');
+    case 'data': return t('data');
+  }
 }
 
 /** The build date. Many compilers write a fingerprint there instead, which gives a strange year. */

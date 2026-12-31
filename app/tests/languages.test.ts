@@ -57,6 +57,14 @@ for (const language of Object.keys(LANGUAGES).filter((name) => name !== 'en')) {
   });
 }
 
+test('no page writes English words without translating them', () => {
+  const files = globSync('app/src/{components,pages}/*.tsx', { cwd: root });
+  for (const file of files) {
+    const code = read(file.replaceAll('\\', '/')).replace(/\/\*\*?.*?\*\/|\/\/ .*$/gms, '');
+    assert.deepEqual(code.match(/`[A-Z][a-z]+[^a-zA-Z`][^`]*`|\?[^:?\n]*: '[A-Z][a-z]+'\}|<i>\{kind\}/g) ?? [], [], file);
+  }
+});
+
 test('the messages of the Rust part are still the same', () => {
   const code = ['src/pe/error.rs', 'src/pe/other.rs', 'src/analysis/search.rs', 'src/analysis/program.rs',
     ...['assistant', 'commands', 'notes', 'session'].map((name) => `app/src-tauri/src/${name}.rs`)].map(read).join('\n');

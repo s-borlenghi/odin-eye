@@ -59,7 +59,7 @@ export function GuidePage() {
             (part.kind !== 'ai' || progress.withAi) && <PartView key={`${lesson.id} ${number}`} part={part} />
           ))}
           <div className="buttons">
-            <button className="main" onClick={finish}>{next ? `Done. Next: ${next.title}` : 'Done'}</button>
+            <button className="main" onClick={finish}>{next ? t('Done. Next: {title}', { title: t(next.title) }) : t('Done')}</button>
           </div>
         </Card>
         <Card title={t('Words')}>

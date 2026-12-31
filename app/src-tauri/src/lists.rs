@@ -135,7 +135,7 @@ fn row(session: &Session, list: List, number: u32) -> Option<Row> {
                 address: export.forward.is_none().then_some(export.address),
                 name: export.name.clone().unwrap_or(format!("#{}", export.number)),
                 detail: match &export.forward {
-                    Some(other) => format!("is {other}"),
+                    Some(other) => format!("→ {other}"),
                     None => format!("#{}", export.number),
                 },
                 size: 0,
