@@ -106,6 +106,7 @@ test('words of Rust get their colours', () => {
 test('each lesson can be found, and damaged progress is no problem', () => {
   const names = LESSONS.map(({ id }) => id);
   assert.equal(new Set(names).size, names.length);
+  assert.ok(names.includes('signs'), 'the overview opens this lesson');
   assert.deepEqual(parseProgress('{"done":["look",5],"withAi":1}', 'start'),
     { lesson: 'start', done: ['look'], withAi: false });
   for (const stored of [null, 'null', '{', '[]', '5']) {

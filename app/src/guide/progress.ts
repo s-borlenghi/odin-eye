@@ -20,3 +20,6 @@ export const readProgress = (first: string) => parseProgress(localStorage.getIte
 export const storeProgress = (progress: Progress) => (
   localStorage.setItem(KEY, JSON.stringify(progress))
 );
+
+/** The guide opens this lesson the next time that it is shown. */
+export const chooseLesson = (lesson: string) => storeProgress({ ...readProgress(lesson), lesson });

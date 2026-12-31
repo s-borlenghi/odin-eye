@@ -56,7 +56,7 @@ To check your download first, compare its SHA-256 fingerprint with `SHA256SUMS.t
 - **Signs:** unusual things that are worth a closer look, each with an explanation.
 - **Search:** bytes with unknown parts (`48 8B ?? 0?`), texts and numbers.
 - **Notes:** your own names and comments. They are stored apart from the file, which is never changed.
-- **Guide:** thirteen short lessons for beginners, and an exercise with Notepad.
+- **Guide:** fifteen short lessons for beginners. They explain the app, its signs and reverse engineering, with an exercise in Notepad.
 - **AI assistant (optional):** Claude explains a function, writes it as Rust, or judges the program. It needs your own API key.
 
 <details>
