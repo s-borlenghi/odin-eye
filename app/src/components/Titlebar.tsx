@@ -1,7 +1,7 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useEffect, useRef, useState } from 'react';
 import { t } from '../languages/index.ts';
-import { systemOf } from '../lib/system.ts';
+import { isShortcut, systemOf } from '../lib/system.ts';
 import { useWorkspace } from '../workspace.ts';
 import { LanguageMenu } from './LanguageMenu.tsx';
 
@@ -44,7 +44,7 @@ function GoTo() {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (!(event.ctrlKey || event.metaKey) || event.key !== 'g') return;
+      if (!isShortcut(event, 'g')) return;
       event.preventDefault();
       input.current?.select();
     };

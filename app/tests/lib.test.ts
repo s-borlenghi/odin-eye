@@ -9,7 +9,7 @@ import { Pieces } from '../src/lib/pieces.ts';
 import { colourWords } from '../src/lib/rust.ts';
 import { back, forward, start, visit } from '../src/lib/history.ts';
 import { nextVersion, stepFor } from '../release.ts';
-import { systemOf } from '../src/lib/system.ts';
+import { isShortcut, systemOf } from '../src/lib/system.ts';
 import { scrollTo, seenRows } from '../src/lib/window.ts';
 
 test('addresses keep all 64 bits', () => {
@@ -152,6 +152,16 @@ test('the commit messages decide the next version', () => {
   assert.equal(nextVersion('0.1.0', stepFor(['Fix: a crash', 'Change: Add: is not at the start'])), '0.1.1');
   assert.equal(nextVersion('0.1.4', stepFor(['Fix: a crash', 'Add: a view'])), '0.2.0');
   assert.equal(nextVersion('0.9.3', 'major'), '1.0.0');
+});
+
+test('shortcuts work with Caps Lock and with the Cmd key', () => {
+  const press = { ctrlKey: false, metaKey: false, altKey: false, key: 'o' };
+  assert.ok(isShortcut({ ...press, ctrlKey: true }, 'o'));
+  assert.ok(isShortcut({ ...press, ctrlKey: true, key: 'O' }, 'o'));
+  assert.ok(isShortcut({ ...press, metaKey: true }, 'o'));
+  assert.ok(!isShortcut(press, 'o'));
+  // Some keyboards send Ctrl and Alt together for AltGr, which writes a letter.
+  assert.ok(!isShortcut({ ...press, ctrlKey: true, altKey: true }, 'o'));
 });
 
 test('each system is known by its web view', () => {

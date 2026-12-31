@@ -3,6 +3,7 @@ import { Sidebar } from './components/Sidebar.tsx';
 import { StatusBar } from './components/StatusBar.tsx';
 import { Titlebar } from './components/Titlebar.tsx';
 import { tell } from './languages/index.ts';
+import { isShortcut } from './lib/system.ts';
 import { AssistantPage } from './pages/AssistantPage.tsx';
 import { BytesPage } from './pages/BytesPage.tsx';
 import { CodePage } from './pages/CodePage.tsx';
@@ -21,7 +22,7 @@ export function App() {
     const onKey = (event: KeyboardEvent) => {
       if (event.altKey && event.key === 'ArrowLeft') goBack();
       else if (event.altKey && event.key === 'ArrowRight') goForward();
-      else if (event.ctrlKey && event.key === 'o') void chooseFile();
+      else if (isShortcut(event, 'o')) void chooseFile();
       else return;
       event.preventDefault();
     };
