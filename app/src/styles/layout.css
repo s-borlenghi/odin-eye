@@ -13,8 +13,7 @@
 .titlebar .icon:hover:not(:disabled) { background: var(--raised); }
 .titlebar .close:hover:not(:disabled) { background: #c42b45; }
 .titlebar form { flex: 0 1 380px; margin-left: 6px; }
-.titlebar input, .titlebar .open { height: 28px; }
-.titlebar .open { margin-right: 8px; }
+.titlebar input { height: 28px; }
 .space { flex: 1; align-self: stretch; }
 
 aside {

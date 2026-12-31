@@ -18,7 +18,7 @@ There is a desktop app, a command line tool and a Rust library. All of them only
 
 | Key | What it does |
 |---|---|
-| Ctrl+O | Open a file; you can also drop it on the window |
+| Ctrl+O | Open a file, also while another one is open; you can also drop it on the window |
 | Ctrl+G | Go to an address or name |
 | Enter, or a double click | Follow |
 | Alt+Left, Alt+Right | Back and forward |

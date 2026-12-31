@@ -6,13 +6,16 @@ import { useProgram } from '../workspace.ts';
 const LEVELS = { warning: 'Warning', look: 'Look closer', note: 'Good to know' };
 
 export function OverviewPage() {
-  const { overview, full, goTo } = useProgram();
+  const { overview, full, goTo, chooseFile } = useProgram();
   const { signs, sections, problems, start } = overview;
   return (
     <div className="scroll">
       {problems.map((problem) => <div key={problem} className="notice">{problem}</div>)}
-      <Card title={overview.name} action={start !== null
-        && <button className="main" onClick={() => void goTo(start)}>Show the start</button>}>
+      <Card title={overview.name} action={
+        <div className="buttons">
+          <button title="Ctrl+O" onClick={() => void chooseFile()}>Open another</button>
+          {start !== null && <button className="main" onClick={() => void goTo(start)}>Show the start</button>}
+        </div>}>
         <div className="stats">
           <Stat value={overview.machine} label={`${overview.addressSize * 8}-bit ${overview.isLibrary ? 'library' : 'program'}`} />
           <Stat value={size(overview.size)} label="file size" />

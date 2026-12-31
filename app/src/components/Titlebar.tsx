@@ -4,7 +4,7 @@ import { useWorkspace } from '../workspace.ts';
 
 /** Moves the window and holds its buttons. The symbols come from the icon font of Windows. */
 export function Titlebar() {
-  const { overview, canGoBack, canGoForward, goBack, goForward, chooseFile } = useWorkspace();
+  const { overview, canGoBack, canGoForward, goBack, goForward } = useWorkspace();
   const appWindow = getCurrentWindow();
   return (
     <div className="titlebar" data-tauri-drag-region>
@@ -17,7 +17,6 @@ export function Titlebar() {
         onClick={goForward}>{'\uE72A'}</button>
       {overview && <GoTo />}
       <span className="space" data-tauri-drag-region />
-      <button className="open" title="Open a file (Ctrl+O)" onClick={() => void chooseFile()}>Open file</button>
       <button className="icon" aria-label="Minimize" onClick={() => void appWindow.minimize()}>{'\uE921'}</button>
       <button className="icon" aria-label="Maximize" onClick={() => void appWindow.toggleMaximize()}>{'\uE922'}</button>
       <button className="icon close" aria-label="Close" onClick={() => void appWindow.close()}>{'\uE8BB'}</button>
