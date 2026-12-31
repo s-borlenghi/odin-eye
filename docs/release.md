@@ -1,6 +1,11 @@
 Looks inside Windows programs without running them: functions, texts, imports, a graph, simple Rust code, and a guide for beginners.
 
-- **`setup.exe`** installs the desktop app. No administrator rights are needed.
-- **`portable.zip`** has the desktop app and the command line tool, without installation.
+| Your computer | Download |
+|---|---|
+| Windows 10 or 11 | `windows-setup.exe` installs the app. `windows-portable.zip` needs no installation |
+| Mac with macOS 13 or newer | `macos.dmg` for Apple and Intel processors |
+| Linux, 64-bit | `linux.AppImage` for most systems, or `linux.deb` for Ubuntu and Debian |
 
-You need 64-bit Windows 10 or 11. The files have no paid signature, so Windows may show a warning. `SHA256SUMS.txt` has the fingerprint of each file.
+The files ending in `command-line.tar.gz` hold only the command line tool; on Windows it is in the zip file.
+
+The files have no paid signature, so your system may show a warning. The [README](https://github.com/s-borlenghi/odin-eye#install) says how to open them. `SHA256SUMS.txt` has the fingerprint of each file.

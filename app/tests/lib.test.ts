@@ -8,6 +8,7 @@ import { parseProgress } from '../src/guide/progress.ts';
 import { colourWords } from '../src/lib/rust.ts';
 import { back, forward, start, visit } from '../src/lib/history.ts';
 import { nextVersion, stepFor } from '../release.ts';
+import { systemOf } from '../src/lib/system.ts';
 import { scrollTo, seenRows } from '../src/lib/window.ts';
 
 test('addresses keep all 64 bits', () => {
@@ -124,4 +125,10 @@ test('the commit messages decide the next version', () => {
   assert.equal(nextVersion('0.1.0', stepFor(['Fix: a crash', 'Change: Add: is not at the start'])), '0.1.1');
   assert.equal(nextVersion('0.1.4', stepFor(['Fix: a crash', 'Add: a view'])), '0.2.0');
   assert.equal(nextVersion('0.9.3', 'major'), '1.0.0');
+});
+
+test('each system is known by its web view', () => {
+  assert.equal(systemOf('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'), 'windows');
+  assert.equal(systemOf('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15'), 'mac');
+  assert.equal(systemOf('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15'), 'linux');
 });

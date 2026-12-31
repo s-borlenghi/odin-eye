@@ -291,6 +291,15 @@ pub enum Site {
     Author,
 }
 
+/// The program that opens a web page in the browser.
+const OPENER: &str = if cfg!(windows) {
+    "explorer.exe"
+} else if cfg!(target_os = "macos") {
+    "open"
+} else {
+    "xdg-open"
+};
+
 /// Opens a web page in the browser of the user.
 #[tauri::command(async)]
 pub fn open_site(site: Site) -> Result<(), String> {
@@ -298,9 +307,7 @@ pub fn open_site(site: Site) -> Result<(), String> {
         Site::Project => "https://github.com/s-borlenghi/odin-eye",
         Site::Author => "https://s-borlenghi.github.io/",
     };
-    let opened = std::process::Command::new("explorer.exe")
-        .arg(address)
-        .spawn();
+    let opened = std::process::Command::new(OPENER).arg(address).spawn();
     let opened = opened.map(|_| ());
     opened.map_err(|error| format!("The browser could not be opened: {error}."))
 }

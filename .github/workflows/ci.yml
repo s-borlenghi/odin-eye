@@ -11,7 +11,10 @@ permissions:
 jobs:
   # The library and the command line tool.
   tool:
-    runs-on: windows-latest
+    strategy:
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
       - run: rustup update stable --no-self-update
@@ -21,13 +24,20 @@ jobs:
 
   # The desktop app. Its page is built first, because it becomes a part of the program.
   app:
-    runs-on: windows-latest
+    strategy:
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v6
         with:
           node-version: 24
       - run: rustup update stable --no-self-update
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libdbus-1-dev
       - run: npm ci
         working-directory: app
       - run: npm test

@@ -8,8 +8,9 @@
 .brand img { width: 20px; height: 20px; pointer-events: none; }
 .titlebar .icon {
   width: 44px; height: 100%; padding: 0; border: 0; border-radius: 0; background: none;
-  font: 10px "Segoe Fluent Icons", "Segoe MDL2 Assets";
 }
+.titlebar .icon svg { fill: none; stroke: currentColor; overflow: visible; pointer-events: none; }
+.titlebar.mac .brand { padding-left: 82px; }
 .titlebar .icon:hover:not(:disabled) { background: var(--raised); }
 .titlebar .close:hover:not(:disabled) { background: #c42b45; }
 .titlebar form { flex: 0 1 380px; margin-left: 6px; }

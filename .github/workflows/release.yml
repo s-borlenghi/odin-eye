@@ -1,29 +1,62 @@
-# A tag such as v0.1.0 builds the installer and a zip file, and publishes them under "Releases".
+# A tag such as v0.1.0 builds the app for Windows, macOS and Linux, and publishes it under "Releases".
+# A branch such as package/test builds the same files, but publishes nothing.
 name: Release
 
 on:
   push:
     tags: ["v*"]
+    branches: ["package/**"]
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
-    runs-on: windows-latest
+  build:
+    strategy:
+      matrix:
+        # An old Linux, because the programs do not run on older ones than where they were built.
+        os: [windows-latest, macos-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v6
         with:
           node-version: 24
       - run: rustup update stable --no-self-update
+      - if: runner.os == 'macOS'
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libdbus-1-dev patchelf xdg-utils xvfb
       - run: cargo test
       - run: npm ci
         working-directory: app
       - run: npm test
         working-directory: app
-      - run: node package.mjs ${{ github.ref_name }}
+      # On Linux with an invented screen, because the app is started once.
+      - run: ${{ runner.os == 'Linux' && 'xvfb-run' || '' }} node package.mjs ${{ github.ref_type == 'tag' && github.ref_name || '' }}
         working-directory: app
-      - run: gh release create ${{ github.ref_name }} (Get-ChildItem target/package/odin-eye-*, target/package/SHA256SUMS.txt) --title "Odin Eye ${{ github.ref_name }}" --notes-file docs/release.md --generate-notes
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ runner.os }}
+          path: target/package/odin-eye-*
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+          merge-multiple: true
+      - run: sha256sum odin-eye-* > SHA256SUMS.txt
+        working-directory: files
+      - run: gh release create ${{ github.ref_name }} files/* --title "Odin Eye ${{ github.ref_name }}" --notes-file docs/release.md --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

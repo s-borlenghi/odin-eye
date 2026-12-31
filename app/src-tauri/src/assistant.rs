@@ -4,8 +4,9 @@
 //!   shows it, and `ask` sends exactly that. The name and folder of the file are not in it.
 //! - Texts in a program can be written to mislead an AI. So the AI can do nothing but answer, and
 //!   its instructions say that the program is only something to study.
-//! - The key is kept in the Windows credential store, which encrypts it for this Windows user. The
-//!   page can set it but never read it, and it is never written to a file or a message of ours.
+//! - The key is kept in the password store of the system: the Windows credential store, the macOS
+//!   keychain or the Linux keyring. The page can set it but never read it, and it is never written
+//!   to a file or a message of ours.
 
 use std::fmt::Write;
 
@@ -271,7 +272,8 @@ fn explain_error(error: CallError) -> String {
     }
 }
 
-#[cfg(test)]
+// The Linux computers of GitHub have no keyring to test with.
+#[cfg(all(test, not(target_os = "linux")))]
 mod tests {
     use super::*;
 

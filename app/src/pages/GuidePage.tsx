@@ -2,10 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { Card } from '../components/Card.tsx';
 import { EXAMPLE, LESSONS, type Part, type Try, WORDS } from '../guide/lessons.ts';
 import { type Progress, readProgress, storeProgress } from '../guide/progress.ts';
+import { systemOf } from '../lib/system.ts';
 import { useWorkspace } from '../workspace.ts';
 
+const isWindows = systemOf(navigator.userAgent) === 'windows';
+
 export function GuidePage() {
-  const { overview, busy, openPath } = useWorkspace();
+  const { overview, busy, openPath, chooseFile } = useWorkspace();
   const [progress, setProgress] = useState(() => readProgress(LESSONS[0]!.id));
   const top = useRef<HTMLDivElement>(null);
   const change = (part: Partial<Progress>) => {
@@ -41,8 +44,12 @@ export function GuidePage() {
             <button aria-pressed={progress.withAi} onClick={() => change({ withAi: true })}>With AI</button>
           </div>
           <span className="muted">{overview ? `Open file: ${overview.name}` : 'No file is open yet.'}</span>
-          {overview?.path.toLowerCase() !== EXAMPLE.toLowerCase() && (
+          {isWindows && overview?.path.toLowerCase() !== EXAMPLE.toLowerCase() && (
             <button disabled={!!busy} onClick={() => void openPath(EXAMPLE, 'guide')}>Open notepad for the lessons</button>
+          )}
+          {!isWindows && overview?.name.toLowerCase() !== 'notepad.exe' && (
+            <button disabled={!!busy} title={`Copy it from a Windows computer: ${EXAMPLE}`}
+              onClick={() => void chooseFile('guide')}>Choose your copy of notepad.exe</button>
           )}
         </div>
         <Card title={lesson.title} className="lesson">

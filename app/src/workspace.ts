@@ -38,7 +38,7 @@ export type Workspace = {
   full(address: number): string;
   /** Opens a file and then shows a page, or else the overview. */
   openPath(path: string, page?: PageName): Promise<void>;
-  chooseFile(): Promise<void>;
+  chooseFile(page?: PageName): Promise<void>;
   setName(address: number, name: string): Promise<void>;
   setComment(address: number, comment: string): Promise<void>;
   report(problem: unknown): void;
@@ -113,7 +113,7 @@ export function useNewWorkspace(): Workspace {
     } catch (reason) { report(reason); } finally { setBusy(''); }
   }, [report]);
 
-  const chooseFile = useCallback(async () => {
+  const chooseFile = useCallback(async (page?: PageName) => {
     const path = await open({
       title: 'Open a program',
       filters: [
@@ -121,7 +121,7 @@ export function useNewWorkspace(): Workspace {
         { name: 'All files', extensions: ['*'] },
       ],
     });
-    if (path) await openPath(path);
+    if (path) await openPath(path, page);
   }, [openPath]);
 
   useEffect(() => {

@@ -36,7 +36,7 @@ export const LESSONS: Lesson[] = [
         'odin-eye only reads the file. It never runs it.',
       ] },
       { kind: 'warning', text: 'Study only programs that you may study. Your own programs, malware for your protection and exercises made for this are fine. For other programs, the licence and the law of your country decide.' },
-      { kind: 'try', text: 'All lessons use notepad from Windows. Open it with the button at the top of this page. It is harmless, and you know already what it does.', to: [] },
+      { kind: 'try', text: 'All lessons use notepad from Windows. Open it with the button at the top of this page. On a Mac or Linux, first copy C:\\Windows\\System32\\notepad.exe from a Windows computer; its addresses can differ from the pictures. It is harmless, and you know already what it does.', to: [] },
       { kind: 'ai', text: 'An AI can explain a function in seconds, but it also makes mistakes and sounds sure about them. Learn to read a little yourself first. Then you can judge its answers.' },
     ],
   },

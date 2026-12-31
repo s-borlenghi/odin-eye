@@ -1,7 +1,6 @@
-// Makes the files that people download: an installer and a zip file, in `target/package`.
+// Makes the files that people download for the system it runs on, in `target/package`.
 // On GitHub it gets the tag, and stops if it does not belong to this version.
-import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { execFileSync, spawn } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,32 +27,71 @@ mkdirSync(out, { recursive: true });
 const licences = join(out, 'LICENCES.txt');
 writeFileSync(licences, licenceTexts());
 
-run('cargo', ['build', '--release', '--locked']);
+// The app for macOS runs on both kinds of Mac.
+const MACS = ['aarch64-apple-darwin', 'x86_64-apple-darwin'];
+const system = { win32: 'windows', darwin: 'macos', linux: 'linux' }[process.platform];
+const name = (rest) => join(out, `odin-eye-${version}-${system}${rest}`);
+const isMac = system === 'macos';
+const ending = system === 'windows' ? '.exe' : '';
+
+const build = ['build', '--release', '--locked'];
+if (isMac) {
+  for (const target of MACS) run('cargo', [...build, '--target', target]);
+  run('lipo', ['-create', '-output', join(out, 'odin-eye'), ...MACS.map((mac) => join(target, mac, 'release/odin-eye'))]);
+} else {
+  run('cargo', build);
+  copyFileSync(join(target, `release/odin-eye${ending}`), join(out, `odin-eye${ending}`));
+}
+
 const extra = join(out, 'extra.json');
 writeFileSync(extra, JSON.stringify({ bundle: { resources: { [licences]: 'LICENCES.txt' } } }));
-run(process.execPath, [join(app, 'node_modules/@tauri-apps/cli/tauri.js'), 'build', '--config', extra], app);
+const bundles = { windows: 'nsis', macos: 'app,dmg', linux: 'appimage,deb' }[system];
+const forMac = isMac ? ['--target', 'universal-apple-darwin'] : [];
+run(process.execPath, [
+  join(app, 'node_modules/@tauri-apps/cli/tauri.js'), 'build', '--config', extra, '--bundles', bundles, ...forMac,
+], app);
 rmSync(extra);
 
-const setup = `odin-eye-${version}-setup.exe`;
-copyFileSync(join(target, `release/bundle/nsis/Odin Eye_${version}_x64-setup.exe`), join(out, setup));
-
-const zip = `odin-eye-${version}-portable.zip`;
-const files = ['odin-eye.exe', 'odin-eye-app.exe'];
-files.forEach((file) => copyFileSync(join(target, 'release', file), join(out, file)));
-// The tar of Windows also writes zip files.
-run(join(process.env.SystemRoot, 'System32/tar.exe'), ['-a', '-c', '-f', zip, ...files, 'LICENCES.txt'], out);
+const made = join(target, isMac ? 'universal-apple-darwin/release' : 'release');
+const take = (kind, end, rest) => {
+  const folder = join(made, 'bundle', kind);
+  const file = readdirSync(folder).find((file) => file.includes(`_${version}_`) && file.endsWith(end));
+  if (!file) throw new Error(`There is no ${end} in ${folder}.`);
+  copyFileSync(join(folder, file), name(rest));
+};
+const files = [`odin-eye${ending}`, 'LICENCES.txt'];
+if (system === 'windows') {
+  take('nsis', '-setup.exe', '-setup.exe');
+  copyFileSync(join(made, 'odin-eye-app.exe'), join(out, 'odin-eye-app.exe'));
+  files.push('odin-eye-app.exe');
+  // The tar of Windows also writes zip files.
+  run(join(process.env.SystemRoot, 'System32/tar.exe'), ['-a', '-c', '-f', name('-portable.zip'), ...files], out);
+} else {
+  if (isMac) take('dmg', '.dmg', '.dmg');
+  if (!isMac) take('appimage', '.AppImage', '.AppImage');
+  if (!isMac) take('deb', '.deb', '.deb');
+  run('tar', ['-czf', name('-command-line.tar.gz'), ...files], out);
+}
 files.forEach((file) => rmSync(join(out, file)));
 
-const sums = [setup, zip].map((file) => {
-  const sum = createHash('sha256').update(readFileSync(join(out, file))).digest('hex');
-  return `${sum}  ${file}\n`;
-});
-writeFileSync(join(out, 'SHA256SUMS.txt'), sums.join(''));
-console.log(`\nMade in ${out}:\n${sums.join('')}`);
+// On GitHub nobody looks at the app, so at least see that it starts and stays open.
+if (process.env.CI) await start(join(made, isMac ? 'bundle/macos/Odin Eye.app/Contents/MacOS/odin-eye-app' : `odin-eye-app${ending}`));
+console.log(`\nMade in ${out}:\n${readdirSync(out).join('\n')}`);
+
+async function start(program) {
+  const running = spawn(program, { stdio: 'inherit' });
+  const ended = await new Promise((done) => {
+    running.once('error', done);
+    running.once('exit', (code, signal) => done(`it ended with ${code ?? signal}`));
+    setTimeout(done, 10_000);
+  });
+  running.kill();
+  if (ended) throw new Error(`The app does not start: ${ended}`);
+}
 
 /** The licence of this project and of everything that becomes a part of the programs. */
 function licenceTexts() {
-  const tree = read('cargo', ['tree', '--workspace', '-e', 'normal', '--target', 'x86_64-pc-windows-msvc', '--prefix', 'none', '-f', '{p}']);
+  const tree = read('cargo', ['tree', '--workspace', '-e', 'normal', '--prefix', 'none', '-f', '{p}']);
   const used = new Set(tree.split('\n').map((line) => line.split(' ').slice(0, 2).join(' ')));
   const { packages } = JSON.parse(read('cargo', ['metadata', '--format-version', '1', '--locked']));
   const parts = packages

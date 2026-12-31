@@ -1,27 +1,37 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useEffect, useRef, useState } from 'react';
+import { systemOf } from '../lib/system.ts';
 import { useWorkspace } from '../workspace.ts';
 
-/** Moves the window and holds its buttons. The symbols come from the icon font of Windows. */
+/** macOS draws its own three buttons at the left. */
+const isMac = systemOf(navigator.userAgent) === 'mac';
+
+/** Moves the window and holds its buttons. */
 export function Titlebar() {
   const { overview, canGoBack, canGoForward, goBack, goForward } = useWorkspace();
   const appWindow = getCurrentWindow();
   return (
-    <div className="titlebar" data-tauri-drag-region>
+    <div className={isMac ? 'titlebar mac' : 'titlebar'} data-tauri-drag-region>
       <span className="brand" data-tauri-drag-region>
         <img src="/eye.svg" alt="" />Odin Eye
       </span>
       <button className="icon" aria-label="Back" title="Back (Alt+Left)" disabled={!canGoBack}
-        onClick={goBack}>{'\uE72B'}</button>
+        onClick={goBack}><Symbol path="M10 5H1M5 1 1 5l4 4" /></button>
       <button className="icon" aria-label="Forward" title="Forward (Alt+Right)" disabled={!canGoForward}
-        onClick={goForward}>{'\uE72A'}</button>
+        onClick={goForward}><Symbol path="M0 5h9M5 1l4 4-4 4" /></button>
       {overview && <GoTo />}
       <span className="space" data-tauri-drag-region />
-      <button className="icon" aria-label="Minimize" onClick={() => void appWindow.minimize()}>{'\uE921'}</button>
-      <button className="icon" aria-label="Maximize" onClick={() => void appWindow.toggleMaximize()}>{'\uE922'}</button>
-      <button className="icon close" aria-label="Close" onClick={() => void appWindow.close()}>{'\uE8BB'}</button>
+      {!isMac && <>
+        <button className="icon" aria-label="Minimize" onClick={() => void appWindow.minimize()}><Symbol path="M0 5h10" /></button>
+        <button className="icon" aria-label="Maximize" onClick={() => void appWindow.toggleMaximize()}><Symbol path="M.5.5h9v9h-9z" /></button>
+        <button className="icon close" aria-label="Close" onClick={() => void appWindow.close()}><Symbol path="M0 0l10 10M10 0 0 10" /></button>
+      </>}
     </div>
   );
+}
+
+function Symbol({ path }: { path: string }) {
+  return <svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><path d={path} /></svg>;
 }
 
 function GoTo() {
@@ -31,7 +41,7 @@ function GoTo() {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (!event.ctrlKey || event.key !== 'g') return;
+      if (!(event.ctrlKey || event.metaKey) || event.key !== 'g') return;
       event.preventDefault();
       input.current?.select();
     };

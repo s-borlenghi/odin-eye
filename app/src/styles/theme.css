@@ -28,13 +28,13 @@
   --control: 34px;
   --round: 9px;
   --round-card: 14px;
-  --heading: Bahnschrift, "Segoe UI Variable Display", "Segoe UI", sans-serif;
-  --mono: "Cascadia Mono", Consolas, monospace;
+  --heading: Bahnschrift, "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
 
   color-scheme: dark;
   color: var(--text);
   background: var(--page);
-  font: 14px/1.45 "Segoe UI Variable Text", "Segoe UI", sans-serif;
+  font: 14px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
 }
 
 * { box-sizing: border-box; }
