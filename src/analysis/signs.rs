@@ -73,7 +73,6 @@ const RULES: &[Rule] = &[
             "CheckRemoteDebuggerPresent",
             "NtQueryInformationProcess",
             "NtSetInformationThread",
-            "OutputDebugString",
         ],
         needed: 1,
     },
@@ -94,6 +93,13 @@ const RULES: &[Rule] = &[
             "DuplicateTokenEx",
             "CreateProcessWithToken",
         ],
+        needed: 1,
+    },
+    Rule {
+        level: Level::Note,
+        title: "Writes messages for a debugger",
+        reason: "Programmers read these messages while they test. Very common, and mostly harmless.",
+        functions: &["OutputDebugString"],
         needed: 1,
     },
     Rule {
