@@ -6,7 +6,8 @@ import { useProgram } from '../workspace.ts';
 
 const TASKS: { task: Task; title: string }[] = [
   { task: 'explain', title: 'Explain the function' },
-  { task: 'pseudocode', title: 'Write it as C' },
+  { task: 'rust', title: 'Write it as Rust' },
+  { task: 'c', title: 'Write it as C' },
   { task: 'name', title: 'Suggest a name' },
   { task: 'program', title: 'Whole program' },
 ];

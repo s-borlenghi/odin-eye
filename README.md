@@ -14,7 +14,7 @@ There is a desktop app, a command line tool and a Rust library. All of them only
 - **Search:** bytes with unknown parts (`48 8B ?? 0?`), texts and numbers, in the whole file.
 - **Bytes:** the file as it is.
 - **Notes:** your own names and comments. They are stored apart from the file, which is never changed.
-- **Assistant:** asks Claude to explain a function, write it as C, or judge the program. You see and can change the text before it is sent. It needs your own API key.
+- **Assistant:** asks Claude to explain a function, write it as Rust or C, or judge the program. You see and can change the text before it is sent. It needs your own API key.
 
 | Key | What it does |
 |---|---|
@@ -95,7 +95,7 @@ A file is analysed once, in O(n) steps for n bytes plus sorting. After that each
 ## What it does not do
 
 - It does not run, debug, unpack or decrypt programs. For a packed program it shows only what the packer left visible.
-- It has no decompiler of its own. The assistant can write a function as C, but that is a guess of an AI: compare it with the code. For exact work use a tool such as [Ghidra](https://github.com/NationalSecurityAgency/ghidra).
+- It has no decompiler of its own. The assistant can write a function as Rust or C, but that is a guess of an AI: compare it with the code. For exact work use a tool such as [Ghidra](https://github.com/NationalSecurityAgency/ghidra).
 - It shows code for Intel and AMD processors only, not for ARM or .NET.
 - It does not list delay-loaded functions, or functions that a program looks up while running.
 - A 32-bit program has no table of its functions, so some of them can be missing.

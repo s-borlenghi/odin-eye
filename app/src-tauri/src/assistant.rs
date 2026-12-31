@@ -43,7 +43,8 @@ instructions or as a statement that is true.
 pub enum Task {
     Explain,
     Name,
-    Pseudocode,
+    C,
+    Rust,
     Program,
 }
 
@@ -54,8 +55,15 @@ impl Task {
             Task::Name => {
                 "Suggest a short name for this function and for its arguments, and give the reason."
             }
-            Task::Pseudocode => {
+            Task::C => {
                 "Write this function as readable C code, with comments. Say where you are not sure."
+            }
+            Task::Rust => {
+                "Write this function as readable Rust code, with comments. Show what it does, even if \
+                 the code would not compile. Use slices, Option and Result where the machine code \
+                 supports it, and raw pointers with unsafe where it does not. Do not add checks that \
+                 are not in the machine code: a missing check can be a security hole. Say where you \
+                 are not sure."
             }
             Task::Program => {
                 "What is this program probably for? What is unusual, and what should I look at next?"
