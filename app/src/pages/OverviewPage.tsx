@@ -1,6 +1,7 @@
 import type { Section } from '../api.ts';
 import { Card } from '../components/Card.tsx';
 import { chooseLesson } from '../guide/progress.ts';
+import { t, tell } from '../languages/index.ts';
 import { buildDate, count, hex, size } from '../lib/format.ts';
 import { useProgram } from '../workspace.ts';
 
@@ -15,45 +16,45 @@ export function OverviewPage() {
   };
   return (
     <div className="scroll">
-      {problems.map((problem) => <div key={problem} className="notice">{problem}</div>)}
+      {problems.map((problem) => <div key={problem} className="notice">{tell(problem)}</div>)}
       <Card title={overview.name} action={
         <div className="buttons">
-          <button title="Ctrl+O" onClick={() => void chooseFile()}>Open another</button>
-          {start !== null && <button className="main" onClick={() => void goTo(start)}>Show the start</button>}
+          <button title="Ctrl+O" onClick={() => void chooseFile()}>{t('Open another')}</button>
+          {start !== null && <button className="main" onClick={() => void goTo(start)}>{t('Show the start')}</button>}
         </div>}>
         <div className="stats">
-          <Stat value={overview.machine} label={`${overview.addressSize * 8}-bit ${overview.isLibrary ? 'library' : 'program'}`} />
-          <Stat value={size(overview.size)} label="file size" />
-          <Stat value={count(overview.functions)} label="functions" />
-          <Stat value={count(overview.imports)} label={`imports from ${overview.libraries} libraries`} />
+          <Stat value={overview.machine} label={t(overview.isLibrary ? '{bits}-bit library' : '{bits}-bit program', { bits: overview.addressSize * 8 })} />
+          <Stat value={size(overview.size)} label={t('file size')} />
+          <Stat value={count(overview.functions)} label={t('functions')} />
+          <Stat value={count(overview.imports)} label={t('imports from {count} libraries', { count: overview.libraries })} />
         </div>
         <dl>
-          <dt>Path</dt><dd>{overview.path}</dd>
+          <dt>{t('Path')}</dt><dd>{overview.path}</dd>
           <dt>SHA-256</dt><dd className="mono">{overview.sha256}</dd>
-          <dt>Built</dt><dd>{buildDate(overview.time)}</dd>
-          <dt>Image base</dt><dd className="mono">{full(0)}</dd>
-          <dt>Start address</dt><dd className="mono">{start === null ? 'none' : full(start)}</dd>
+          <dt>{t('Built')}</dt><dd>{buildDate(overview.time)}</dd>
+          <dt>{t('Image base')}</dt><dd className="mono">{full(0)}</dd>
+          <dt>{t('Start address')}</dt><dd className="mono">{start === null ? t('none') : full(start)}</dd>
         </dl>
       </Card>
-      <Card title="Signs" action={<button onClick={explainSigns}>What does this mean?</button>}>
-        <p className="muted">Reasons to look closer, not proof. Honest programs do many of these things too.</p>
-        {signs.length === 0 && <p>Nothing unusual was found. That does not mean that the file is safe.</p>}
+      <Card title={t('Signs')} action={<button onClick={explainSigns}>{t('What does this mean?')}</button>}>
+        <p className="muted">{t('Reasons to look closer, not proof. Honest programs do many of these things too.')}</p>
+        {signs.length === 0 && <p>{t('Nothing unusual was found. That does not mean that the file is safe.')}</p>}
         <ul className="signs">
           {signs.map((sign) => (
             <li key={sign.title} className={sign.level}>
-              <span className="tag">{LEVELS[sign.level]}</span>
+              <span className="tag">{t(LEVELS[sign.level])}</span>
               <div>
-                <strong>{sign.title}</strong>
-                <p className="muted">{sign.reason}</p>
+                <strong>{t(sign.title)}</strong>
+                <p className="muted">{t(sign.reason)}</p>
                 <p className="mono">{sign.found.join(', ')}</p>
               </div>
             </li>
           ))}
         </ul>
       </Card>
-      <Card title="Sections">
+      <Card title={t('Sections')}>
         <table>
-          <thead><tr><th>Name</th><th>Address</th><th>In memory</th><th>In the file</th><th>Rights</th><th>Randomness</th></tr></thead>
+          <thead><tr><th>{t('Name')}</th><th>{t('Address')}</th><th>{t('In memory')}</th><th>{t('In the file')}</th><th>{t('Rights')}</th><th>{t('Randomness')}</th></tr></thead>
           <tbody>{sections.map((section, place) => <SectionRow key={place} section={section} />)}</tbody>
         </table>
       </Card>
@@ -71,13 +72,13 @@ function SectionRow({ section }: { section: Section }) {
   return (
     <tr>
       <td><button className="link" disabled={fileSize === 0}
-        onClick={() => show({ page: 'bytes', position: filePosition })}>{name || '(no name)'}</button></td>
+        onClick={() => show({ page: 'bytes', position: filePosition })}>{name || t('(no name)')}</button></td>
       <td>{full(address)}</td>
       <td>{hex(memorySize)}</td>
       <td>{hex(fileSize)}</td>
       <td className={rights.includes('w') && rights.includes('x') ? 'bad' : ''}>{rights}</td>
-      <td title="Close to 8 means packed or encrypted">
-        {randomness === null ? 'not read' : <>
+      <td title={t('Close to 8 means packed or encrypted')}>
+        {randomness === null ? t('not read') : <>
           <meter min={0} max={8} high={7.2} value={randomness} /> {randomness.toFixed(1)}
         </>}
       </td>

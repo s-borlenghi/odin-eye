@@ -6,6 +6,7 @@ import { Graph } from '../components/Graph.tsx';
 import { Listing } from '../components/Listing.tsx';
 import { RowList } from '../components/RowList.tsx';
 import { RustCode } from '../components/RustCode.tsx';
+import { t } from '../languages/index.ts';
 import { hex } from '../lib/format.ts';
 import { type CodeStyle, useProgram } from '../workspace.ts';
 
@@ -94,22 +95,22 @@ export function CodePage() {
   return (
     <div className="code-page">
       <RowList list="functions" className="functions"
-        columns={[{ title: 'Name', order: 'name' }, { title: 'Size', order: 'size' }, { title: 'Uses', order: 'uses' }]}
+        columns={[{ title: t('Name'), order: 'name' }, { title: t('Size'), order: 'size' }, { title: t('Uses'), order: 'uses' }]}
         cells={(row) => <><span title={row.name}>{row.name}</span><span>{hex(row.size)}</span><span>{row.uses}</span></>}
         isCurrent={(row) => row.address === code?.start}
         onOpen={(row) => row.address !== null && show({ page: 'code', address: row.address })} />
       <div className="code-area" ref={area} tabIndex={0} onKeyDown={onKey}>
         <div className="code-head">
-          <h2>{code?.name ?? 'Code'}</h2>
-          <div className="switcher" role="group" aria-label="View">
+          <h2>{code?.name ?? t('Code')}</h2>
+          <div className="switcher" role="group" aria-label={t('View')}>
             {STYLES.map(([style, title]) => (
-              <button key={style} aria-pressed={style === codeStyle} onClick={() => setCodeStyle(style)}>{title}</button>
+              <button key={style} aria-pressed={style === codeStyle} onClick={() => setCodeStyle(style)}>{t(title)}</button>
             ))}
           </div>
         </div>
-        {code?.isCut && <div className="notice">This function is very long. Only the first lines are shown.</div>}
+        {code?.isCut && <div className="notice">{t('This function is very long. Only the first lines are shown.')}</div>}
         {!code
-          ? <p className="muted empty">{address === undefined ? 'Choose a function on the left.' : code === null ? 'There is no code here.' : ''}</p>
+          ? <p className="muted empty">{address === undefined ? t('Choose a function on the left.') : code === null ? t('There is no code here.') : ''}</p>
           : isRust
             ? rust && <RustCode code={code} lines={rust} selected={rustPlace} onSelect={selectAddress} onFollow={follow} />
           : codeStyle === 'graph'
@@ -118,8 +119,8 @@ export function CodePage() {
       </div>
       {code && subject && <Details code={code} subject={subject} onRename={() => rename(code)} />}
       {editing && (
-        <AskDialog title={editing.what === 'name' ? 'Name of the function' : `Comment at ${full(editing.address)}`}
-          hint="Leave it empty to remove it. The inspected file is not changed."
+        <AskDialog title={editing.what === 'name' ? t('Name of the function') : t('Comment at {address}', { address: full(editing.address) })}
+          hint={t('Leave it empty to remove it. The inspected file is not changed.')}
           value={editing.value}
           onSave={(text) => {
             // The old name, saved again, would only copy what the file says.

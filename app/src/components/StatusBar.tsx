@@ -1,3 +1,4 @@
+import { t } from '../languages/index.ts';
 import { useWorkspace } from '../workspace.ts';
 
 const HELP: Partial<Record<string, string>> = {
@@ -10,12 +11,12 @@ export function StatusBar() {
   const { overview, busy, view } = useWorkspace();
   return (
     <footer>
-      <p role="status">{busy || (overview ? '' : 'No file is open.')}</p>
+      <p role="status">{busy || (overview ? '' : t('No file is open.'))}</p>
       {busy ? <div className="bar"><div /></div> : overview && <>
-        <span>{HELP[view.page]}</span>
+        <span>{t(HELP[view.page] ?? '')}</span>
         <span className="tag">{overview.machine}</span>
       </>}
-      <span className="tag safe" title="The file is only read. Nothing in it is run.">read only</span>
+      <span className="tag safe" title={t('The file is only read. Nothing in it is run.')}>{t('read only')}</span>
     </footer>
   );
 }

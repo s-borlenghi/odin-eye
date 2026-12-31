@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, type FunctionView, type Link, type Reference } from '../api.ts';
+import { t } from '../languages/index.ts';
 import { count, size } from '../lib/format.ts';
 import { useWorkspace } from '../workspace.ts';
 
@@ -26,14 +27,14 @@ export function Details({ code, subject, onRename }: Props) {
     <div className="details">
       <section>
         <h2 title={code.name}>{code.name}</h2>
-        <p className="muted">{full(code.start)} · {size(code.end - code.start)} · {count(code.lines.length)} lines</p>
+        <p className="muted">{full(code.start)} · {size(code.end - code.start)} · {t('{count} lines', { count: count(code.lines.length) })}</p>
         <div className="buttons">
-          <button onClick={onRename}>Rename</button>
-          <button className="main" onClick={() => show({ page: 'assistant' })}>Ask AI</button>
+          <button onClick={onRename}>{t('Rename')}</button>
+          <button className="main" onClick={() => show({ page: 'assistant' })}>{t('Ask AI')}</button>
         </div>
       </section>
       <section>
-        <h3>Uses of {subject.name} <small>{count(references?.total ?? 0)}</small></h3>
+        <h3>{t('Uses of {name}', { name: subject.name })} <small>{count(references?.total ?? 0)}</small></h3>
         <ul>
           {references?.rows.map(({ from, name, kind }) => (
             <li key={`${from} ${kind}`}>
@@ -42,10 +43,10 @@ export function Details({ code, subject, onRename }: Props) {
           ))}
         </ul>
         {references && references.total > references.rows.length
-          && <p className="muted">Only the first {count(references.rows.length)} are shown.</p>}
+          && <p className="muted">{t('Only the first {count} are shown.', { count: count(references.rows.length) })}</p>}
       </section>
-      <Links title="Called by" links={code.callers} />
-      <Links title="Calls" links={code.callees} />
+      <Links title={t('Called by')} links={code.callers} />
+      <Links title={t('Calls')} links={code.callees} />
     </div>
   );
 }

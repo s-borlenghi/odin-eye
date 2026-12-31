@@ -1,4 +1,5 @@
 /** Writes addresses, sizes and dates. */
+import { currentLanguage, t } from '../languages/index.ts';
 
 /** The full address, as other tools show it. The image base is hexadecimal text. */
 export function fullAddress(address: number, imageBase: string, addressSize: number): string {
@@ -18,13 +19,13 @@ export function size(bytes: number): string {
 }
 
 export function count(value: number): string {
-  return value.toLocaleString('en');
+  return value.toLocaleString(currentLanguage());
 }
 
 /** The build date. Many compilers write a fingerprint there instead, which gives a strange year. */
 export function buildDate(seconds: number, now = Date.now()): string {
   const time = seconds * 1000;
-  if (seconds === 0) return 'not given';
-  if (time < Date.UTC(1993, 0) || time > now) return 'not a real date';
+  if (seconds === 0) return t('not given');
+  if (time < Date.UTC(1993, 0) || time > now) return t('not a real date');
   return new Date(time).toISOString().slice(0, 10);
 }

@@ -46,6 +46,7 @@ A desktop app, command line tool and Rust library that show what is inside Windo
 | `src/pe/exports.rs` | The functions that a library offers |
 | `src/pe/function_table.rs` | Where the functions of 64-bit programs start and end |
 | `src/pe/relocations.rs` | The places in data that hold an address |
+| `src/pe/other.rs` | Says what a file is that is no Windows program |
 | `src/pe/error.rs` | What can be wrong with a file |
 | `src/analysis/program.rs` | Everything that is known about one file, and its names |
 | `src/analysis/code.rs` | Finds functions, and who refers to what |
@@ -59,7 +60,7 @@ A desktop app, command line tool and Rust library that show what is inside Windo
 | `src/main.rs` | Connects them and sets the exit code |
 | `tests/program.rs` | Runs the finished program |
 | `app/src-tauri/src/` | The app behind the window: `commands.rs` answers the page, `lists.rs` the long lists, `notes.rs` stores names and comments, `assistant.rs` asks the AI |
-| `app/src/` | The page: `workspace.ts` is what all parts share, `api.ts` all questions to the app, `lib/` logic without a window, `guide/` the lessons, then `components/`, `pages/` and `styles/` |
+| `app/src/` | The page: `workspace.ts` is what all parts share, `api.ts` all questions to the app, `lib/` logic without a window, `guide/` the lessons, `languages/` the translations (a new text needs one in each file; a test finds missing ones), then `components/`, `pages/` and `styles/` |
 
 ## Commands
 ```

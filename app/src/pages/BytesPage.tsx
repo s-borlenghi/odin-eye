@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import { api } from '../api.ts';
 import { LongList } from '../components/LongList.tsx';
+import { t } from '../languages/index.ts';
 import { hex } from '../lib/format.ts';
 import { useChunks } from '../useChunks.ts';
 import { useProgram } from '../workspace.ts';
@@ -19,7 +20,7 @@ export function BytesPage() {
   const target = Math.floor(position / ROW);
   return (
     <div className="card fill">
-      <header><h2>Bytes</h2><p className="muted">Position in the file, address in memory, bytes and letters.</p></header>
+      <header><h2>{t('Bytes')}</h2><p className="muted">{t('Position in the file, address in memory, bytes and letters.')}</p></header>
       <LongList label="Bytes" count={rows} rowHeight={22} target={target} onSeen={want} row={(place) => {
         const row = get(place);
         return (

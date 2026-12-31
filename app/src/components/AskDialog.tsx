@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { t } from '../languages/index.ts';
 
 type Props = {
   title: string; hint: string; value: string;
@@ -18,8 +19,8 @@ export function AskDialog({ title, hint, value, onSave, onClose }: Props) {
           onFocus={(event) => event.target.select()} onChange={(event) => setText(event.target.value)} />
         <p className="muted">{hint}</p>
         <div className="buttons">
-          <button type="button" onClick={() => dialog.current?.close()}>Cancel</button>
-          <button className="main">Save</button>
+          <button type="button" onClick={() => dialog.current?.close()}>{t('Cancel')}</button>
+          <button className="main">{t('Save')}</button>
         </div>
       </form>
     </dialog>

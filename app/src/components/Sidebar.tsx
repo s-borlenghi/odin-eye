@@ -1,37 +1,54 @@
 import { useState } from 'react';
+import { t } from '../languages/index.ts';
 import { count } from '../lib/format.ts';
 import { type PageName, useWorkspace } from '../workspace.ts';
 import { AboutDialog } from './AboutDialog.tsx';
 
+type Entry = [PageName, string, number?];
+
+/** The pages in the order of the work: get an impression, look inside, and ask for help. */
 export function Sidebar() {
   const { overview, view, codeAddress, show } = useWorkspace();
   const [isAbout, setIsAbout] = useState(false);
-  const pages: [PageName, string, number?][] = [
-    ['overview', 'Overview'],
-    ['code', 'Code', overview?.functions],
-    ['texts', 'Texts', overview?.texts],
-    ['imports', 'Imports', overview?.imports],
-    ['exports', 'Exports', overview?.exports],
-    ['search', 'Search'],
-    ['bytes', 'Bytes'],
-    ['assistant', 'Assistant'],
-    ['guide', 'Guide'],
+  const groups: { title: string; pages: Entry[] }[] = [
+    { title: 'The file', pages: [
+      ['overview', 'Overview'],
+      ['texts', 'Texts', overview?.texts],
+      ['imports', 'Imports', overview?.imports],
+      ['exports', 'Exports', overview?.exports],
+    ] },
+    { title: 'Look inside', pages: [
+      ['code', 'Code', overview?.functions],
+      ['search', 'Search'],
+      ['bytes', 'Bytes'],
+    ] },
+    { title: 'Help', pages: [
+      ['guide', 'Guide'],
+      ['assistant', 'Assistant'],
+    ] },
   ];
   return (
     <aside>
       <img src="/eye.svg" alt="" />
       <h1>Odin Eye</h1>
-      <p className="motto">Look before you run</p>
+      <p className="motto">{t('Look before you run')}</p>
       <nav>
-        {pages.map(([page, title, total]) => (
-          <button key={page} disabled={!overview && page !== 'guide'}
-            aria-current={(overview || page === 'guide') && page === view.page ? 'page' : undefined}
-            onClick={() => show(page === 'code' ? { page, address: codeAddress } : { page })}>
-            {title}{total !== undefined && <small>{count(total)}</small>}
-          </button>
+        {groups.map(({ title, pages }) => (
+          <div key={title} role="group" aria-label={t(title)}>
+            <h3>{t(title)}</h3>
+            {pages.map(([page, name, total]) => {
+              const canOpen = page === 'guide' || !!overview;
+              return (
+                <button key={page} disabled={!canOpen} aria-current={canOpen && page === view.page ? 'page' : undefined}
+                  onClick={() => show(page === 'code' ? { page, address: codeAddress } : { page })}>
+                  {t(name)}{total !== undefined && <small>{count(total)}</small>}
+                </button>
+              );
+            })}
+          </div>
         ))}
       </nav>
-      <button className="about" onClick={() => setIsAbout(true)}>About</button>
+      <button className="about" onClick={() => setIsAbout(true)}>{t('About')}</button>
       {isAbout && <AboutDialog onClose={() => setIsAbout(false)} />}
     </aside>
   );

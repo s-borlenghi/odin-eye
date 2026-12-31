@@ -5,6 +5,8 @@ Newest first. `/design` adds a line after each decision.
 ## Decided
 | Date | Decision | Reason |
 |---|---|---|
+| 2026-12-31 | The app has six languages, with a small translation of our own: the English text is the key. The library and the command line stay in English | A few lines are enough, so no dependency is needed. The pages stay readable, and a missing text is shown in English |
+| 2026-12-31 | The menu follows the order of the work: the file, look inside, help | The user asked for a more logical order. It is also the order of the lessons |
 | 2026-12-31 | The app also runs on macOS and Linux. It still reads only Windows programs | The engineer wants it, and the library never needed Windows. The key is kept in the password store of each system, by `keyring` |
 | 2026-12-31 | `run release` finds the version number from the commit messages, and a person confirms it | The messages already say what kind of change it is. Not every push is worth a new version |
 | 2026-12-31 | The API key stays in the Windows credential store, and there is no encryption of our own | Windows encrypts it for the user and keeps the secret for that. A secret inside our app could be read by everyone, because the source code is public |

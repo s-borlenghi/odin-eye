@@ -1,6 +1,7 @@
 import { type FormEvent, useState } from 'react';
 import { api, type Hit, type SearchKind } from '../api.ts';
 import { LongList } from '../components/LongList.tsx';
+import { t } from '../languages/index.ts';
 import { count, hex } from '../lib/format.ts';
 import { useProgram } from '../workspace.ts';
 
@@ -41,21 +42,21 @@ export function SearchPage() {
 
   return (
     <div className="card fill">
-      <header><h2>Search</h2><p className="muted">Looks through the whole file. ? stands for an unknown half of a byte.</p></header>
+      <header><h2>{t('Search')}</h2><p className="muted">{t('Looks through the whole file. ? stands for an unknown half of a byte.')}</p></header>
       <form className="search" onSubmit={(event) => void search(event)}>
-        <select value={kind} aria-label="What to search for" onChange={(event) => setKind(event.target.value as SearchKind)}>
-          {Object.entries(KINDS).map(([name, { title }]) => <option key={name} value={name}>{title}</option>)}
+        <select value={kind} aria-label={t('What to search for')} onChange={(event) => setKind(event.target.value as SearchKind)}>
+          {Object.entries(KINDS).map(([name, { title }]) => <option key={name} value={name}>{t(title)}</option>)}
         </select>
-        <input autoFocus value={query} spellCheck={false} aria-label="Search" placeholder={`For example ${KINDS[kind].example}`}
+        <input autoFocus value={query} spellCheck={false} aria-label={t('Search')} placeholder={t('For example {example}', { example: KINDS[kind].example })}
           onChange={(event) => setQuery(event.target.value)} />
-        <button className="main" disabled={!query}>Search</button>
+        <button className="main" disabled={!query}>{t('Search')}</button>
       </form>
       {found && <p className="muted">
-        {found.isCut ? `The first ${count(found.rows.length)} places. Search for something longer to see fewer.` : `${count(found.rows.length)} places`}
+        {found.isCut ? t('The first {count} places. Search for something longer to see fewer.', { count: count(found.rows.length) }) : t('{count} places', { count: count(found.rows.length) })}
       </p>}
       {found && found.rows.length > 0 && (
         <div className="row-list hits">
-          <div className="row head"><span>In the file</span><span>Address</span><span>Where</span><span>Bytes</span></div>
+          <div className="row head"><span>{t('In the file')}</span><span>{t('Address')}</span><span>{t('Where')}</span><span>{t('Bytes')}</span></div>
           <LongList label="Places" count={found.rows.length} rowHeight={28} resetKey={found} row={(place) => {
             const hit = found.rows[place]!;
             return (

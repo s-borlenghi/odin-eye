@@ -1,7 +1,9 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useEffect, useRef, useState } from 'react';
+import { t } from '../languages/index.ts';
 import { systemOf } from '../lib/system.ts';
 import { useWorkspace } from '../workspace.ts';
+import { LanguageMenu } from './LanguageMenu.tsx';
 
 /** macOS draws its own three buttons at the left. */
 const isMac = systemOf(navigator.userAgent) === 'mac';
@@ -15,16 +17,17 @@ export function Titlebar() {
       <span className="brand" data-tauri-drag-region>
         <img src="/eye.svg" alt="" />Odin Eye
       </span>
-      <button className="icon" aria-label="Back" title="Back (Alt+Left)" disabled={!canGoBack}
+      <button className="icon" aria-label={t('Back')} title={t('Back (Alt+Left)')} disabled={!canGoBack}
         onClick={goBack}><Symbol path="M10 5H1M5 1 1 5l4 4" /></button>
-      <button className="icon" aria-label="Forward" title="Forward (Alt+Right)" disabled={!canGoForward}
+      <button className="icon" aria-label={t('Forward')} title={t('Forward (Alt+Right)')} disabled={!canGoForward}
         onClick={goForward}><Symbol path="M0 5h9M5 1l4 4-4 4" /></button>
       {overview && <GoTo />}
       <span className="space" data-tauri-drag-region />
+      <LanguageMenu />
       {!isMac && <>
-        <button className="icon" aria-label="Minimize" onClick={() => void appWindow.minimize()}><Symbol path="M0 5h10" /></button>
-        <button className="icon" aria-label="Maximize" onClick={() => void appWindow.toggleMaximize()}><Symbol path="M.5.5h9v9h-9z" /></button>
-        <button className="icon close" aria-label="Close" onClick={() => void appWindow.close()}><Symbol path="M0 0l10 10M10 0 0 10" /></button>
+        <button className="icon" aria-label={t('Minimize')} onClick={() => void appWindow.minimize()}><Symbol path="M0 5h10" /></button>
+        <button className="icon" aria-label={t('Maximize')} onClick={() => void appWindow.toggleMaximize()}><Symbol path="M.5.5h9v9h-9z" /></button>
+        <button className="icon close" aria-label={t('Close')} onClick={() => void appWindow.close()}><Symbol path="M0 0l10 10M10 0 0 10" /></button>
       </>}
     </div>
   );
@@ -55,8 +58,8 @@ function GoTo() {
       if (text.trim()) void goToText(text);
       input.current?.blur();
     }}>
-      <input ref={input} value={text} spellCheck={false} aria-label="Go to an address or name"
-        placeholder="Go to an address or name (Ctrl+G)" onChange={(event) => setText(event.target.value)} />
+      <input ref={input} value={text} spellCheck={false} aria-label={t('Go to an address or name')}
+        placeholder={t('Go to an address or name (Ctrl+G)')} onChange={(event) => setText(event.target.value)} />
     </form>
   );
 }

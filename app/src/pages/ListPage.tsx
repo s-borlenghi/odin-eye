@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, type Reference, type Row } from '../api.ts';
 import { RowList } from '../components/RowList.tsx';
+import { t } from '../languages/index.ts';
 import { count } from '../lib/format.ts';
 import { useProgram } from '../workspace.ts';
 
@@ -20,11 +21,11 @@ export function ListPage({ list }: Props) {
   return (
     <div className="list-page">
       <div className="card fill">
-        <header><h2>{title}</h2><p className="muted">{hint}</p></header>
+        <header><h2>{t(title)}</h2><p className="muted">{t(hint)}</p></header>
         <RowList list={list} className="wide"
           columns={[
-            { title: 'Address', order: 'place' }, { title: 'Name', order: 'name' }, { title: detail },
-            { title: 'Uses', order: 'uses' },
+            { title: t('Address'), order: 'place' }, { title: t('Name'), order: 'name' }, { title: t(detail) },
+            { title: t('Uses'), order: 'uses' },
           ]}
           cells={(row) => <>
             <span className="mono">{row.address === null ? '–' : full(row.address)}</span>
@@ -39,7 +40,7 @@ export function ListPage({ list }: Props) {
             <h2 title={chosen.name}>{chosen.name}</h2>
             <p className="muted">{full(chosen.address)}{chosen.detail && ` · ${chosen.detail}`}</p>
             <div className="buttons">
-              <button className="main" onClick={() => void goTo(chosen.address!)}>Go there</button>
+              <button className="main" onClick={() => void goTo(chosen.address!)}>{t('Go there')}</button>
             </div>
           </section>
           <Uses address={chosen.address} />
@@ -59,8 +60,8 @@ function Uses({ address }: { address: number }) {
   }, [address, report]);
   return (
     <section>
-      <h3>Used by <small>{count(found?.total ?? 0)}</small></h3>
-      {found?.total === 0 && <p className="muted">No direct use was found. It may be reached in another way, for example through a table.</p>}
+      <h3>{t('Used by')} <small>{count(found?.total ?? 0)}</small></h3>
+      {found?.total === 0 && <p className="muted">{t('No direct use was found. It may be reached in another way, for example through a table.')}</p>}
       <ul>
         {found?.rows.map(({ from, name, kind }) => (
           <li key={`${from} ${kind}`}>

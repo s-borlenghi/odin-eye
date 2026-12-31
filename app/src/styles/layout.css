@@ -17,6 +17,19 @@
 .titlebar input { height: 28px; }
 .space { flex: 1; align-self: stretch; }
 
+.languages { position: relative; height: 100%; }
+.languages button { gap: 8px; border: 0; background: none; font-weight: 500; white-space: nowrap; }
+.languages .now { height: 100%; padding: 0 12px; border-radius: 0; font-size: .88rem; }
+.languages .now > svg:last-child { fill: none; stroke: currentColor; }
+.flag { flex: none; border-radius: 2px; box-shadow: 0 0 0 1px #ffffff30; }
+.languages .menu {
+  position: absolute; top: calc(100% + 4px); right: 0; min-width: 230px; padding: 5px; display: flex; flex-direction: column;
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--round-card); box-shadow: 0 12px 34px #0009;
+}
+.languages .menu button { justify-content: flex-start; padding: 0 10px; }
+.languages .menu small { margin-left: auto; padding-left: 16px; font-weight: 400; }
+.languages .menu button[aria-checked=true] { background: linear-gradient(90deg, #c9349b8c, #7b208f4d); }
+
 aside {
   position: fixed; z-index: 1; inset: var(--titlebar) auto 0 0; width: var(--sidebar);
   display: flex; flex-direction: column; padding: 20px 0; user-select: none;
@@ -28,9 +41,12 @@ h1 {
   color: transparent; background: var(--dusk); background-clip: text;
 }
 .motto { margin: 2px 0 20px; text-align: center; color: var(--soft-text); font-size: .82rem; }
-nav { display: flex; flex-direction: column; gap: 3px; padding: 0 12px; }
+nav { padding: 0 12px; }
+aside nav { min-height: 0; overflow-y: auto; }
+aside nav > div { display: flex; flex-direction: column; gap: 2px; margin-bottom: 12px; }
+aside nav h3 { padding: 0 15px 2px; font-size: .78rem; font-weight: 600; }
 nav button {
-  height: 38px; justify-content: space-between; border: 0; background: none;
+  height: 34px; justify-content: space-between; border: 0; background: none;
   color: var(--soft-text); font-size: 1.05rem;
 }
 nav button:hover:not(:disabled) { color: var(--text); background: #ffffff14; }
@@ -50,3 +66,10 @@ footer {
 footer p { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .about { height: 30px; margin: auto 12px 0; border: 0; background: none; color: var(--soft-text); font-size: .88rem; }
+
+/* In a low window the menu is more important than the picture. */
+@media (max-height: 760px) {
+  aside { padding-top: 12px; }
+  aside > img, aside > h1 { display: none; }
+  .motto { margin: 0 12px 12px; }
+}

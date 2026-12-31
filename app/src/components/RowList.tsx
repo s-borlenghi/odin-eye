@@ -1,5 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { api, type ListName, type Order, type Row } from '../api.ts';
+import { t } from '../languages/index.ts';
 import { count } from '../lib/format.ts';
 import { useChunks } from '../useChunks.ts';
 import { useWorkspace } from '../workspace.ts';
@@ -53,7 +54,7 @@ export function RowList({ list, columns, className, cells, isCurrent, onOpen }: 
   return (
     <div className={`row-list ${className}`}>
       <div className="filter">
-        <input value={text} spellCheck={false} placeholder="Filter" aria-label={`Filter ${list}`}
+        <input value={text} spellCheck={false} placeholder={t('Filter')} aria-label={t('Filter')}
           onChange={(event) => setText(event.target.value)} />
         <small>{numbers ? count(numbers.length) : '…'}</small>
       </div>
@@ -65,7 +66,7 @@ export function RowList({ list, columns, className, cells, isCurrent, onOpen }: 
           : <span key={title}>{title}</span>))}
       </div>
       {numbers?.length === 0
-        ? <p className="muted empty">{query ? 'Nothing contains this.' : 'The file has none.'}</p>
+        ? <p className="muted empty">{query ? t('Nothing contains this.') : t('The file has none.')}</p>
         : <LongList label={list} count={numbers?.length ?? 0} rowHeight={ROW_HEIGHT}
           resetKey={`${query} ${order} ${backwards}`} onSeen={want} row={(place) => {
             const row = get(place);

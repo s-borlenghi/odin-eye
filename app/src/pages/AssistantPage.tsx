@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, type Task } from '../api.ts';
 import { Card } from '../components/Card.tsx';
+import { currentLanguage, LANGUAGES, t } from '../languages/index.ts';
 import { count } from '../lib/format.ts';
 import { useProgram } from '../workspace.ts';
 
@@ -29,7 +30,9 @@ export function AssistantPage() {
 
   const prepare = async (task: Task) => {
     try {
-      setPrompt(await api.writePrompt(task, codeAddress ?? null));
+      const text = await api.writePrompt(task, codeAddress ?? null);
+      const language = currentLanguage();
+      setPrompt(language === 'en' ? text : `${text}\n\nAnswer in this language: ${LANGUAGES[language].title}.`);
       setAnswer('');
       report('');
     } catch (reason) { report(reason); }
@@ -43,36 +46,34 @@ export function AssistantPage() {
 
   return (
     <div className="scroll">
-      <Card title="Ask the assistant">
+      <Card title={t('Ask the assistant')}>
         <p className="muted">
-          Choose a question. You then see the text and can change it. Only when you press Send does
-          it go to Anthropic, the company behind Claude, together with fixed instructions on how to
-          answer. The file itself is never sent.
+          {t('Choose a question. You then see the text and can change it. Only when you press Send does it go to Anthropic, the company behind Claude, together with fixed instructions on how to answer. The file itself is never sent.')}
         </p>
         <div className="buttons">
           {TASKS.map(({ task, title }) => (
             <button key={task} disabled={isAsking || (task !== 'program' && codeAddress === undefined)}
-              onClick={() => void prepare(task)}>{title}</button>
+              onClick={() => void prepare(task)}>{t(title)}</button>
           ))}
         </div>
         {prompt && <>
-          <textarea value={prompt} spellCheck={false} aria-label="What is sent" rows={14}
+          <textarea value={prompt} spellCheck={false} aria-label={t('What is sent')} rows={14}
             onChange={(event) => setPrompt(event.target.value)} />
           <div className="send">
-            <small className="muted">{count(prompt.length)} letters will be sent</small>
-            <select value={model} aria-label="Model" onChange={(event) => setModel(event.target.value)}>
-              {MODELS.map(([id, title]) => <option key={id} value={id}>{title}</option>)}
+            <small className="muted">{t('{count} letters will be sent', { count: count(prompt.length) })}</small>
+            <select value={model} aria-label={t('Model')} onChange={(event) => setModel(event.target.value)}>
+              {MODELS.map(([id, title]) => <option key={id} value={id}>{t(title)}</option>)}
             </select>
             <button className="main" disabled={!hasKey || isAsking || !prompt.trim()} onClick={() => void ask()}>
-              {isAsking ? 'Waiting…' : 'Send'}
+              {isAsking ? t('Waiting…') : t('Send')}
             </button>
           </div>
-          {hasKey === false && <p className="muted">Store an API key below before you can send.</p>}
+          {hasKey === false && <p className="muted">{t('Store an API key below before you can send.')}</p>}
         </>}
       </Card>
       {answer && (
-        <Card title="Answer">
-          <p className="muted">An AI wrote this. It can be wrong: compare it with the code.</p>
+        <Card title={t('Answer')}>
+          <p className="muted">{t('An AI wrote this. It can be wrong: compare it with the code.')}</p>
           <div className="answer">{answer}</div>
         </Card>
       )}
@@ -92,15 +93,15 @@ function KeyCard({ hasKey, onChange }: { hasKey?: boolean; onChange(): void }) {
     } catch (reason) { report(reason); }
   };
   return (
-    <Card title="API key" action={hasKey && <button onClick={() => void store('')}>Delete the key</button>}>
+    <Card title={t('API key')} action={hasKey && <button onClick={() => void store('')}>{t('Delete the key')}</button>}>
       <p className="muted">
-        {hasKey ? 'A key is stored. The password store of your system keeps it, not a file of this app. This page cannot show it again, only replace or delete it.'
-          : 'You get a key at platform.claude.com. Each question costs a little. The password store of your system keeps the key, not a file of this app, and it is only sent to Anthropic.'}
+        {hasKey ? t('A key is stored. The password store of your system keeps it, not a file of this app. This page cannot show it again, only replace or delete it.')
+          : t('You get a key at platform.claude.com. Each question costs a little. The password store of your system keeps the key, not a file of this app, and it is only sent to Anthropic.')}
       </p>
       <form className="search" onSubmit={(event) => { event.preventDefault(); void store(key); }}>
-        <input type="password" value={key} autoComplete="off" aria-label="API key"
-          placeholder={hasKey ? 'Replace the key' : 'Paste the key'} onChange={(event) => setKey(event.target.value)} />
-        <button disabled={!key.trim()}>Save</button>
+        <input type="password" value={key} autoComplete="off" aria-label={t('API key')}
+          placeholder={hasKey ? t('Replace the key') : t('Paste the key')} onChange={(event) => setKey(event.target.value)} />
+        <button disabled={!key.trim()}>{t('Save')}</button>
       </form>
     </Card>
   );

@@ -3,6 +3,7 @@ import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { open } from '@tauri-apps/plugin-dialog';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { api, type Overview } from './api.ts';
+import { currentLanguage, type Language, loadLanguage, storeLanguage, t } from './languages/index.ts';
 import { fullAddress } from './lib/format.ts';
 import { back, forward, type History, start, visit } from './lib/history.ts';
 import { readRecent, rememberRecent } from './recent.ts';
@@ -42,7 +43,14 @@ export type Workspace = {
   setName(address: number, name: string): Promise<void>;
   setComment(address: number, comment: string): Promise<void>;
   report(problem: unknown): void;
+  language: Language;
+  setLanguage(language: Language): Promise<void>;
 };
+
+/** All of them have the same format inside. Any other ending can be opened with "All files". */
+const PROGRAMS = [
+  'exe', 'dll', 'sys', 'scr', 'cpl', 'ocx', 'drv', 'efi', 'mui', 'ax', 'acm', 'tsp', 'xll', 'node', 'pyd', 'winmd',
+];
 
 const Context = createContext<Workspace | undefined>(undefined);
 export const WorkspaceProvider = Context.Provider;
@@ -69,10 +77,20 @@ export function useNewWorkspace(): Workspace {
   const [problem, setProblem] = useState('');
   const [recent, setRecent] = useState(readRecent);
   const [version, setVersion] = useState(0);
+  const [language, showLanguage] = useState(currentLanguage);
 
   const report = useCallback((reason: unknown) => {
     setProblem(reason instanceof Error ? reason.message : String(reason));
   }, []);
+
+  const setLanguage = useCallback(async (next: Language) => {
+    try {
+      await loadLanguage(next);
+      storeLanguage(next);
+      // Everything that uses the workspace is drawn again with the new texts.
+      showLanguage(next);
+    } catch (reason) { report(reason); }
+  }, [report]);
 
   const view = history.now;
   useEffect(() => {
@@ -102,7 +120,7 @@ export function useNewWorkspace(): Workspace {
 
   const openPath = useCallback(async (path: string, page: PageName = 'overview') => {
     setProblem('');
-    setBusy('Reading the file…');
+    setBusy(t('Reading the file…'));
     try {
       const next = await api.openFile(path);
       setOverview(next);
@@ -115,10 +133,10 @@ export function useNewWorkspace(): Workspace {
 
   const chooseFile = useCallback(async (page?: PageName) => {
     const path = await open({
-      title: 'Open a program',
+      title: t('Open a program'),
       filters: [
-        { name: 'Windows programs', extensions: ['exe', 'dll', 'sys', 'ocx', 'scr', 'cpl', 'efi'] },
-        { name: 'All files', extensions: ['*'] },
+        { name: t('Windows programs'), extensions: PROGRAMS },
+        { name: t('All files'), extensions: ['*'] },
       ],
     });
     if (path) await openPath(path, page);
@@ -141,7 +159,7 @@ export function useNewWorkspace(): Workspace {
 
   return useMemo(() => ({
     overview, view, codeAddress, codeStyle, setCodeStyle, busy, problem, recent, version, report,
-    show, goToText, full,
+    language, setLanguage, show, goToText, full,
     openPath, chooseFile,
     canGoBack: history.past.length > 0,
     canGoForward: history.next.length > 0,
@@ -150,6 +168,6 @@ export function useNewWorkspace(): Workspace {
     goTo: (address) => goToText(full(address)),
     setName: (address, name) => change(api.setName(address, name)),
     setComment: (address, comment) => change(api.setComment(address, comment)),
-  }), [overview, view, history, codeAddress, codeStyle, busy, problem, recent, version, report, show, goToText,
+  }), [overview, view, history, codeAddress, codeStyle, busy, problem, recent, version, report, language, setLanguage, show, goToText,
     full, openPath, chooseFile, change]);
 }

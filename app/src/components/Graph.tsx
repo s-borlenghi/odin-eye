@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CodeLine, FunctionView } from '../api.ts';
+import { t } from '../languages/index.ts';
 import { layOut, toPath } from '../lib/graph.ts';
 import { useWorkspace } from '../workspace.ts';
 import { CodeText } from './CodeText.tsx';
@@ -24,7 +25,7 @@ function width(line: CodeLine): number {
 export function Graph(props: Props) {
   const { blocks, lines } = props.code;
   if (blocks.length > MOST_BLOCKS || lines.length > MOST_LINES) {
-    return <p className="muted empty">This function is too big for a picture. Use the list.</p>;
+    return <p className="muted empty">{t('This function is too big for a picture. Use the list.')}</p>;
   }
   return <Picture {...props} />;
 }

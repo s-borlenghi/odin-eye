@@ -18,7 +18,7 @@
 
 ![A function of Notepad, shown as Rust](docs/images/rust.webp)
 
-Odin Eye is a free, open source tool for reverse engineering. It opens `.exe`, `.dll` and `.sys` files and shows their functions, texts, imports and machine code, and points out what is unusual. It is made for people who study malware, check a program they do not trust, or want to learn how programs work.
+Odin Eye is a free, open source tool for reverse engineering. It opens `.exe`, `.dll`, `.sys` and other Windows program files (such as `.ocx`, `.scr`, `.cpl`, `.efi` and `.pyd`) and shows their functions, texts, imports and machine code, and points out what is unusual. It is made for people who study malware, check a program they do not trust, or want to learn how programs work.
 
 It only reads files. **Nothing in them is ever run.**
 
@@ -57,6 +57,7 @@ To check your download first, compare its SHA-256 fingerprint with `SHA256SUMS.t
 - **Search:** bytes with unknown parts (`48 8B ?? 0?`), texts and numbers.
 - **Notes:** your own names and comments. They are stored apart from the file, which is never changed.
 - **Guide:** fifteen short lessons for beginners. They explain the app, its signs and reverse engineering, with an exercise in Notepad.
+- **Six languages:** English, Italian, Spanish, French, German and Simplified Chinese. The app starts in the language of your computer, and you can change it at the top right. The command line is in English.
 - **AI assistant (optional):** Claude explains a function, writes it as Rust, or judges the program. It needs your own API key.
 
 <details>
@@ -144,6 +145,7 @@ A file is analysed once, in O(n) steps for n bytes plus sorting. After that, eac
 - **No running, debugging, unpacking or decrypting.** For a packed program you see only what the packer left visible.
 - **Intel and AMD code only,** not ARM or .NET.
 - **Some functions can be missing:** delay-loaded ones, those that a program looks up while running, and some in 32-bit programs.
+- **Translations can have mistakes.** They have not been checked by native speakers yet. Corrections are welcome: the texts are in `app/src/languages/`.
 - **Signs are not proof.** A file without signs can still be harmful.
 
 ## Contributing

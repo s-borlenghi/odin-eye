@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { Sidebar } from './components/Sidebar.tsx';
 import { StatusBar } from './components/StatusBar.tsx';
 import { Titlebar } from './components/Titlebar.tsx';
+import { tell } from './languages/index.ts';
 import { AssistantPage } from './pages/AssistantPage.tsx';
 import { BytesPage } from './pages/BytesPage.tsx';
 import { CodePage } from './pages/CodePage.tsx';
@@ -33,7 +34,7 @@ export function App() {
       <Titlebar />
       <Sidebar />
       <main>
-        {problem && <div className="notice error" role="alert">{problem}</div>}
+        {problem && <div className="notice error" role="alert">{tell(problem)}</div>}
         {/* Another file means new pages: nothing of the old one may stay. */}
         {view.page === 'guide' ? <GuidePage />
           : overview ? <Page key={overview.sha256} page={view.page} /> : <WelcomePage />}
