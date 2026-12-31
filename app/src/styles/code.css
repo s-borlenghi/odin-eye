@@ -1,9 +1,9 @@
 /* Machine code, its graph, and bytes. */
 
 .code-page { flex: 1; min-height: 0; display: flex; gap: var(--gap); }
-.functions { flex: 0 0 270px; padding: 10px 6px 6px; background: var(--card); border: 1px solid var(--line); border-radius: var(--round-card); }
+.functions { flex: 0 0 294px; padding: 10px 6px 6px; background: var(--card); border: 1px solid var(--line); border-radius: var(--round-card); }
 .functions .filter { margin: 0 4px 4px; }
-.functions .row { grid-template-columns: minmax(0, 1fr) 48px 40px; gap: 8px; font-size: 12.5px; }
+.functions .row { grid-template-columns: minmax(0, 1fr) 76px 50px; gap: 8px; font-size: 12.5px; }
 .functions .row > :first-child { font-family: var(--mono); }
 .functions .row.head > :first-child { font-family: var(--heading); }
 .functions .row > :not(:first-child) { color: var(--soft-text); text-align: right; justify-content: flex-end; font-variant-numeric: tabular-nums; }
@@ -63,3 +63,10 @@ marker.no path { fill: var(--bad); }
 .byte-row .zero { color: #6b4d85; }
 .byte-row .here { color: #2a0b3a; background: var(--yellow); border-radius: 3px; }
 .letters { color: var(--good); }
+
+/* In a narrow window the details move below the functions, so that the code keeps its width. */
+@media (max-width: 1200px) {
+  .code-page { display: grid; grid-template: minmax(0, 1fr) minmax(0, 1fr) / 294px minmax(0, 1fr); }
+  .code-page .code-area { grid-area: 1 / 2 / 3 / 3; }
+  .line .bytes { display: none; }
+}

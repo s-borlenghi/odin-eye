@@ -8,6 +8,7 @@
 .card.fill { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .card > header { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
 .card h2 { overflow-wrap: anywhere; }
+.card > header > h2 { flex: 0 0 auto; max-width: 100%; }
 .notice { border-left: 4px solid var(--orange); }
 .notice.error { background: #3d0f2c; border-color: #a3325f; }
 .empty { padding: 24px; }
@@ -42,7 +43,7 @@ meter { width: 90px; height: 10px; vertical-align: middle; }
 
 .welcome { display: grid; gap: var(--gap); width: min(680px, 100%); margin: auto; }
 .recent { display: grid; gap: 4px; }
-.recent button { width: 100%; height: auto; padding: 8px 12px; display: grid; justify-items: start; text-align: left; border: 0; }
+.recent button { width: 100%; height: auto; padding: 8px 12px; display: grid; justify-content: start; justify-items: start; text-align: left; border: 0; }
 .recent small { overflow-wrap: anywhere; }
 
 .search { display: flex; gap: 10px; }
@@ -64,10 +65,11 @@ meter { width: 90px; height: 10px; vertical-align: middle; }
 .row > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row[aria-current] { background: linear-gradient(90deg, #c9349b66, #7b208f33); }
 .row:disabled { opacity: 1; }
-.row.head { color: var(--soft-text); font-size: .84rem; }
+/* The scroll bar of the list is 12 pixels wide. */
+.row.head { width: calc(100% - 12px); color: var(--soft-text); font-size: .84rem; }
 .row.head button { height: 24px; padding: 0; border: 0; background: none; justify-content: flex-start; color: inherit; }
 .row.head button:hover { color: var(--text); }
-.wide .row { grid-template-columns: 130px minmax(0, 1fr) 190px 70px; }
+.wide .row { grid-template-columns: 130px minmax(0, 1fr) 190px 74px; }
 .hits .row { grid-template-columns: 90px 130px minmax(0, 1fr) minmax(0, 390px); }
 
 .list-page { flex: 1; min-height: 0; display: flex; gap: var(--gap); }
@@ -120,4 +122,10 @@ figure li { display: flex; gap: 10px; counter-increment: point; }
 figure li::before {
   content: counter(point); flex: none; width: 21px; height: 21px; border-radius: 50%; color: #2a0b3a;
   background: var(--yellow); font: 700 .75rem/21px var(--heading); text-align: center;
+}
+
+/* In a narrow window the details move below the list, so that the names keep their width. */
+@media (max-width: 1200px) {
+  .list-page { flex-direction: column; }
+  .list-page .details { flex: 0 1 auto; max-height: 40%; grid-template-columns: 1fr 1fr; }
 }
