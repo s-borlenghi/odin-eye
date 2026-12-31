@@ -1,0 +1,75 @@
+# How it works
+
+For people who want to change the code. `AGENTS.md` lists every file; this page says how they work together.
+
+## The three parts
+
+```mermaid
+flowchart LR
+  file[Program file] --> pe["src/pe<br>reads the format"]
+  pe --> analysis["src/analysis<br>finds functions, texts, signs"]
+  analysis --> cli["src/main.rs<br>command line"]
+  analysis --> app["app/src-tauri<br>answers questions"]
+  app <--> page["app/src<br>the page in the window"]
+```
+
+- **The library** (`src/pe`, `src/analysis`) does all the work. It prints nothing and knows nothing about the app.
+- **The command line tool** (`src/main.rs`) prints what the library found.
+- **The desktop app** has two sides. The Rust side (`app/src-tauri`) keeps the open file in memory. The page (`app/src`) only draws, and asks for what it needs.
+
+## What happens when a file is opened
+
+`Program::read` in `src/analysis/program.rs` does everything once, in this order:
+
+1. **Header and sections.** If this fails, the file is refused with an `Error`. `other.rs` then says what it is instead, for example a web page.
+2. **Imports and exports.** If one of these lists is damaged, it stays empty, a line goes into `problems`, and the rest goes on. Malware is often damaged on purpose.
+3. **Code.** `code.rs` starts from the function table, the start address, the exports and the addresses in data, and follows each call. A bit for each byte remembers what was read, so nothing is read twice.
+4. **Texts.** Letters inside of machine code are left out. That is why this comes after the code.
+5. **Names**, from imports, exports and small functions that only jump to an import.
+
+After that every question is a binary search. The listing, the graph and the Rust view of a function are made only when somebody looks at it.
+
+## Two kinds of numbers
+
+| Name | What it is | Example |
+|---|---|---|
+| `position` | Where something is in the file | `0x400` |
+| `address` | Where it is in memory, **counted from the image base** | `0x1000` |
+
+`src/pe/layout.rs` turns one into the other. The image base is only added when an address is shown. A 64-bit address does not fit into a number of JavaScript, so the page gets the image base as text and adds it with `BigInt` (`lib/format.ts`).
+
+## How the Rust view is made
+
+`src/analysis/pseudocode/` works in steps, by fixed rules and without AI:
+
+1. `lift.rs` turns each instruction into simple steps, such as "`eax` becomes `ecx + 4`". What it does not know stays visible as machine code.
+2. `flow.rs` puts calculations together and removes what nobody uses. `value.rs` does the arithmetic.
+3. `structure.rs` finds `if` and loops in the jumps.
+4. `write.rs` writes the text.
+
+A test runs random code before and after step 2 and checks that both do the same.
+
+## How the page works
+
+- `workspace.ts` holds what all pages share: the open file, the history, and problems.
+- `api.ts` has one function for each question to the Rust side. The answers have the same names in `commands.rs` and `views.rs`.
+- **Long lists** can have a million rows. The page gets only their numbers, and then the rows that can be seen, piece by piece (`useChunks.ts`, `lib/pieces.ts`, `LongList.tsx`).
+- `lib/` has the logic that needs no window. Put new logic there: it can be tested with `npm test`.
+
+## Common changes
+
+| You want to | Do this |
+|---|---|
+| Add a sign | Add a `Rule` in `src/analysis/signs.rs`, and its two texts to each file in `app/src/languages/` |
+| Add a text to a page | Write `t('The English text')`, and add it to each language file. `npm test` says what is missing |
+| Add a language | Add it to `LANGUAGES` and `FILES` in `languages/index.ts`, draw its flag in `components/Flag.tsx`, and translate a copy of `it.json` |
+| Add a question to the Rust side | Write it in `commands.rs`, name it in `main.rs`, and add it to `api.ts` |
+| Add a lesson | Add it to `app/src/guide/lessons.ts`. Its pictures belong in `app/public/guide/` |
+| Read another file format | It becomes a module beside `src/pe`. Write the decision into `docs/decisions.md` first |
+
+## How it is tested
+
+- `cargo test` uses small invented files from `src/pe/bytes.rs` and `src/analysis/code.rs`. Some tests damage each byte of them, one after the other: nothing may crash.
+- `npm test` checks the logic of the page and that each language is complete.
+- GitHub runs all tests on Windows, macOS and Linux after each push to `main`.
+- `run test` runs everything on your computer.

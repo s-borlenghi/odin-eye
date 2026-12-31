@@ -79,5 +79,6 @@ cargo test -p odin-eye-app
 The app only compiles after `npm run build`.
 
 ## Read only when needed
+- `docs/how-it-works.md`: how the parts work together, and what to do for common changes
 - `docs/state.md`: where we are and the next steps
 - `docs/decisions.md`: what was decided or refused, and why

@@ -150,7 +150,7 @@ A file is analysed once, in O(n) steps for n bytes plus sorting. After that, eac
 
 ## Contributing
 
-Report a problem or suggest an idea under [Issues](https://github.com/s-borlenghi/odin-eye/issues). Please never attach malware or private files. The rules for the code are in [AGENTS.md](AGENTS.md), the plans in [docs/state.md](docs/state.md), and the decisions in [docs/decisions.md](docs/decisions.md).
+Report a problem or suggest an idea under [Issues](https://github.com/s-borlenghi/odin-eye/issues). Please never attach malware or private files. How the code works is in [docs/how-it-works.md](docs/how-it-works.md), its rules are in [AGENTS.md](AGENTS.md), the plans in [docs/state.md](docs/state.md), and the decisions in [docs/decisions.md](docs/decisions.md).
 
 ## Author
 

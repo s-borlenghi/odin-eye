@@ -2,8 +2,8 @@
 //!
 //! 64-bit programs have a table of their functions. Everything else is found by following the
 //! code: from the start address, the exports, the addresses that stand in data, and each call that
-//! is seen on the way. A map with one
-//! bit for each byte of code remembers what was read, so no instruction is read twice: O(n).
+//! is seen on the way. A map with one bit for each byte of code remembers what was read, so no
+//! instruction is read twice: O(n).
 
 use std::collections::HashSet;
 

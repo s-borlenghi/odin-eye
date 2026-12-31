@@ -12,6 +12,11 @@ Goal: publish the app for Windows, macOS and Linux.
 | Read the translations: Italian by the engineer, the others by people who speak them | engineer | open |
 | Read and understand the code: `src/pe/`, then `src/analysis/code.rs` | engineer | open |
 
+## Checked on 2027-01-01
+- 14,298 damaged copies of 802 small Windows files were read completely, with all views. None crashed the tool.
+- The graph of an invented function with 800 blocks is drawn. Before, about 600 could empty the window.
+- The fixes for lists, translations and the assistant were tried in the real app, in Italian.
+
 ## Checked on 2026-12-31
 - The exports of 6 Windows libraries were the same as those of Microsoft's `dumpbin`. The imports of 8 files were checked with an earlier version.
 - 1,500 files from Windows were analysed completely; none was refused and none crashed the tool.
