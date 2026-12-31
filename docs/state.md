@@ -3,16 +3,13 @@
 At most one page. `/check` keeps it up to date.
 
 ## Now
-Goal: publish version 0.1.0 with the desktop app.
+Goal: publish the app for Windows, macOS and Linux.
 
 | Step | Who | State |
 |---|---|---|
-| Library, command line tool and desktop app | Claude, when asked | done |
-| Rust view without AI, and the guide | Claude, when asked | done |
-| Try the app with your own files | engineer | next |
+| Look at the app on a real Mac and on Linux | engineer | open |
+| Try the assistant with a real API key | engineer | open |
 | Read and understand the code: `src/pe/`, then `src/analysis/code.rs` | engineer | open |
-| Merge `feature/desktop-app` into `main`, push, and see that both test jobs pass | engineer | open |
-| Tag `v0.1.0` and check both programs under "Releases" | engineer | open |
 
 ## Checked on 2026-12-31
 - The exports of 6 Windows libraries were the same as those of Microsoft's `dumpbin`. The imports of 8 files were checked with an earlier version.
