@@ -3,6 +3,7 @@ rem Builds and starts the desktop app.
 rem   run         build it and open it
 rem   run dev     open it and update it while you change the code
 rem   run test    run all tests and checks
+rem   run package make the installer and the zip file, in target\package
 setlocal
 cd /d "%~dp0app" || exit /b 1
 
@@ -13,7 +14,8 @@ if not exist node_modules (call npm ci || exit /b 1)
 if "%~1"=="" goto build
 if /i "%~1"=="dev" goto dev
 if /i "%~1"=="test" goto test
-echo Unknown word "%~1". Use: run, run dev or run test
+if /i "%~1"=="package" goto package
+echo Unknown word "%~1". Use: run, run dev, run test or run package
 exit /b 2
 
 :build
@@ -23,6 +25,10 @@ exit /b 0
 
 :dev
 call npx tauri dev
+exit /b %errorlevel%
+
+:package
+node package.mjs
 exit /b %errorlevel%
 
 :test

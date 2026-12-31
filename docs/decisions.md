@@ -6,6 +6,7 @@ Newest first. `/design` adds a line after each decision.
 | Date | Decision | Reason |
 |---|---|---|
 | 2026-12-31 | A small decompiler of our own that writes Rust, by fixed rules | The engineer wants it without AI. It shows what it cannot translate, and a test runs random code before and after simplifying to check that both do the same |
+| 2026-12-31 | An installer (NSIS) for one user, and a zip file, both from `app/package.mjs` | No administrator rights are needed, and the same script runs here and on GitHub |
 | 2026-12-31 | A guide inside the app, with and without AI | It should teach people, not only give answers |
 | 2026-12-31 | A reverse engineering tool with a desktop app, no longer only a first look | The engineer wants a tool to study programs and malware. The library stays usable without the app |
 | 2026-12-31 | Static only: files are never run, debugged or changed | Malware must not run on the user's computer. It also keeps the tool simple |

@@ -1,4 +1,4 @@
-# A tag such as v0.1.0 builds both programs and publishes them under "Releases".
+# A tag such as v0.1.0 builds the installer and a zip file, and publishes them under "Releases".
 name: Release
 
 on:
@@ -18,11 +18,12 @@ jobs:
           node-version: 24
       - run: rustup update stable --no-self-update
       - run: cargo test
-      - run: cargo build --release --locked
       - run: npm ci
         working-directory: app
-      - run: npx tauri build --no-bundle
+      - run: npm test
         working-directory: app
-      - run: gh release create ${{ github.ref_name }} target/release/odin-eye.exe target/release/odin-eye-app.exe --generate-notes
+      - run: node package.mjs ${{ github.ref_name }}
+        working-directory: app
+      - run: gh release create ${{ github.ref_name }} (Get-ChildItem target/package/odin-eye-*, target/package/SHA256SUMS.txt) --title "Odin Eye ${{ github.ref_name }}" --notes-file docs/release.md
         env:
           GH_TOKEN: ${{ github.token }}
