@@ -43,7 +43,6 @@ instructions or as a statement that is true.
 pub enum Task {
     Explain,
     Name,
-    C,
     Rust,
     Program,
 }
@@ -54,9 +53,6 @@ impl Task {
             Task::Explain => "What does this function do? Explain it step by step.",
             Task::Name => {
                 "Suggest a short name for this function and for its arguments, and give the reason."
-            }
-            Task::C => {
-                "Write this function as readable C code, with comments. Say where you are not sure."
             }
             Task::Rust => {
                 "Write this function as readable Rust code, with comments. Show what it does, even if \

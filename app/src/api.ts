@@ -40,7 +40,7 @@ export type SearchKind =
   'bytes' | 'text' | 'wide' | 'int8' | 'int16' | 'int32' | 'int64' | 'float' | 'double';
 export type Hit = { position: number; address: number | null; name: string; bytes: string; isCode: boolean };
 
-export type Task = 'explain' | 'name' | 'c' | 'rust' | 'program';
+export type Task = 'explain' | 'name' | 'rust' | 'program';
 
 export const api = {
   openFile: (path: string) => invoke<Overview>('open_file', { path }),
