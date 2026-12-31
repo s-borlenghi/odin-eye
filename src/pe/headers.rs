@@ -2,6 +2,7 @@
 
 use super::Error;
 use super::bytes::{read_u16, read_u32, read_u64};
+use super::other::recognize;
 
 const MZ_LETTERS: &[u8] = b"MZ";
 const PE_LETTERS: u32 = 0x0000_4550;
@@ -72,7 +73,7 @@ impl Header {
     /// Checks the file and reads its header.
     pub fn read(bytes: &[u8]) -> Result<Header, Error> {
         if !bytes.starts_with(MZ_LETTERS) {
-            return Err(Error::NotAProgram);
+            return Err(recognize(bytes).map_or(Error::NotAProgram, Error::OtherFile));
         }
 
         let position = read_u32(bytes, PE_POSITION).ok_or(Error::TooShort)? as usize;
@@ -215,7 +216,7 @@ mod tests {
     #[test]
     fn refuses_text_and_empty_files() {
         assert_eq!(Header::read(b"Hello"), Err(Error::NotAProgram));
-        assert_eq!(Header::read(b""), Err(Error::NotAProgram));
+        assert_eq!(Header::read(b""), Err(Error::OtherFile("it is empty")));
     }
 
     #[test]

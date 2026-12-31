@@ -10,6 +10,7 @@ mod headers;
 mod imports;
 mod layout;
 mod names;
+mod other;
 mod relocations;
 mod sections;
 
