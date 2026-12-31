@@ -1,6 +1,6 @@
 # odin-eye
 
-A desktop app, command line tool and Rust library that show what is inside Windows program files, for people who want to understand a program or find out whether it is harmful. It only reads files.
+A desktop app, command line tool and Rust library that show what is inside Windows program files, on Windows, macOS and Linux, for people who want to understand a program or find out whether it is harmful. It only reads files.
 
 ## Roles
 - **The engineer** makes the decisions, writes new code and core logic, builds, tests, does the QA and commits.

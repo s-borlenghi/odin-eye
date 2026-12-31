@@ -5,10 +5,11 @@ Newest first. `/design` adds a line after each decision.
 ## Decided
 | Date | Decision | Reason |
 |---|---|---|
+| 2026-12-31 | The app also runs on macOS and Linux. It still reads only Windows programs | The engineer wants it, and the library never needed Windows. The key is kept in the password store of each system, by `keyring` |
 | 2026-12-31 | `run release` finds the version number from the commit messages, and a person confirms it | The messages already say what kind of change it is. Not every push is worth a new version |
 | 2026-12-31 | The API key stays in the Windows credential store, and there is no encryption of our own | Windows encrypts it for the user and keeps the secret for that. A secret inside our app could be read by everyone, because the source code is public |
 | 2026-12-31 | A small decompiler of our own that writes Rust, by fixed rules | The engineer wants it without AI. It shows what it cannot translate, and a test runs random code before and after simplifying to check that both do the same |
-| 2026-12-31 | An installer (NSIS) for one user, and a zip file, both from `app/package.mjs` | No administrator rights are needed, and the same script runs here and on GitHub |
+| 2026-12-31 | An installer (NSIS) for one user, and a zip file, from `app/package.mjs` | No administrator rights are needed, and the same script runs here and on GitHub |
 | 2026-12-31 | A guide inside the app, with and without AI | It should teach people, not only give answers |
 | 2026-12-31 | A reverse engineering tool with a desktop app, no longer only a first look | The engineer wants a tool to study programs and malware. The library stays usable without the app |
 | 2026-12-31 | Static only: files are never run, debugged or changed | Malware must not run on the user's computer. It also keeps the tool simple |

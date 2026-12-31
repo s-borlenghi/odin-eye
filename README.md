@@ -10,7 +10,7 @@
 [![Release](https://img.shields.io/github/v/release/s-borlenghi/odin-eye)](https://github.com/s-borlenghi/odin-eye/releases/latest)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
 
-### [Download for Windows](https://github.com/s-borlenghi/odin-eye/releases/latest)
+### [Download for Windows, macOS and Linux](https://github.com/s-borlenghi/odin-eye/releases/latest)
 
 [Install](#install) · [Features](#features) · [Privacy](#privacy-and-security) · [Command line](#command-line) · [Build](#build-from-source) · [Limits](#limits)
 
@@ -24,21 +24,23 @@ It only reads files. **Nothing in them is ever run.**
 
 ## Install
 
-You need 64-bit Windows 10 or 11.
-
 1. Open the [latest release](https://github.com/s-borlenghi/odin-eye/releases/latest).
-2. Under **Assets**, download one of these files:
+2. Under **Assets**, download the file for your computer:
 
-   | File | What you get |
-   |---|---|
-   | `odin-eye-<version>-setup.exe` | **Recommended.** Installs the desktop app, without administrator rights |
-   | `odin-eye-<version>-portable.zip` | The desktop app and the command line tool, without installation |
+   | Your computer | File | How to start |
+   |---|---|---|
+   | Windows 10 or 11, 64-bit | `…-windows-setup.exe` | Run it. It needs no administrator rights |
+   | Windows, without installation | `…-windows-portable.zip` | Unpack it and start `odin-eye-app.exe` |
+   | Mac, macOS 13 or newer | `…-macos.dmg` | Open it and drag Odin Eye to Applications |
+   | Linux, 64-bit | `…-linux.AppImage` | Allow it to run (`chmod +x`), then start it |
+   | Ubuntu or Debian, 64-bit | `…-linux.deb` | `sudo apt install ./<file>` |
 
-3. Start the installer, or unpack the zip file and start `odin-eye-app.exe`.
+The files are not signed with a paid certificate, so your system may warn you the first time:
 
-The files are not signed, so Windows may show a warning. Choose **More info**, then **Run anyway**. To check your download first, compare the result of `Get-FileHash <file>` in PowerShell with `SHA256SUMS.txt` from the same release.
+- **Windows:** choose **More info**, then **Run anyway**.
+- **macOS:** try to open the app once. Then open **System Settings > Privacy & Security** and choose **Open Anyway**.
 
-To remove the app, use **Settings > Apps** in Windows.
+To check your download first, compare its SHA-256 fingerprint with `SHA256SUMS.txt` from the same release.
 
 ## Features
 
@@ -75,12 +77,12 @@ To remove the app, use **Settings > Apps** in Windows.
 ## Privacy and security
 
 - **Files stay on your computer.** Only the assistant uses the internet, and only when you press **Send**. You see the text and can change it first. It goes to Anthropic with fixed instructions on how to answer. The name and folder of the file are not added.
-- **Your API key is encrypted by Windows.** It is kept in the Windows credential store for your user, never in a file of the app. As with every saved password, a harmful program that already runs as your user could still ask Windows for it.
+- **Your API key stays in the password store of your system:** the Windows credential store, the macOS keychain or the Linux keyring (such as GNOME Keyring or KWallet). It is never in a file of the app. As with every saved password, a harmful program that already runs as your user could still ask for it.
 - **Study malware in a virtual machine** that has no access to your files and network. Odin Eye does not run the file, but one wrong double click does.
 
 ## Command line
 
-`odin-eye.exe` is in the zip file.
+`odin-eye` is in the zip file for Windows, and in the `…-command-line.tar.gz` files for macOS and Linux.
 
 ```text
 odin-eye [options] <file>
@@ -98,7 +100,7 @@ odin-eye [options] <file>
 
 ## Build from source
 
-You need [Rust](https://rustup.rs), [Node.js](https://nodejs.org) 24 and the C++ build tools of Visual Studio.
+You need [Rust](https://rustup.rs), [Node.js](https://nodejs.org) 24 and what [Tauri needs](https://tauri.app/start/prerequisites/) on your system. On Windows:
 
 | Command in the main folder | What it does |
 |---|---|
@@ -109,7 +111,7 @@ You need [Rust](https://rustup.rs), [Node.js](https://nodejs.org) 24 and the C++
 | `run release` | Runs all tests, then publishes the next version. For maintainers |
 | `cargo build --release` | Builds only the command line tool. This needs only Rust |
 
-In PowerShell, write `.\run` instead of `run`.
+In PowerShell, write `.\run` instead of `run`. On macOS and Linux, use these commands in `app/`: `npm ci`, then `npx tauri dev` to try the app or `node package.mjs` to make the files for your system.
 
 ### Rust library
 

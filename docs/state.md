@@ -18,6 +18,7 @@ Goal: publish version 0.1.0 with the desktop app.
 - The exports of 6 Windows libraries were the same as those of Microsoft's `dumpbin`. The imports of 8 files were checked with an earlier version.
 - 1,500 files from Windows were analysed completely; none was refused and none crashed the tool.
 - The Rust view wrote 3.6 million functions from 3,785 Windows files. Nothing crashed, and the slowest one took 0.1 s.
+- 12,500 damaged copies of Windows files were read completely. None crashed the tool.
 - The app was driven through all pages with a real file and a file of 383 MB.
 - The assistant was tried with a wrong key only. A real answer has not been seen yet.
 
