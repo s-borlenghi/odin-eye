@@ -7,7 +7,8 @@ import {
 } from '../src/languages/index.ts';
 
 const root = new URL('../../', import.meta.url);
-const read = (path: string) => readFileSync(new URL(path, root), 'utf8');
+/** With the same line ends everywhere: git on Windows writes other ones. */
+const read = (path: string) => readFileSync(new URL(path, root), 'utf8').replaceAll('\r\n', '\n');
 /** Texts between single quotes. */
 const quoted = (code: string) => [...code.matchAll(/'((?:[^'\\\n]|\\.)*)'/g)].map(([, text]) => text!.replaceAll("\\'", "'"));
 
