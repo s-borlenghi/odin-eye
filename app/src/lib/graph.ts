@@ -62,9 +62,14 @@ export function layOut(boxes: readonly Box[]): Layout {
     y += height + GAP_Y;
   }
 
-  const left = Math.min(...nodes.map((node) => node.x - node.width / 2)) - EDGE;
-  for (const node of nodes) node.x -= left;
-  const right = Math.max(...nodes.map((node) => node.x + node.width / 2)) + EDGE;
+  // One by one: a big function has more nodes than a call can have arguments.
+  let left = Infinity;
+  for (const node of nodes) left = Math.min(left, node.x - node.width / 2);
+  let right = 0;
+  for (const node of nodes) {
+    node.x -= left - EDGE;
+    right = Math.max(right, node.x + node.width / 2 + EDGE);
+  }
 
   const lines = edges.map((edge, place): Line => {
     const points = drawChain(chains[place]!, nodes, tops, heights);

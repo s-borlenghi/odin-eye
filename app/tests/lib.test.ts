@@ -91,6 +91,12 @@ test('large graphs do not overlap and do not take long', () => {
   assert.deepEqual(layOut([]).boxes, []);
 });
 
+test('a big function with many long ways can still be drawn', () => {
+  // Each block can go straight to the last one, as when every step checks for an error.
+  const boxes = Array.from({ length: 800 }, (_, i) => (i < 799 ? box([i + 1, 'no'], [799, 'yes']) : box()));
+  assert.equal(layOut(boxes).boxes.length, 800);
+});
+
 test('words of Rust get their colours', () => {
   const line = 'eax = Open("a // \\" b", 0x10); // why';
   const words = colourWords(line);
