@@ -1,0 +1,56 @@
+# odin-eye
+
+A small command line tool and Rust library that shows what is inside Windows program files, for people who want a quick first look before they open a disassembler.
+
+## Roles
+- **The engineer** makes the decisions, writes new code and core logic, builds, tests, does the QA and commits.
+- **The assistant** (Claude or Copilot) researches, suggests, prepares the code for one step and reviews. It changes code only for mechanical work, when asked with `/step do`. It keeps the documentation up to date.
+- Short replies in simple words. One module and one goal per session.
+
+## Skills
+`/study` understand -> `/design` decide -> `/step` implement -> `/check` review and QA
+
+## Rules
+- One purpose per change. Clean-up and new behaviour never share a commit.
+- A bug fix comes with a test that fails without it.
+- The engineer understands every line before it goes in.
+- Files are only read. Nothing in them is ever run, unpacked or decrypted.
+- No file may crash the tool. Read bytes only through `src/pe/bytes.rs`, and return an `Error` instead of `unwrap` or `bytes[..]`. Tests may use both.
+- Limit everything whose size comes from the file.
+- Text from a file is escaped before it is printed: it could send commands to the terminal.
+- The library in `src/pe/` prints nothing. Only the program does.
+- No dependencies without a decision in `docs/decisions.md`.
+- Tests use small invented files. Never add real programs, or names and paths from them.
+
+## Git workflow
+- `main` always builds and passes the tests.
+- One branch per goal: `feature/<name>`, `fix/<name>` or `refactor/<name>`.
+- One commit per step, only after `/check` and the engineer's QA. It must build on its own.
+- Commit message: what changed and why, in one line. Example: `Fix: empty input no longer crashes the parser`
+- The assistant suggests the commit message. It does not commit, push, merge or rewrite history unless asked. No co-author line.
+- Merge into `main` when the goal is done and the QA has passed. Then delete the branch.
+
+## Modules
+| Place | Purpose |
+|---|---|
+| `src/pe/bytes.rs` | Reads numbers from bytes; also the small invented file for the tests |
+| `src/pe/headers.rs` | What the file is and which machine it is for |
+| `src/pe/sections.rs` | The section table; turns a memory address into a file position |
+| `src/pe/imports.rs` | The libraries and functions that a program asks for |
+| `src/pe/error.rs` | What can be wrong with a file |
+| `src/options.rs` | Reads the command line |
+| `src/report.rs` | Turns the result into text |
+| `src/main.rs` | Connects them and sets the exit code |
+| `tests/program.rs` | Runs the finished program |
+
+## Commands
+```
+cargo run -- <file>
+cargo test
+cargo fmt
+cargo clippy --all-targets -- -D warnings
+```
+
+## Read only when needed
+- `docs/state.md`: where we are and the next steps
+- `docs/decisions.md`: what was decided or refused, and why

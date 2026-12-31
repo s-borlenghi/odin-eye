@@ -1,0 +1,21 @@
+# A tag such as v0.1.0 builds the program and publishes it under "Releases".
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup update stable --no-self-update
+      - run: cargo test
+      - run: cargo build --release --locked
+      - run: gh release create ${{ github.ref_name }} target/release/odin-eye.exe --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

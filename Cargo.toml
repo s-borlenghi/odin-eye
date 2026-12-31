@@ -1,0 +1,13 @@
+[package]
+name = "odin-eye"
+version = "0.1.0"
+edition = "2024"
+description = "Looks inside Windows program files: header, sections and imported functions."
+license = "MIT"
+readme = "README.md"
+keywords = ["pe", "exe", "dll", "reverse-engineering", "imports"]
+categories = ["command-line-utilities", "parser-implementations"]
+# Only for people who work on the project, not for those who use it.
+exclude = [".claude", ".github", "docs", "AGENTS.md", "CLAUDE.md"]
+
+[dependencies]

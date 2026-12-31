@@ -1,0 +1,102 @@
+//! Reads the words of the command line.
+
+use std::ffi::OsString;
+use std::path::PathBuf;
+
+pub const HELP: &str = "\
+Looks inside Windows program files (.exe, .dll, .sys). Nothing in them is run.
+
+Usage: odin-eye [options] <file>
+
+Options:
+  --header     show only the header
+  --sections   show only the sections
+  --imports    show only the libraries and functions the program asks for
+  --help       show this text
+  --version    show the version
+
+The first three can be combined. Without them, everything is shown.
+Exit codes: 0 fine, 1 the file cannot be read, 2 wrong options.
+";
+
+#[derive(Debug, PartialEq)]
+pub enum Command {
+    Inspect(Options),
+    Help,
+    Version,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct Options {
+    pub path: PathBuf,
+    pub header: bool,
+    pub sections: bool,
+    pub imports: bool,
+}
+
+pub fn read(words: impl Iterator<Item = OsString>) -> Result<Command, String> {
+    let (mut header, mut sections, mut imports) = (false, false, false);
+    let mut path = None;
+
+    for word in words {
+        match word.to_str() {
+            Some("--help" | "-h") => return Ok(Command::Help),
+            Some("--version" | "-V") => return Ok(Command::Version),
+            Some("--header") => header = true,
+            Some("--sections") => sections = true,
+            Some("--imports") => imports = true,
+            Some(other) if other.starts_with('-') => {
+                return Err(format!("unknown option {other}"));
+            }
+            _ if path.is_some() => return Err("only one file at a time".to_string()),
+            _ => path = Some(PathBuf::from(word)),
+        }
+    }
+
+    let everything = !(header || sections || imports);
+    Ok(Command::Inspect(Options {
+        path: path.ok_or("no file was given")?,
+        header: header || everything,
+        sections: sections || everything,
+        imports: imports || everything,
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn read_words(words: &[&str]) -> Result<Command, String> {
+        read(words.iter().map(OsString::from))
+    }
+
+    #[test]
+    fn shows_everything_without_options() {
+        let expected = Options {
+            path: "a.exe".into(),
+            header: true,
+            sections: true,
+            imports: true,
+        };
+        assert_eq!(read_words(&["a.exe"]), Ok(Command::Inspect(expected)));
+    }
+
+    #[test]
+    fn shows_only_what_was_asked_for() {
+        let expected = Options {
+            path: "a.exe".into(),
+            header: false,
+            sections: false,
+            imports: true,
+        };
+        let command = read_words(&["--imports", "a.exe"]);
+        assert_eq!(command, Ok(Command::Inspect(expected)));
+    }
+
+    #[test]
+    fn refuses_wrong_words() {
+        assert!(read_words(&[]).is_err());
+        assert!(read_words(&["--what", "a.exe"]).is_err());
+        assert!(read_words(&["a.exe", "b.exe"]).is_err());
+    }
+}

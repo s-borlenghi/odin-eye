@@ -1,0 +1,100 @@
+//! Turns what was found in a file into text.
+
+use std::fmt::Write;
+
+use odin_eye::pe::{self, Error, Function, Header, Kind, Library, Machine, Section};
+
+use crate::options::Options;
+
+pub fn write(bytes: &[u8], options: &Options) -> Result<String, Error> {
+    let header = Header::read(bytes)?;
+    let mut parts = Vec::new();
+
+    if options.header {
+        parts.push(header_text(&header, bytes.len()));
+    }
+    if options.sections || options.imports {
+        let sections = pe::read_sections(bytes, &header)?;
+        if options.sections {
+            parts.push(sections_text(&sections));
+        }
+        if options.imports {
+            parts.push(imports_text(&pe::read_imports(bytes, &header, &sections)?));
+        }
+    }
+    Ok(parts.join("\n"))
+}
+
+// Writing into a String cannot fail, so the results of `writeln!` are ignored below.
+
+fn header_text(header: &Header, size: usize) -> String {
+    let machine = match header.machine {
+        Machine::X86 => "x86".to_string(),
+        Machine::X64 => "x64".to_string(),
+        Machine::Arm64 => "ARM64".to_string(),
+        Machine::Unknown(number) => format!("unknown ({number:#06x})"),
+    };
+    let bits = match header.kind {
+        Kind::Bits32 => 32,
+        Kind::Bits64 => 64,
+    };
+
+    let mut text = String::from("Header\n");
+    let _ = writeln!(text, "  File size      {size} bytes");
+    let _ = writeln!(text, "  Machine        {machine}, {bits}-bit");
+    let _ = writeln!(text, "  PE header at   {:#x}", header.position);
+    let _ = writeln!(text, "  Image base     {:#x}", header.image_base);
+    let _ = writeln!(text, "  Start address  {:#x}", header.start_address);
+    text
+}
+
+fn sections_text(sections: &[Section]) -> String {
+    let mut text = format!("Sections ({})\n", sections.len());
+    let _ = writeln!(
+        text,
+        "  name      address   in memory  in file   size      rights"
+    );
+    for section in sections {
+        let rights: String = [
+            (section.can_read(), 'r'),
+            (section.can_write(), 'w'),
+            (section.can_run(), 'x'),
+        ]
+        .iter()
+        .map(|&(allowed, letter)| if allowed { letter } else { '-' })
+        .collect();
+
+        let _ = writeln!(
+            text,
+            "  {:<8}  {:08x}  {:08x}   {:08x}  {:08x}  {rights}",
+            section.name,
+            section.address,
+            section.memory_size,
+            section.file_position,
+            section.file_size
+        );
+    }
+    text
+}
+
+fn imports_text(libraries: &[Library]) -> String {
+    let total: usize = libraries
+        .iter()
+        .map(|library| library.functions.len())
+        .sum();
+    let mut text = format!(
+        "Imports ({} libraries, {total} functions)\n",
+        libraries.len()
+    );
+
+    for library in libraries {
+        let _ = writeln!(text, "  {} ({})", library.name, library.functions.len());
+        for function in &library.functions {
+            let _ = match function {
+                Function::Name(name) => writeln!(text, "    {name}"),
+                Function::Number(number) => writeln!(text, "    #{number}"),
+            };
+        }
+    }
+    text
+}
