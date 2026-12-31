@@ -1,4 +1,12 @@
-# The page updates itself while you work on it, so its files need no restart of the app.
+# "run dev" restarts the app when a file changes. These files need no restart:
+# the page updates itself, and the others are no part of the app.
 app/*
 !app/src-tauri
+app/src-tauri/gen/
 docs/
+tests/
+.claude/
+.github/
+*.md
+run.cmd
+LICENSE

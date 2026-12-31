@@ -1,13 +1,47 @@
+# Made by the build
 target/
 node_modules/
-app/dist/
+dist/
 app/src-tauri/gen/
+*.tsbuildinfo
+*.log
 
-# Private things and real programs do not belong in this public repository.
-.env
+# Settings of one person or one computer
 .claude/settings.local.json
+CLAUDE.local.md
+.idea/
+.vscode/
+*.suo
+*.user
+*.swp
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Secrets. This repository is public.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+
+# Real programs, malware and what other tools make from them
+samples/
 *.exe
 *.dll
 *.sys
+*.scr
+*.ocx
+*.cpl
+*.efi
+*.msi
+*.bin
 *.pdb
 *.dmp
+*.idb
+*.i64
+*.zip
+*.7z
+*.rar
