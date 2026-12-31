@@ -5,6 +5,7 @@ import { buildDate, fullAddress, size } from '../src/lib/format.ts';
 import { type Box, layOut, toPath } from '../src/lib/graph.ts';
 import { LESSONS } from '../src/guide/lessons.ts';
 import { parseProgress } from '../src/guide/progress.ts';
+import { Pieces } from '../src/lib/pieces.ts';
 import { colourWords } from '../src/lib/rust.ts';
 import { back, forward, start, visit } from '../src/lib/history.ts';
 import { nextVersion, stepFor } from '../release.ts';
@@ -50,6 +51,25 @@ test('very long lists reach their first and last row', () => {
     const seen = seenRows(count, 24, 600, scrollTo(row, count, 24, 600));
     assert.ok(seen.first <= row && row < seen.end, `row ${row}`);
   }
+});
+
+test('rows that can be seen are not forgotten when the user scrolls back', () => {
+  const pieces = new Pieces<number>(4);
+  const see = (...seen: number[]) => {
+    for (const piece of seen) if (pieces.need(piece)) pieces.store(piece, [piece]);
+    for (const piece of seen) assert.deepEqual(pieces.get(piece), [piece]);
+  };
+  for (const piece of [0, 1, 2, 3, 4]) see(piece);
+  // Now 1 is the oldest one, and 0 is gone.
+  see(0, 1);
+});
+
+test('a piece that could not be read is tried again', () => {
+  const pieces = new Pieces<number>(4);
+  assert.ok(pieces.need(0));
+  assert.ok(!pieces.need(0), 'it is being read');
+  pieces.forget(0);
+  assert.ok(pieces.need(0));
 });
 
 const box = (...ways: Box['ways'][number][]): Box => ({ width: 100, height: 40, ways });

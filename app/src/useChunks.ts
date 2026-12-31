@@ -1,5 +1,6 @@
 /** Reads a long list piece by piece, only where the user looks. */
 import { useCallback, useRef, useState } from 'react';
+import { Pieces } from './lib/pieces.ts';
 
 const CHUNK = 128;
 /** More pieces than this are forgotten, so that scrolling through everything stays small. */
@@ -13,35 +14,32 @@ export function useChunks<T>(
   read: (first: number, count: number) => Promise<T[]>,
   onProblem: (reason: unknown) => void,
 ): Chunks<T> {
-  const chunks = useRef(new Map<number, T[] | 'reading'>());
+  const chunks = useRef(new Pieces<T>(MOST_CHUNKS));
   const [, redraw] = useState(0);
 
   // At once and not in an effect: the list below asks for its rows before effects of this part run.
   const lastRead = useRef(read);
   if (lastRead.current !== read) {
     lastRead.current = read;
-    chunks.current = new Map();
+    chunks.current = new Pieces(MOST_CHUNKS);
   }
 
   const want = useCallback((first: number, end: number) => {
     const mine = chunks.current;
     for (let chunk = Math.floor(first / CHUNK); chunk * CHUNK < Math.min(end, count); chunk++) {
-      if (mine.has(chunk)) continue;
-      mine.set(chunk, 'reading');
-      const oldest = mine.keys().next().value;
-      if (mine.size > MOST_CHUNKS && oldest !== undefined) mine.delete(oldest);
+      if (!mine.need(chunk)) continue;
       const start = chunk * CHUNK;
       read(start, Math.min(CHUNK, count - start)).then((rows) => {
-        mine.set(chunk, rows);
+        mine.store(chunk, rows);
         // The list may be another one by now.
         if (chunks.current === mine) redraw((old) => old + 1);
-      }, onProblem);
+      }, (reason: unknown) => {
+        mine.forget(chunk);
+        onProblem(reason);
+      });
     }
   }, [count, read, onProblem]);
 
-  const get = (place: number) => {
-    const chunk = chunks.current.get(Math.floor(place / CHUNK));
-    return chunk === 'reading' ? undefined : chunk?.[place % CHUNK];
-  };
+  const get = (place: number) => chunks.current.get(Math.floor(place / CHUNK))?.[place % CHUNK];
   return { get, want };
 }
