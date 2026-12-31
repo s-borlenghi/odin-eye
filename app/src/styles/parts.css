@@ -86,3 +86,29 @@ dialog { width: 440px; padding: 18px 20px; color: inherit; background: var(--car
 dialog::backdrop { background: #0a0312b3; }
 dialog form { display: grid; gap: 12px; }
 dialog .buttons { justify-content: flex-end; }
+
+/* The guide: the lessons at the left, the open one at the right. */
+.guide { flex: 1; min-height: 0; display: flex; gap: var(--gap); }
+.guide > nav { flex: 0 0 236px; padding: 10px; overflow-y: auto; background: var(--card); border: 1px solid var(--line); border-radius: var(--round-card); }
+.guide > nav button { height: auto; min-height: 36px; padding: 6px 8px; justify-content: flex-start; gap: 9px; font-size: .92rem; text-align: left; }
+.guide i { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--raised); font: 600 .75rem/22px var(--heading); text-align: center; }
+.guide i.done { color: #0f2a1b; background: var(--good); }
+.guide-head { display: flex; align-items: center; gap: 14px; }
+.guide-head span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.guide .card > * { max-width: 780px; }
+.lesson { line-height: 1.6; user-select: text; }
+.lesson .goal { color: var(--yellow); }
+.lesson td:first-child { width: 34%; padding-right: 18px; color: #d7a8ff; overflow-wrap: anywhere; }
+.lesson td:last-child { font: inherit; }
+.lesson pre { margin: 0; padding: 10px 14px; overflow-x: auto; border-radius: var(--round); background: var(--well); font: 12.5px/1.6 var(--mono); }
+.lesson .notice { background: var(--well); }
+.points { padding-left: 18px; list-style: disc; }
+.box { display: grid; gap: 8px; padding: 12px 16px; border-radius: var(--round); background: #ffb4581c; border: 1px solid #ffb45840; }
+.box strong { font-family: var(--heading); color: var(--yellow); }
+.box.ai { background: #9fd3ff14; border-color: #9fd3ff40; }
+.box.ai strong { color: #9fd3ff; }
+details { padding: 10px 16px; border-radius: var(--round); background: var(--well); }
+summary { cursor: pointer; font-weight: 600; }
+details p { margin-top: 8px; color: var(--soft-text); }
+.guide dl { display: block; }
+.guide dl > div { display: grid; grid-template-columns: 130px 1fr; gap: 12px; padding: 3px 0; }

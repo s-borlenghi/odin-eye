@@ -58,7 +58,7 @@ A desktop app, command line tool and Rust library that show what is inside Windo
 | `src/main.rs` | Connects them and sets the exit code |
 | `tests/program.rs` | Runs the finished program |
 | `app/src-tauri/src/` | The app behind the window: `commands.rs` answers the page, `lists.rs` the long lists, `notes.rs` stores names and comments, `assistant.rs` asks the AI |
-| `app/src/` | The page: `workspace.ts` is what all parts share, `api.ts` all questions to the app, `lib/` logic without a window, then `components/`, `pages/` and `styles/` |
+| `app/src/` | The page: `workspace.ts` is what all parts share, `api.ts` all questions to the app, `lib/` logic without a window, `guide/` the lessons, then `components/`, `pages/` and `styles/` |
 
 ## Commands
 ```

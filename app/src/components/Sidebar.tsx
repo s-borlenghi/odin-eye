@@ -12,6 +12,7 @@ export function Sidebar() {
     ['search', 'Search'],
     ['bytes', 'Bytes'],
     ['assistant', 'Assistant'],
+    ['guide', 'Guide'],
   ];
   return (
     <aside>
@@ -20,7 +21,8 @@ export function Sidebar() {
       <p className="motto">Look before you run</p>
       <nav>
         {pages.map(([page, title, total]) => (
-          <button key={page} disabled={!overview} aria-current={overview && page === view.page ? 'page' : undefined}
+          <button key={page} disabled={!overview && page !== 'guide'}
+            aria-current={(overview || page === 'guide') && page === view.page ? 'page' : undefined}
             onClick={() => show(page === 'code' ? { page, address: codeAddress } : { page })}>
             {title}{total !== undefined && <small>{count(total)}</small>}
           </button>

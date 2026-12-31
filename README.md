@@ -16,6 +16,7 @@ There is a desktop app, a command line tool and a Rust library. All of them only
 - **Bytes:** the file as it is.
 - **Notes:** your own names and comments. They are stored apart from the file, which is never changed.
 - **Assistant:** asks Claude to explain a function, write it as Rust or C, or judge the program. You see and can change the text before it is sent. It needs your own API key.
+- **Guide:** twelve short lessons on reverse engineering, with or without AI, and an exercise with notepad.
 
 | Key | What it does |
 |---|---|

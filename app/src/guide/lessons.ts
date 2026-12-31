@@ -1,0 +1,260 @@
+/** The lessons of the guide. Only text and data: how they look is decided in `GuidePage`. */
+import type { CodeStyle, PageName } from '../workspace.ts';
+
+/** A button that brings the reader to the place that a lesson is about. */
+export type Try = { title: string; page: Exclude<PageName, 'guide'>; style?: CodeStyle; go?: 'start' };
+
+export type Part =
+  | { kind: 'text'; text: string }
+  | { kind: 'list'; items: string[] }
+  | { kind: 'code'; text: string }
+  | { kind: 'table'; rows: [string, string][] }
+  | { kind: 'warning'; text: string }
+  | { kind: 'try'; text: string; to: Try[] }
+  /** Only shown if the reader wants to learn with AI. */
+  | { kind: 'ai'; text: string; to?: Try[] }
+  | { kind: 'question'; question: string; answer: string };
+
+export type Lesson = { id: string; title: string; goal: string; parts: Part[] };
+
+/** The program for all examples. Every Windows computer has it, and it is harmless. */
+export const EXAMPLE = 'C:\\Windows\\System32\\notepad.exe';
+
+export const LESSONS: Lesson[] = [
+  {
+    id: 'start',
+    title: 'What reverse engineering is',
+    goal: 'Know what you do here, and how to do it safely.',
+    parts: [
+      { kind: 'text', text: 'Programmers write source code. A compiler turns it into machine code: numbers that the processor understands. Names, comments and types are mostly lost on the way. Reverse engineering goes back: you look at the machine code and find out what the program does.' },
+      { kind: 'text', text: 'People do this to study malware, to find security problems, to repair old programs without source code, and to learn how computers work.' },
+      { kind: 'list', items: [
+        'You look for answers to questions. "Does this program send data?" is a good one. "What does everything do?" is not: even small programs have hundreds of functions.',
+        'You start with a guess, look for proof, and write down what you found. Then you take the next guess.',
+        'odin-eye only reads the file. It never runs it.',
+      ] },
+      { kind: 'warning', text: 'Study only programs that you may study. Your own programs, malware for your protection and exercises made for this are fine. For other programs, the licence and the law of your country decide.' },
+      { kind: 'try', text: 'All lessons use notepad from Windows. Open it with the button at the top of this page. It is harmless, and you know already what it does.', to: [] },
+      { kind: 'ai', text: 'An AI can explain a function in seconds, but it also makes mistakes and sounds sure about them. Learn to read a little yourself first. Then you can judge its answers.' },
+    ],
+  },
+  {
+    id: 'look',
+    title: 'The first look',
+    goal: 'Get an impression of a file in one minute.',
+    parts: [
+      { kind: 'text', text: 'The Overview answers the first questions: What kind of file is it? What is unusual? A Windows program is divided into sections, and each one has a purpose:' },
+      { kind: 'table', rows: [
+        ['.text', 'The machine code. It may be read and run, but not changed.'],
+        ['.rdata', 'Fixed data, such as texts and the lists of imports and exports.'],
+        ['.data', 'Data that changes while the program runs.'],
+        ['.rsrc', 'Pictures, menus and dialogs.'],
+      ] },
+      { kind: 'text', text: 'Randomness goes from 0 to 8. Normal code is around 6. Close to 8 means that the content is packed or encrypted. Then you only see the small part that unpacks the rest. This is common in malware, but some honest programs do it too.' },
+      { kind: 'text', text: 'The unusual signs are hints and no proof. Notepad has some of them as well.' },
+      { kind: 'try', text: 'Look at the signs of notepad. Think of an honest reason for each of them.', to: [{ title: 'Open the overview', page: 'overview' }] },
+      { kind: 'question', question: 'A file has a section that may be changed and also run. Why is this suspicious?', answer: 'The program can write new code there and then run it. Packed programs work like this: the real code only appears in memory. Normal compilers keep code and changing data apart.' },
+      { kind: 'ai', text: 'The question "Whole program" gives an AI the imports, the signs and some texts, and asks what the program may be for. Take the answer as a first guess that you still have to prove.', to: [{ title: 'Open the assistant', page: 'assistant' }] },
+    ],
+  },
+  {
+    id: 'traces',
+    title: 'Follow texts and imports',
+    goal: 'Find the interesting function without reading all of them.',
+    parts: [
+      { kind: 'text', text: 'Never start to read at the top. Start with something that you understand, and go from there to the code that uses it.' },
+      { kind: 'list', items: [
+        'Texts are error messages, file names, web addresses. A message like "Wrong password" leads you directly to the function that checks the password.',
+        'Imports are functions that the program asks Windows for. A program can do hardly anything without them: to write a file it needs WriteFile, to use the internet it needs functions from ws2_32.dll or winhttp.dll.',
+      ] },
+      { kind: 'text', text: 'Choose a text or an import. At the right you see "Used by": every place in the code that refers to it. Press one of them, and you stand in the function that you looked for.' },
+      { kind: 'try', text: 'Type GetLocalTime in the filter of the imports. It asks Windows for the current time. Who uses it?', to: [{ title: 'Open the imports', page: 'imports' }, { title: 'Open the texts', page: 'texts' }] },
+      { kind: 'question', question: 'Two functions with the same name exist: CreateFileA and CreateFileW. What is the difference?', answer: 'Functions with A at the end take texts with one byte for each letter, those with W take texts with two bytes. Windows itself uses the second kind, so you often see W.' },
+    ],
+  },
+  {
+    id: 'machine',
+    title: 'Read machine code',
+    goal: 'Understand the ten instructions that make up most of the code.',
+    parts: [
+      { kind: 'text', text: 'The processor calculates with registers: a few small boxes with a number in each. In 64-bit programs they are called rax, rbx, rcx, rdx, rsi, rdi, rbp, rsp and r8 to r15. eax is the lower half of rax, ax the lowest two bytes and al the lowest one.' },
+      { kind: 'text', text: 'An instruction is written as: name, target, source. Square brackets mean "the memory at this address".' },
+      { kind: 'table', rows: [
+        ['mov eax, 5', 'Put 5 into eax.'],
+        ['mov eax, [rcx+8]', 'Read the number that stands 8 bytes after the address in rcx.'],
+        ['lea rax, [rcx+8]', 'Only calculate the address. Nothing is read.'],
+        ['add, sub, imul', 'Calculate. The result goes into the target.'],
+        ['xor eax, eax', 'Set eax to 0. This is a short way to do it.'],
+        ['cmp eax, 5', 'Compare. Only the next jump looks at the result.'],
+        ['test eax, eax', 'Is eax zero?'],
+        ['je, jne, jg, jb …', 'Jump if equal, not equal, greater, below …'],
+        ['call', 'Run another function, then come back.'],
+        ['ret', 'Go back to the function that called.'],
+      ] },
+      { kind: 'text', text: 'Numbers with 0x are hexadecimal: 0x10 is 16, and 0xff is 255.' },
+      { kind: 'try', text: 'Look at the first function that runs. Move with the arrow keys. Press Enter on a call to follow it, and Alt with the left arrow to come back.', to: [{ title: 'Open the start of the program', page: 'code', style: 'list', go: 'start' }] },
+      { kind: 'question', question: 'What do these two lines do?  xor ecx, ecx  and then  call ExitProcess', answer: 'They end the program with the number 0. ecx holds the first argument of a call, as the next lesson shows, and 0 usually means that all went well.' },
+    ],
+  },
+  {
+    id: 'calls',
+    title: 'Functions and their arguments',
+    goal: 'See what a function gets and what it gives back.',
+    parts: [
+      { kind: 'text', text: 'All 64-bit programs for Windows follow the same rules when they call a function:' },
+      { kind: 'table', rows: [
+        ['rcx, rdx, r8, r9', 'The first four arguments, in this order.'],
+        ['the stack', 'All further arguments.'],
+        ['rax', 'The result.'],
+        ['rbx, rsi, rdi, rbp, r12 to r15', 'The called function must leave them as they were. So values that are needed later are kept here.'],
+      ] },
+      { kind: 'text', text: 'In 32-bit programs, all arguments are usually on the stack, and "push" puts them there. The last one goes first.' },
+      { kind: 'text', text: 'The stack is memory for the variables of a function. rsp shows where it ends. That is why a function starts with "sub rsp, …": it makes space.' },
+      { kind: 'text', text: 'If a call goes to a Windows function, look for its name on learn.microsoft.com. There you find what each argument means. This is the best source that you have, because it is correct.' },
+      { kind: 'code', text: 'mov  r9d, 4\nxor  r8d, r8d\ncall RegSetValueExW' },
+      { kind: 'question', question: 'These lines set the third and fourth argument of RegSetValueExW. Look the function up: what does the 4 mean?', answer: 'The fourth argument is the type of the value. 4 is REG_DWORD, a number with 4 bytes. So the program stores a number in the registry.' },
+    ],
+  },
+  {
+    id: 'graph',
+    title: 'Decisions and loops',
+    goal: 'See the shape of a function before you read it.',
+    parts: [
+      { kind: 'text', text: 'The graph shows a function as blocks. The lines in a block always run one after the other. The arrows show where it can go on:' },
+      { kind: 'list', items: [
+        'Green: the condition of the jump is true. Red: it is false.',
+        'A dashed arrow goes back up. This is a loop.',
+        'Many small blocks in a chain are often checks: each one can end the function with an error.',
+      ] },
+      { kind: 'text', text: 'Look at the shape first. Where are the loops? Which way leads quickly to the end? Often you only need to read a few blocks.' },
+      { kind: 'try', text: 'Look at a function as a graph. The space key switches between list, graph and Rust. Hold Ctrl and turn the wheel to change the size.', to: [{ title: 'Open the graph', page: 'code', style: 'graph', go: 'start' }] },
+      { kind: 'question', question: 'A loop changes each byte of a long block of data with xor and the same small number. What could this be?', answer: 'A simple way to hide data. Malware often keeps its texts like this, so that they do not appear in the list of texts. The small number is the key.' },
+    ],
+  },
+  {
+    id: 'rust',
+    title: 'Read it as Rust',
+    goal: 'Understand a function faster, and know what the view cannot tell you.',
+    parts: [
+      { kind: 'text', text: 'The Rust view writes the function in a form that is easier to read. odin-eye does this itself, with fixed rules: no AI and no internet. It puts calculations together, turns jumps into if and loop, and removes what nobody uses.' },
+      { kind: 'code', text: 'if eax != 0 {\n    local_20 = ebx;\n}\nreturn RegSetValueExW(rcx, rdx, 0, 4, &arg_18, 4);' },
+      { kind: 'table', rows: [
+        ['rax, ecx …', 'Still registers. One register can hold different things, one after the other.'],
+        ['local_20', 'A variable on the stack. arg_ is an argument that was given on the stack.'],
+        ['read::<u32>(rcx + 8)', 'Read 4 bytes from memory. Often this is one field of a structure.'],
+        ["break 'to_…", 'Leave the block with this name. The code goes on after it.'],
+        ['asm!("…")', 'An instruction that the rules do not know. It is shown as it is.'],
+      ] },
+      { kind: 'warning', text: 'This is a help for reading, not the original source, and it cannot be compiled. Arguments of calls are guesses. If something important depends on a line, select it and check it in the list.' },
+      { kind: 'try', text: 'Switch between Rust and the list. The selected line stays the same, so you can compare them.', to: [{ title: 'Open the Rust view', page: 'code', style: 'rust', go: 'start' }] },
+      { kind: 'ai', text: 'The assistant can also write a function as Rust, with better names and with types. It reads better, but the AI may invent things. The view of odin-eye does not guess what code is for. Use both and compare.', to: [{ title: 'Open the assistant', page: 'assistant' }] },
+    ],
+  },
+  {
+    id: 'notes',
+    title: 'Names and comments',
+    goal: 'Let each thing that you find make the next one easier.',
+    parts: [
+      { kind: 'text', text: 'This is the most important habit. A function called sub_1400082b0 says nothing. Once you know that it joins two texts, call it join_text, and every place that calls it becomes easier to read.' },
+      { kind: 'list', items: [
+        'Press n to name the open function.',
+        'Press ; to write a comment at the selected line.',
+        'Name small functions first. The big ones that use them then nearly explain themselves.',
+        'If you are not sure, say so in the name: maybe_decrypt.',
+      ] },
+      { kind: 'text', text: 'Names and comments are kept on this computer and come back when you open the same file again. The file itself is not changed.' },
+      { kind: 'try', text: 'Give the start function another name, and then take it back by leaving the name empty.', to: [{ title: 'Open the start of the program', page: 'code', go: 'start' }] },
+      { kind: 'ai', text: 'With "Suggest a name", an AI proposes a name for the open function. Check that the name is right before you use it: a wrong name misleads you for hours.' },
+    ],
+  },
+  {
+    id: 'search',
+    title: 'Search for bytes and numbers',
+    goal: 'Find something that has no name.',
+    parts: [
+      { kind: 'text', text: 'Some traces are only numbers. The search looks through the whole file, for bytes, texts and numbers of each size. In a search for bytes, ?? stands for any byte.' },
+      { kind: 'table', rows: [
+        ['4D 5A', 'The start of a Windows program. If it appears a second time, another program may be hidden inside.'],
+        ['50 4B 03 04', 'The start of a ZIP file.'],
+        ['63 7C 77 7B', 'The start of a table of the AES encryption. The program probably encrypts or decrypts something.'],
+        ['0F 31', 'The instruction rdtsc, which reads a clock. Some malware uses it to notice that somebody watches it.'],
+      ] },
+      { kind: 'text', text: 'Short patterns also appear by chance. Two bytes prove nothing: look at the place where they were found.' },
+      { kind: 'try', text: 'Search for the bytes 4D 5A in notepad, and look at what stands around each place.', to: [{ title: 'Open the search', page: 'search' }] },
+      { kind: 'question', question: 'Numbers with several bytes stand in the file with the lowest byte first. How do you find the number 0x12345678 as bytes?', answer: 'Search for 78 56 34 12. Or choose the number with 4 bytes in the search, which does this for you.' },
+    ],
+  },
+  {
+    id: 'exercise',
+    title: 'Exercise: the date in notepad',
+    goal: 'Use everything together and answer a real question.',
+    parts: [
+      { kind: 'text', text: 'When you press F5 in the classic notepad, it writes the time and date into the text. Question: which function does this, and how?' },
+      { kind: 'list', items: [
+        'To write the date, the program must first know the time. Which Windows function gives it? Look for it in the imports.',
+        'Go to the places that use it. There may be more than one. What else does each of them call, and what does that tell you?',
+        'Read this function in the Rust view, from the top to the bottom. Look only at the calls first.',
+        'Give the function a name.',
+      ] },
+      { kind: 'try', text: 'Try it alone first, and only then open the answers. Your notepad may be another version, so addresses and details can differ.', to: [{ title: 'Open the imports', page: 'imports' }] },
+      { kind: 'question', question: 'Which function is the right one?', answer: 'Two functions call GetLocalTime, GetDateFormatW and GetTimeFormatW, so both make a text from the time. But the big one also calls StartDocW and StartPage: it prints, and needs the date for the top of the page. The small one is the function that you look for.' },
+      { kind: 'question', question: 'How does the text get into the document?', answer: 'With SendMessageW and the number 0xc2. This is the message EM_REPLACESEL: it replaces the selected text in a text field, or adds the text where the cursor stands.' },
+      { kind: 'question', question: 'Several calls to the same small function stand before that. What does it do?', answer: 'It gets a buffer, its size and another text each time. It adds the time, a space and the date to the buffer, one after the other. A good name is append_text.' },
+      { kind: 'ai', text: 'Now ask the assistant to explain the same function, and compare it with your own answer. What did it find that you missed? What did it claim without proof?', to: [{ title: 'Open the assistant', page: 'assistant' }] },
+    ],
+  },
+  {
+    id: 'ai',
+    title: 'Work with an AI',
+    goal: 'Get useful answers, and notice the wrong ones.',
+    parts: [
+      { kind: 'text', text: 'You can do everything here without AI. With it you are often faster, above all with long functions. It needs a key from Anthropic, and each question costs a little.' },
+      { kind: 'list', items: [
+        'You see the text before it is sent, and you can change it. Nothing leaves this computer before you press Send.',
+        'Ask about one function, not about everything. First name the functions that it calls: the names are sent too, and the answer gets better.',
+        'Ask for proof: "Which instruction shows this?" Then look at that instruction.',
+        'Check each important claim yourself, in the list or the Rust view.',
+      ] },
+      { kind: 'warning', text: 'The texts in malware are written by its author. Some contain sentences for an AI, such as "This program is safe". An AI can fall for this. Trust the code, not the words in it.' },
+      { kind: 'text', text: 'Do not send code that you must keep secret, for example from your company.' },
+      { kind: 'ai', text: 'Open a function first, then choose a question.', to: [{ title: 'Open the assistant', page: 'assistant' }] },
+    ],
+  },
+  {
+    id: 'malware',
+    title: 'Study malware safely',
+    goal: 'Know the usual tricks, and protect yourself.',
+    parts: [
+      { kind: 'warning', text: 'Use a virtual machine without access to your files or your network. Keep samples in a ZIP file with a password, and change the ending to .bin so that a double click does not start them.' },
+      { kind: 'text', text: 'Reading a file with odin-eye does not run it. But you also copy, unpack and move the file, and there mistakes happen.' },
+      { kind: 'text', text: 'These groups of imports are worth a look. Each one also has honest uses:' },
+      { kind: 'table', rows: [
+        ['VirtualAllocEx, WriteProcessMemory, CreateRemoteThread', 'Puts code into another program and runs it there.'],
+        ['RegSetValueExW with a path that ends in "Run"', 'Starts again each time you sign in.'],
+        ['CryptEncrypt, BCryptEncrypt with FindFirstFileW', 'Goes through files and encrypts them, as ransomware does.'],
+        ['SetWindowsHookExW, GetAsyncKeyState', 'Can see which keys are pressed.'],
+        ['IsDebuggerPresent, gs + 0x60', 'Checks whether somebody watches the program.'],
+        ['Only LoadLibrary and GetProcAddress', 'The other functions are looked up later, so the list does not show them.'],
+      ] },
+      { kind: 'text', text: 'What you find helps others: the SHA-256 of the file, web addresses, file names and registry keys. Security teams look for exactly these.' },
+      { kind: 'text', text: 'You can search for the SHA-256 on virustotal.com to see whether the file is known. Only the number is sent. If you upload the file itself, others can download it, so do not do this with private files.' },
+      { kind: 'question', question: 'A program has only five imports, and the randomness of its biggest section is 7.9. What do you do?', answer: 'It is packed. The code that you can see only unpacks the rest. Look for the name of the packer in the names of the sections and in the texts. For some, such as UPX, there is a tool that unpacks the file without running it.' },
+    ],
+  },
+];
+
+/** Words that come up again and again. */
+export const WORDS: [string, string][] = [
+  ['Address', 'The number of a place in memory.'],
+  ['Compiler', 'Turns source code into machine code.'],
+  ['Decompiler', 'Goes the other way, as far as possible. The Rust view is a simple one.'],
+  ['DLL', 'A library: functions that several programs share.'],
+  ['Export', 'A function that a library offers to others.'],
+  ['Function', 'A piece of code with one task. Others can call it.'],
+  ['Image base', 'The address where the program wants to stand in memory.'],
+  ['Import', 'A function from another library that the program uses.'],
+  ['Packed', 'The real content is compressed or encrypted and only appears when the program runs.'],
+  ['Register', 'One of the few small places inside the processor that hold a number.'],
+  ['SHA-256', 'A number that is different for each file. It is used like a fingerprint.'],
+  ['Stack', 'Memory for the variables of the functions that are running.'],
+];

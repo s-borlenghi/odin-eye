@@ -8,7 +8,7 @@ import { back, forward, type History, start, visit } from './lib/history.ts';
 import { readRecent, rememberRecent } from './recent.ts';
 
 export type PageName =
-  'overview' | 'code' | 'texts' | 'imports' | 'exports' | 'search' | 'bytes' | 'assistant';
+  'overview' | 'code' | 'texts' | 'imports' | 'exports' | 'search' | 'bytes' | 'assistant' | 'guide';
 /** How the code of a function is shown. */
 export type CodeStyle = 'list' | 'graph' | 'rust';
 /** `address` belongs to the code, `position` to the bytes of the file. */
@@ -36,7 +36,8 @@ export type Workspace = {
   goTo(address: number): Promise<void>;
   /** The full address as text. */
   full(address: number): string;
-  openPath(path: string): Promise<void>;
+  /** Opens a file and then shows a page, or else the overview. */
+  openPath(path: string, page?: PageName): Promise<void>;
   chooseFile(): Promise<void>;
   setName(address: number, name: string): Promise<void>;
   setComment(address: number, comment: string): Promise<void>;
@@ -99,14 +100,14 @@ export function useNewWorkspace(): Workspace {
     overview ? fullAddress(address, overview.imageBase, overview.addressSize) : ''
   ), [overview]);
 
-  const openPath = useCallback(async (path: string) => {
+  const openPath = useCallback(async (path: string, page: PageName = 'overview') => {
     setProblem('');
     setBusy('Reading the file…');
     try {
       const next = await api.openFile(path);
       setOverview(next);
       setCodeAddress(next.start ?? undefined);
-      setHistory(start({ page: 'overview' }));
+      setHistory(start({ page }));
       setVersion((old) => old + 1);
       setRecent(rememberRecent(path));
     } catch (reason) { report(reason); } finally { setBusy(''); }

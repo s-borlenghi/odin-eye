@@ -8,7 +8,7 @@ Goal: publish version 0.1.0 with the desktop app.
 | Step | Who | State |
 |---|---|---|
 | Library, command line tool and desktop app | Claude, when asked | done |
-| Rust view without AI | Claude, when asked | done |
+| Rust view without AI, and the guide | Claude, when asked | done |
 | Try the app with your own files | engineer | next |
 | Read and understand the code: `src/pe/`, then `src/analysis/code.rs` | engineer | open |
 | Merge `feature/desktop-app` into `main`, push, and see that both test jobs pass | engineer | open |

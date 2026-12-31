@@ -5,6 +5,7 @@ import { Titlebar } from './components/Titlebar.tsx';
 import { AssistantPage } from './pages/AssistantPage.tsx';
 import { BytesPage } from './pages/BytesPage.tsx';
 import { CodePage } from './pages/CodePage.tsx';
+import { GuidePage } from './pages/GuidePage.tsx';
 import { ListPage } from './pages/ListPage.tsx';
 import { OverviewPage } from './pages/OverviewPage.tsx';
 import { SearchPage } from './pages/SearchPage.tsx';
@@ -34,14 +35,15 @@ export function App() {
       <main>
         {problem && <div className="notice error" role="alert">{problem}</div>}
         {/* Another file means new pages: nothing of the old one may stay. */}
-        {overview ? <Page key={overview.sha256} page={view.page} /> : <WelcomePage />}
+        {view.page === 'guide' ? <GuidePage />
+          : overview ? <Page key={overview.sha256} page={view.page} /> : <WelcomePage />}
       </main>
       <StatusBar />
     </WorkspaceProvider>
   );
 }
 
-function Page({ page }: { page: PageName }) {
+function Page({ page }: { page: Exclude<PageName, 'guide'> }) {
   switch (page) {
     case 'overview': return <OverviewPage />;
     case 'code': return <CodePage />;
