@@ -101,6 +101,10 @@ pub fn list_function(program: &Program, function: Function) -> Listing {
             break;
         };
         let bytes = &bytes[..bytes.len().min((function.end - address) as usize)];
+        // A damaged section can end after the file does.
+        if bytes.is_empty() {
+            break;
+        }
         if !program.code.is_instruction(address) {
             let size = data_size(program, address, bytes.len());
             lines.push(data_line(address, &bytes[..size]));
@@ -271,6 +275,7 @@ mod tests {
     use super::*;
     use crate::analysis::code::testing::code_file;
     use crate::pe::Kind;
+    use crate::pe::bytes::testing::put;
 
     fn text(line: &Line) -> String {
         line.parts.iter().map(|part| part.text.as_str()).collect()
@@ -315,5 +320,19 @@ mod tests {
         let listing = list_function(&program, program.code.functions[0]);
         assert_eq!(text(&listing.lines[1]), "bytes aa bb");
         assert_eq!(listing.lines[2].address, 0x1104);
+    }
+
+    #[test]
+    fn a_function_after_the_end_of_the_file_is_empty() {
+        // The section says that it is twice as big as what the file holds.
+        let mut bytes = code_file(Kind::Bits64, &[0xC3]);
+        put(&mut bytes, 0x40 + 24 + 240 + 16, &0x400_u32.to_le_bytes());
+        let program = Program::read(bytes).unwrap();
+        let function = Function {
+            start: 0x1200,
+            end: 0x1210,
+            is_part: false,
+        };
+        assert!(list_function(&program, function).lines.is_empty());
     }
 }
