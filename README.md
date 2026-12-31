@@ -46,7 +46,7 @@ The files have no paid signature, so Windows may warn you: choose "More info", t
 
 ### Privacy
 
-Everything happens on your computer. Only the assistant uses the internet, and only when you press Send: then the text that you see, with fixed instructions on how to answer, goes to Anthropic. The name and folder of the file are not added to it. The API key is kept in the Windows credential store.
+Everything happens on your computer. Only the assistant uses the internet, and only when you press Send: then the text that you see, with fixed instructions on how to answer, goes to Anthropic. The name and folder of the file are not added to it. The API key is kept in the Windows credential store: Windows encrypts it for your user, and the app never writes it to a file. As with every saved password, a harmful program that already runs as your user could still ask Windows for it, so delete the key when you no longer need it.
 
 ## The command line tool
 

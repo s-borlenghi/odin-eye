@@ -94,8 +94,8 @@ function KeyCard({ hasKey, onChange }: { hasKey?: boolean; onChange(): void }) {
   return (
     <Card title="API key" action={hasKey && <button onClick={() => void store('')}>Delete the key</button>}>
       <p className="muted">
-        {hasKey ? 'A key is stored in the Windows credential store.'
-          : 'You get a key at platform.claude.com. Each question costs a little. The key is kept in the Windows credential store, not in a file.'}
+        {hasKey ? 'A key is stored. Windows keeps it encrypted for your Windows user. This page cannot show it again, only replace or delete it.'
+          : 'You get a key at platform.claude.com. Each question costs a little. Windows keeps the key encrypted for your Windows user, and it is only sent to Anthropic.'}
       </p>
       <form className="search" onSubmit={(event) => { event.preventDefault(); void store(key); }}>
         <input type="password" value={key} autoComplete="off" aria-label="API key"

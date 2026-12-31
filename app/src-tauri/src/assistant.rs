@@ -4,7 +4,8 @@
 //!   shows it, and `ask` sends exactly that. The name and folder of the file are not in it.
 //! - Texts in a program can be written to mislead an AI. So the AI can do nothing but answer, and
 //!   its instructions say that the program is only something to study.
-//! - The key is kept in the Windows credential store. The page can set it but never read it.
+//! - The key is kept in the Windows credential store, which encrypts it for this Windows user. The
+//!   page can set it but never read it, and it is never written to a file or a message of ours.
 
 use std::fmt::Write;
 
@@ -72,8 +73,8 @@ fn key_store() -> Result<keyring::Entry, String> {
     keyring::Entry::new("odin-eye", "claude-api-key").map_err(|error| error.to_string())
 }
 
-fn read_key() -> Result<Option<String>, String> {
-    match key_store()?.get_password() {
+fn read_key(store: &keyring::Entry) -> Result<Option<String>, String> {
+    match store.get_password() {
         Ok(key) => Ok(Some(key)),
         Err(keyring::Error::NoEntry) => Ok(None),
         Err(error) => Err(format!("The key cannot be read: {error}")),
@@ -82,13 +83,16 @@ fn read_key() -> Result<Option<String>, String> {
 
 #[tauri::command(async)]
 pub fn has_key() -> Result<bool, String> {
-    Ok(read_key()?.is_some())
+    Ok(read_key(&key_store()?)?.is_some())
 }
 
 /// Stores the key. An empty one deletes it.
 #[tauri::command(async)]
 pub fn set_key(key: &str) -> Result<(), String> {
-    let store = key_store()?;
+    write_key(&key_store()?, key)
+}
+
+fn write_key(store: &keyring::Entry, key: &str) -> Result<(), String> {
     let result = match key.trim() {
         "" => store.delete_credential(),
         key => store.set_password(key),
@@ -221,7 +225,7 @@ pub async fn ask(model: String, prompt: String) -> Result<String, String> {
     if prompt.len() > LONGEST_PROMPT {
         return Err("The question is too long. Remove a part of it.".to_string());
     }
-    let key = read_key()?.ok_or("Store an API key in the settings first.")?;
+    let key = read_key(&key_store()?)?.ok_or("Store an API key in the settings first.")?;
 
     let mut params = MessageCreateParams::new(
         model.as_str(),
@@ -264,5 +268,24 @@ fn explain_error(error: CallError) -> String {
             "Claude cannot be reached. Is the internet working?".to_string()
         }
         _ => format!("The question could not be sent: {error}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Uses an entry of its own, so a real key is never touched.
+    #[test]
+    fn a_key_can_be_stored_replaced_and_deleted() {
+        let store = keyring::Entry::new("odin-eye-test", "invented-key").unwrap();
+        write_key(&store, " first ").unwrap();
+        assert_eq!(read_key(&store).unwrap().as_deref(), Some("first"));
+        write_key(&store, "second").unwrap();
+        assert_eq!(read_key(&store).unwrap().as_deref(), Some("second"));
+        write_key(&store, "").unwrap();
+        assert_eq!(read_key(&store).unwrap(), None);
+        // Nothing is left to delete, and that is no error.
+        write_key(&store, "").unwrap();
     }
 }
