@@ -67,6 +67,12 @@ function PartView({ part }: { part: Part }) {
     case 'text': return <p>{part.text}</p>;
     case 'list': return <ul className="points">{part.items.map((item) => <li key={item}>{item}</li>)}</ul>;
     case 'code': return <pre>{part.text}</pre>;
+    case 'image': return (
+      <figure>
+        <img src={`/guide/${part.name}.webp`} alt={part.alt} loading="lazy" />
+        <ol>{part.points.map((point) => <li key={point}><span>{point}</span></li>)}</ol>
+      </figure>
+    );
     case 'table': return (
       <table><tbody>
         {part.rows.map(([name, meaning]) => <tr key={name}><td>{name}</td><td>{meaning}</td></tr>)}

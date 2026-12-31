@@ -112,3 +112,12 @@ summary { cursor: pointer; font-weight: 600; }
 details p { margin-top: 8px; color: var(--soft-text); }
 .guide dl { display: block; }
 .guide dl > div { display: grid; grid-template-columns: 130px 1fr; gap: 12px; padding: 3px 0; }
+
+figure { margin: 0; display: grid; gap: 10px; }
+figure img { width: 100%; height: auto; border: 1px solid var(--line); border-radius: var(--round); }
+figure ol { margin: 0; padding: 0; display: grid; gap: 5px; list-style: none; counter-reset: point; }
+figure li { display: flex; gap: 10px; counter-increment: point; }
+figure li::before {
+  content: counter(point); flex: none; width: 21px; height: 21px; border-radius: 50%; color: #2a0b3a;
+  background: var(--yellow); font: 700 .75rem/21px var(--heading); text-align: center;
+}

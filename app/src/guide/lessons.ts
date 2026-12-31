@@ -9,6 +9,8 @@ export type Part =
   | { kind: 'list'; items: string[] }
   | { kind: 'code'; text: string }
   | { kind: 'table'; rows: [string, string][] }
+  /** A picture from `public/guide`. The numbers in it belong to the points. */
+  | { kind: 'image'; name: string; alt: string; points: string[] }
   | { kind: 'warning'; text: string }
   | { kind: 'try'; text: string; to: Try[] }
   /** Only shown if the reader wants to learn with AI. */
@@ -50,6 +52,11 @@ export const LESSONS: Lesson[] = [
         ['.data', 'Data that changes while the program runs.'],
         ['.rsrc', 'Pictures, menus and dialogs.'],
       ] },
+      { kind: 'image', name: 'overview', alt: 'The overview of notepad', points: [
+        'What kind of program it is, and how big.',
+        'The SHA-256: the fingerprint of this file.',
+        'The signs: what is worth a closer look, and why.',
+      ] },
       { kind: 'text', text: 'Randomness goes from 0 to 8. Normal code is around 6. Close to 8 means that the content is packed or encrypted. Then you only see the small part that unpacks the rest. This is common in malware, but some honest programs do it too.' },
       { kind: 'text', text: 'The unusual signs are hints and no proof. Notepad has some of them as well.' },
       { kind: 'try', text: 'Look at the signs of notepad. Think of an honest reason for each of them.', to: [{ title: 'Open the overview', page: 'overview' }] },
@@ -68,6 +75,11 @@ export const LESSONS: Lesson[] = [
         'Imports are functions that the program asks Windows for. A program can do hardly anything without them: to write a file it needs WriteFile, to use the internet it needs functions from ws2_32.dll or winhttp.dll.',
       ] },
       { kind: 'text', text: 'Choose a text or an import. At the right you see "Used by": every place in the code that refers to it. Press one of them, and you stand in the function that you looked for.' },
+      { kind: 'image', name: 'imports', alt: 'The list of imports, filtered', points: [
+        'Type a part of the name to filter the list.',
+        'Choose the function.',
+        'These places in the code use it. Press one to go there.',
+      ] },
       { kind: 'try', text: 'Type GetLocalTime in the filter of the imports. It asks Windows for the current time. Who uses it?', to: [{ title: 'Open the imports', page: 'imports' }, { title: 'Open the texts', page: 'texts' }] },
       { kind: 'question', question: 'Two functions with the same name exist: CreateFileA and CreateFileW. What is the difference?', answer: 'Functions with A at the end take texts with one byte for each letter, those with W take texts with two bytes. Windows itself uses the second kind, so you often see W.' },
     ],
@@ -92,6 +104,12 @@ export const LESSONS: Lesson[] = [
         ['ret', 'Go back to the function that called.'],
       ] },
       { kind: 'text', text: 'Numbers with 0x are hexadecimal: 0x10 is 16, and 0xff is 255.' },
+      { kind: 'image', name: 'list', alt: 'The machine code of a function as a list', points: [
+        'The address of each instruction, and its bytes.',
+        'The instruction itself.',
+        'The name of the function that is called. Press it to go there.',
+        'All places that use what you selected.',
+      ] },
       { kind: 'try', text: 'Look at the first function that runs. Move with the arrow keys. Press Enter on a call to follow it, and Alt with the left arrow to come back.', to: [{ title: 'Open the start of the program', page: 'code', style: 'list', go: 'start' }] },
       { kind: 'question', question: 'What do these two lines do?  xor ecx, ecx  and then  call ExitProcess', answer: 'They end the program with the number 0. ecx holds the first argument of a call, as the next lesson shows, and 0 usually means that all went well.' },
     ],
@@ -126,6 +144,11 @@ export const LESSONS: Lesson[] = [
         'A dashed arrow goes back up. This is a loop.',
         'Many small blocks in a chain are often checks: each one can end the function with an error.',
       ] },
+      { kind: 'image', name: 'graph', alt: 'The same function as a graph', points: [
+        'Choose the graph here, or press the space key.',
+        'A block. It ends where the code can go two ways.',
+        'Follow the arrows: green if the condition is true, red if not.',
+      ] },
       { kind: 'text', text: 'Look at the shape first. Where are the loops? Which way leads quickly to the end? Often you only need to read a few blocks.' },
       { kind: 'try', text: 'Look at a function as a graph. The space key switches between list, graph and Rust. Hold Ctrl and turn the wheel to change the size.', to: [{ title: 'Open the graph', page: 'code', style: 'graph', go: 'start' }] },
       { kind: 'question', question: 'A loop changes each byte of a long block of data with xor and the same small number. What could this be?', answer: 'A simple way to hide data. Malware often keeps its texts like this, so that they do not appear in the list of texts. The small number is the key.' },
@@ -138,6 +161,11 @@ export const LESSONS: Lesson[] = [
     parts: [
       { kind: 'text', text: 'The Rust view writes the function in a form that is easier to read. odin-eye does this itself, with fixed rules: no AI and no internet. It puts calculations together, turns jumps into if and loop, and removes what nobody uses.' },
       { kind: 'code', text: 'if eax != 0 {\n    local_20 = ebx;\n}\nreturn RegSetValueExW(rcx, rdx, 0, 4, &arg_18, 4);' },
+      { kind: 'image', name: 'rust', alt: 'The same function as Rust', points: [
+        'Choose Rust here.',
+        'A call with its arguments. Compare it with the documentation of the function.',
+        'A decision: the lines inside only run if the condition is true.',
+      ] },
       { kind: 'table', rows: [
         ['rax, ecx …', 'Still registers. One register can hold different things, one after the other.'],
         ['local_20', 'A variable on the stack. arg_ is an argument that was given on the stack.'],
@@ -146,6 +174,11 @@ export const LESSONS: Lesson[] = [
         ['asm!("…")', 'An instruction that the rules do not know. It is shown as it is.'],
       ] },
       { kind: 'warning', text: 'This is a help for reading, not the original source, and it cannot be compiled. Arguments of calls are guesses. If something important depends on a line, select it and check it in the list.' },
+      { kind: 'table', rows: [
+        ['1. Rust', 'Start here. It is the fastest way to understand what a function does.'],
+        ['2. Graph', 'For many decisions and loops. You see the shape of the function.'],
+        ['3. List', 'To check. Only the list shows exactly what the processor does.'],
+      ] },
       { kind: 'try', text: 'Switch between Rust and the list. The selected line stays the same, so you can compare them.', to: [{ title: 'Open the Rust view', page: 'code', style: 'rust', go: 'start' }] },
       { kind: 'ai', text: 'The assistant can also write a function as Rust, with better names and with types. It reads better, but the AI may invent things. The view of odin-eye does not guess what code is for. Use both and compare.', to: [{ title: 'Open the assistant', page: 'assistant' }] },
     ],
@@ -161,6 +194,10 @@ export const LESSONS: Lesson[] = [
         'Press ; to write a comment at the selected line.',
         'Name small functions first. The big ones that use them then nearly explain themselves.',
         'If you are not sure, say so in the name: maybe_decrypt.',
+      ] },
+      { kind: 'image', name: 'name', alt: 'A function gets a new name', points: [
+        'Press n, or Rename at the right.',
+        'Write what the function does, then save.',
       ] },
       { kind: 'text', text: 'Names and comments are kept on this computer and come back when you open the same file again. The file itself is not changed.' },
       { kind: 'try', text: 'Give the start function another name, and then take it back by leaving the name empty.', to: [{ title: 'Open the start of the program', page: 'code', go: 'start' }] },
@@ -180,8 +217,37 @@ export const LESSONS: Lesson[] = [
         ['0F 31', 'The instruction rdtsc, which reads a clock. Some malware uses it to notice that somebody watches it.'],
       ] },
       { kind: 'text', text: 'Short patterns also appear by chance. Two bytes prove nothing: look at the place where they were found.' },
+      { kind: 'image', name: 'search', alt: 'The search for bytes', points: [
+        'What you search for: bytes, a text or a number.',
+        'The pattern.',
+        'Each place where it was found. Press it to go there.',
+      ] },
       { kind: 'try', text: 'Search for the bytes 4D 5A in notepad, and look at what stands around each place.', to: [{ title: 'Open the search', page: 'search' }] },
       { kind: 'question', question: 'Numbers with several bytes stand in the file with the lowest byte first. How do you find the number 0x12345678 as bytes?', answer: 'Search for 78 56 34 12. Or choose the number with 4 bytes in the search, which does this for you.' },
+    ],
+  },
+  {
+    id: 'debugger',
+    title: 'When you need a debugger',
+    goal: 'Know what a debugger adds, and use it together with odin-eye.',
+    parts: [
+      { kind: 'text', text: 'Reading shows what a program can do. A debugger runs the program and stops it where you want. Then you see the real values in the registers and in memory.' },
+      { kind: 'text', text: 'odin-eye has no debugger, on purpose: it never runs a file. For this step people use another program, for example x64dbg, which is free. Find the interesting place here first. Then you only have to look at that one place while the program runs.' },
+      { kind: 'warning', text: 'In a debugger, the program really runs. Do this with malware only in a virtual machine without network and without your files.' },
+      { kind: 'image', name: 'address', alt: 'The address of an instruction', points: [
+        'Select the instruction where you want to stop. Its address stands at the left.',
+        'The name of the function starts with the same address.',
+      ] },
+      { kind: 'text', text: 'Windows loads a program at another address each time. So count from the start of the program: take the address here and subtract the image base from the overview. 140010580 minus 140000000 is 10580.' },
+      { kind: 'table', rows: [
+        ['Ctrl+G', 'Go to an address. For the example, type notepad.exe:$10580.'],
+        ['F2', 'Set a breakpoint: the program stops here before it runs this instruction.'],
+        ['F9', 'Run until the next breakpoint.'],
+        ['F8', 'Run one instruction. A call counts as one.'],
+        ['F7', 'The same, but go into the called function.'],
+      ] },
+      { kind: 'text', text: 'These are the keys of x64dbg. When it stops at a call, look at rcx, rdx, r8 and r9: there are the first four arguments. Press F8, and rax holds the result.' },
+      { kind: 'question', question: 'Why do you not start with the debugger?', answer: 'Even a small program runs millions of instructions, and malware can notice that it is watched. If you read first, you know where to stop and what you want to see there.' },
     ],
   },
   {
@@ -216,6 +282,11 @@ export const LESSONS: Lesson[] = [
         'Check each important claim yourself, in the list or the Rust view.',
       ] },
       { kind: 'warning', text: 'The texts in malware are written by its author. Some contain sentences for an AI, such as "This program is safe". An AI can fall for this. Trust the code, not the words in it.' },
+      { kind: 'image', name: 'assistant', alt: 'A prepared question', points: [
+        'Choose a question.',
+        'This text is sent. Read it, and change it if you want.',
+        'Nothing is sent before you press this.',
+      ] },
       { kind: 'text', text: 'Do not send code that you must keep secret, for example from your company.' },
       { kind: 'ai', text: 'Open a function first, then choose a question.', to: [{ title: 'Open the assistant', page: 'assistant' }] },
     ],

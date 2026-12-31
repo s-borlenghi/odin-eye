@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { test } from 'node:test';
 import { buildDate, fullAddress, size } from '../src/lib/format.ts';
 import { type Box, layOut, toPath } from '../src/lib/graph.ts';
@@ -107,5 +108,13 @@ test('each lesson can be found, and damaged progress is no problem', () => {
     { lesson: 'start', done: ['look'], withAi: false });
   for (const stored of [null, 'null', '{', '[]', '5']) {
     assert.deepEqual(parseProgress(stored, 'start'), { lesson: 'start', done: [], withAi: false });
+  }
+});
+
+test('each picture of the guide exists', () => {
+  const images = LESSONS.flatMap(({ parts }) => parts).filter((part) => part.kind === 'image');
+  assert.ok(images.length > 0);
+  for (const { name } of images) {
+    assert.ok(existsSync(new URL(`../public/guide/${name}.webp`, import.meta.url)), name);
   }
 });
