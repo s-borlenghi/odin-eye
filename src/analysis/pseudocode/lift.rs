@@ -1,0 +1,909 @@
+//! Translates single instructions into calculations.
+//!
+//! What is not known here stays as it is, in `asm!`: better hard to read than wrong.
+
+use std::collections::{HashMap, HashSet};
+
+use iced_x86::{
+    ConditionCode, FlowControl, Instruction, InstructionInfoFactory, Mnemonic, OpAccess, OpKind,
+    Register,
+};
+
+use super::value::*;
+use crate::analysis::Program;
+use crate::analysis::code::targets;
+use crate::analysis::listing::{Listing, instruction_at};
+use crate::pe::Kind;
+
+/// How far back the instruction is looked for that answers a question.
+const MOST_STEPS_BACK: usize = 16;
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Target {
+    /// An address counted from the image base.
+    Place(u32),
+    Value(Value),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Action {
+    Set(Variable, Value),
+    Write {
+        size: u8,
+        place: Value,
+        value: Value,
+    },
+    Call {
+        target: Target,
+        arguments: Vec<Value>,
+        /// The function changes no register. Only the one that checks the stack is like that.
+        keeps_all: bool,
+        /// What it returns is used.
+        has_result: bool,
+    },
+    /// Only in 32-bit programs, where arguments are given like this.
+    Push(Value),
+    Pop(u8),
+    Return(Value),
+    /// Leaves the function if the question is true.
+    LeaveIf(Value, Target),
+    /// Goes to an address that is only known when the program runs.
+    Jump(Value),
+    /// An instruction that is not translated. Registers are bits: the first one is `rax`.
+    Raw {
+        text: String,
+        reads: u64,
+        writes: u64,
+        changes_memory: bool,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Step {
+    pub address: u32,
+    pub action: Action,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Block {
+    pub steps: Vec<Step>,
+    /// The question that decides which way is next.
+    pub question: Option<Value>,
+}
+
+/// What the flags of the processor say after an instruction.
+enum Decider {
+    /// Compares two values of a size.
+    Compare(u8, Value, Value),
+    /// What the result looks like. `is_logic`: also whether it is above zero.
+    Result {
+        size: u8,
+        value: Value,
+        is_logic: bool,
+    },
+    /// The result of `neg`. It borrows unless it is zero.
+    Negative(u8, Value),
+    Bit(u8, Value, Value),
+    Unknown,
+}
+
+/// Translates all blocks of a function. O(n) steps for n instructions.
+pub fn lift(program: &Program, listing: &Listing) -> Vec<Block> {
+    let mut lifter = Lifter {
+        program,
+        word: program.header.kind.address_size() as u8,
+        infos: InstructionInfoFactory::new(),
+        steps: Vec::new(),
+        address: 0,
+        answered: HashSet::new(),
+    };
+    let lines = listing.lines.iter();
+    let instructions: Vec<Option<Instruction>> = lines
+        .map(|line| instruction_at(program, line.address))
+        .collect();
+    let mut questions = find_questions(listing, &instructions);
+    let askers = questions.values().flatten();
+    lifter.answered = askers.map(|&(asker, _)| asker).collect();
+
+    let mut blocks = Vec::new();
+    for block in &listing.blocks {
+        let mut question = None;
+        for place in block.first..block.end {
+            let Some(instruction) = &instructions[place] else {
+                continue;
+            };
+            lifter.address = listing.lines[place].address;
+            let text = || {
+                let parts = listing.lines[place].parts.iter();
+                parts.map(|part| part.text.as_str()).collect::<String>()
+            };
+
+            let asked = questions.remove(&place).unwrap_or_default();
+            // These answer with what the values are now, the others with their result.
+            let is_before = matches!(
+                instruction.mnemonic(),
+                Mnemonic::Cmp | Mnemonic::Sub | Mnemonic::Test | Mnemonic::Bt
+            );
+            if is_before {
+                lifter.answer(instruction, &asked);
+            }
+            match instruction.flow_control() {
+                FlowControl::ConditionalBranch => {
+                    let asks = lifter.jump_question(instruction, &text);
+                    if block.ways.len() == 2 {
+                        question = Some(asks);
+                    } else if let Some((to, _)) = lifter.near_targets(instruction) {
+                        lifter.add(Action::LeaveIf(asks, Target::Place(to)));
+                    }
+                }
+                FlowControl::UnconditionalBranch if !block.ways.is_empty() => {}
+                FlowControl::UnconditionalBranch | FlowControl::IndirectBranch => {
+                    lifter.jump_away(instruction, &text);
+                }
+                FlowControl::Return => lifter.add(Action::Return(lifter.result())),
+                FlowControl::Call | FlowControl::IndirectCall => {
+                    let next = instructions.get(place + 1).copied().flatten();
+                    lifter.call(instruction, next.as_ref(), &text);
+                }
+                _ => {
+                    let before = &instructions[block.first..place];
+                    let known = lifter.steps.len();
+                    if lifter.translate(instruction, before).is_none() {
+                        lifter.steps.truncate(known);
+                        lifter.raw(instruction, text());
+                    }
+                }
+            }
+            if !is_before {
+                lifter.answer(instruction, &asked);
+            }
+        }
+        blocks.push(Block {
+            steps: std::mem::take(&mut lifter.steps),
+            question,
+        });
+    }
+    blocks
+}
+
+/// For each instruction that sets flags, what is asked about them later, and where.
+fn find_questions(
+    listing: &Listing,
+    instructions: &[Option<Instruction>],
+) -> HashMap<usize, Vec<(u32, ConditionCode)>> {
+    let mut before = vec![Vec::new(); listing.blocks.len()];
+    for (place, block) in listing.blocks.iter().enumerate() {
+        block.ways.iter().for_each(|way| before[way.to].push(place));
+    }
+
+    let mut questions: HashMap<usize, Vec<_>> = HashMap::new();
+    // The instruction that decides at the end of each block, if it has one.
+    let sets_flags = |place: &usize| {
+        instructions[*place].is_none_or(|i| i.rflags_modified() != 0 || is_call(&i))
+    };
+    let ends: Vec<Option<usize>> = listing
+        .blocks
+        .iter()
+        .map(|block| (block.first..block.end).rev().find(sets_flags))
+        .collect();
+    for (number, block) in listing.blocks.iter().enumerate() {
+        let mut decider = None;
+        for (place, instruction) in instructions[block.first..block.end].iter().enumerate() {
+            let place = block.first + place;
+            let Some(instruction) = instruction else {
+                continue;
+            };
+            if let Some(code) = asked_code(instruction) {
+                let found = decider.or_else(|| {
+                    // The blocks before, as long as there is only one way to come here.
+                    let mut block = number;
+                    (0..MOST_STEPS_BACK).find_map(|_| match before[block][..] {
+                        [only] if block != 0 => {
+                            block = only;
+                            Some(ends[only]).filter(Option::is_some)
+                        }
+                        _ => {
+                            block = 0;
+                            None
+                        }
+                    })?
+                });
+                if let Some(found) = found {
+                    let asker = (listing.lines[place].address, code);
+                    questions.entry(found).or_default().push(asker);
+                }
+            }
+            if sets_flags(&place) {
+                decider = Some(place);
+            }
+        }
+    }
+    questions
+}
+
+/// What an instruction wants to know from the flags.
+fn asked_code(instruction: &Instruction) -> Option<ConditionCode> {
+    match instruction.mnemonic() {
+        Mnemonic::Adc | Mnemonic::Sbb => Some(ConditionCode::b),
+        Mnemonic::Loope | Mnemonic::Loopne => None,
+        _ => Some(instruction.condition_code()).filter(|&code| code != ConditionCode::None),
+    }
+}
+
+fn is_call(instruction: &Instruction) -> bool {
+    matches!(
+        instruction.flow_control(),
+        FlowControl::Call | FlowControl::IndirectCall
+    )
+}
+
+impl Decider {
+    fn ask(&self, code: ConditionCode) -> Option<Value> {
+        use ConditionCode as Code;
+        let zero = || Value::Number(0);
+        match self {
+            Decider::Compare(size, a, b) => {
+                let operation = match code {
+                    Code::e => Operation::Equal,
+                    Code::ne => Operation::NotEqual,
+                    Code::b => Operation::Less,
+                    Code::ae => Operation::GreaterEqual,
+                    Code::be => Operation::LessEqual,
+                    Code::a => Operation::Greater,
+                    Code::l => Operation::SignedLess,
+                    Code::ge => Operation::SignedGreaterEqual,
+                    Code::le => Operation::SignedLessEqual,
+                    Code::g => Operation::SignedGreater,
+                    Code::s | Code::ns => {
+                        let value = pair(Operation::Subtract, *size, a.clone(), b.clone());
+                        let result = Decider::Result {
+                            size: *size,
+                            value,
+                            is_logic: false,
+                        };
+                        return result.ask(code);
+                    }
+                    _ => return None,
+                };
+                Some(pair(operation, *size, a.clone(), b.clone()))
+            }
+            Decider::Result {
+                size,
+                value,
+                is_logic,
+            } => {
+                let operation = match (code, is_logic) {
+                    // These never carry anything.
+                    (Code::b, true) => return Some(zero()),
+                    (Code::ae, true) => return Some(Value::Number(1)),
+                    (Code::e, _) | (Code::be, true) => Operation::Equal,
+                    (Code::ne, _) | (Code::a, true) => Operation::NotEqual,
+                    (Code::s, _) | (Code::l, true) => Operation::SignedLess,
+                    (Code::ns, _) | (Code::ge, true) => Operation::SignedGreaterEqual,
+                    (Code::le, true) => Operation::SignedLessEqual,
+                    (Code::g, true) => Operation::SignedGreater,
+                    _ => return None,
+                };
+                Some(pair(operation, *size, value.clone(), zero()))
+            }
+            Decider::Negative(size, value) => {
+                let code = match code {
+                    Code::b => Code::ne,
+                    Code::ae => Code::e,
+                    code => code,
+                };
+                let result = Decider::Result {
+                    size: *size,
+                    value: value.clone(),
+                    is_logic: false,
+                };
+                result.ask(code)
+            }
+            Decider::Bit(size, value, bit) => {
+                let last = Value::Number(u64::from(*size) * 8 - 1);
+                let bit = pair(Operation::And, *size, bit.clone(), last);
+                let bit = pair(Operation::ShiftRight, *size, value.clone(), bit);
+                let bit = pair(Operation::And, *size, bit, Value::Number(1));
+                match code {
+                    Code::b => Some(pair(Operation::NotEqual, *size, bit, zero())),
+                    Code::ae => Some(pair(Operation::Equal, *size, bit, zero())),
+                    _ => None,
+                }
+            }
+            Decider::Unknown => None,
+        }
+    }
+}
+
+struct Lifter<'a> {
+    program: &'a Program,
+    /// The size of an address.
+    word: u8,
+    infos: InstructionInfoFactory,
+    steps: Vec<Step>,
+    address: u32,
+    /// The instructions whose questions are answered by an earlier one.
+    answered: HashSet<u32>,
+}
+
+impl Lifter<'_> {
+    fn add(&mut self, action: Action) {
+        self.steps.push(Step {
+            address: self.address,
+            action,
+        });
+    }
+
+    fn set(&mut self, place: u8, value: Value) {
+        self.add(Action::Set(Variable::Register(place), value));
+    }
+
+    /// A register, as long as an address is.
+    fn word(&self, place: u8) -> Value {
+        cut(self.word, register(place))
+    }
+
+    /// The register with the result of a function.
+    fn result(&self) -> Value {
+        self.word(RAX)
+    }
+
+    fn sum(&self, a: Value, b: Value) -> Value {
+        pair(Operation::Add, self.word, a, b)
+    }
+
+    fn move_stack(&mut self, by: i64) {
+        let number = Value::Number(by as u64 & mask(self.word));
+        self.set(RSP, self.sum(self.word(RSP), number));
+    }
+
+    fn answer(&mut self, instruction: &Instruction, asked: &[(u32, ConditionCode)]) {
+        if asked.is_empty() {
+            return;
+        }
+        let decider = self.decider(instruction);
+        for &(asker, code) in asked {
+            if let Some(answer) = decider.ask(code) {
+                self.add(Action::Set(Variable::Flag(asker), answer));
+            } else {
+                let name = flags_text(code);
+                self.add(Action::Set(Variable::Flag(asker), Value::Unknown(name)));
+            }
+        }
+    }
+
+    /// The answer that an earlier instruction has prepared for this one.
+    fn question(&self, instruction: &Instruction) -> Value {
+        if !self.answered.contains(&self.address) {
+            let code = asked_code(instruction).unwrap_or(ConditionCode::None);
+            return Value::Unknown(flags_text(code));
+        }
+        Value::Variable(Variable::Flag(self.address))
+    }
+
+    fn jump_question(&mut self, instruction: &Instruction, text: &dyn Fn() -> String) -> Value {
+        let size = match instruction.mnemonic() {
+            Mnemonic::Jrcxz => 8,
+            Mnemonic::Jecxz => 4,
+            Mnemonic::Jcxz => 2,
+            Mnemonic::Loop => self.word,
+            Mnemonic::Loope | Mnemonic::Loopne => {
+                self.raw(instruction, text());
+                return Value::Unknown(format!("jumps({:?})", text()));
+            }
+            _ => return self.question(instruction),
+        };
+        if instruction.mnemonic() == Mnemonic::Loop {
+            let less = self.sum(self.word(RCX), Value::Number(mask(self.word)));
+            self.set(RCX, less);
+            return pair(Operation::NotEqual, size, self.word(RCX), Value::Number(0));
+        }
+        let count = cut(size, register(RCX));
+        pair(Operation::Equal, size, count, Value::Number(0))
+    }
+
+    /// Where a jump or call leads, if that is written in the instruction.
+    fn near_targets(&self, instruction: &Instruction) -> Option<(u32, bool)> {
+        let header = &self.program.header;
+        let (address, _) = targets(instruction, header.image_base, header.kind).next()?;
+        let is_table = instruction.memory_index() != Register::None;
+        let is_direct = instruction.op0_kind() != OpKind::Memory;
+        (!is_table).then_some((address, is_direct))
+    }
+
+    fn target(&mut self, instruction: &Instruction) -> Option<Target> {
+        match self.near_targets(instruction) {
+            Some((address, is_direct)) if is_direct || self.program.name_of(address).is_some() => {
+                Some(Target::Place(address))
+            }
+            _ => self.value(instruction, 0).map(Target::Value),
+        }
+    }
+
+    /// A jump out of the function, or to a place that is not known.
+    fn jump_away(&mut self, instruction: &Instruction, text: &dyn Fn() -> String) {
+        match self.target(instruction) {
+            Some(target @ Target::Place(_)) => {
+                self.add(Action::Call {
+                    target,
+                    arguments: Vec::new(),
+                    keeps_all: false,
+                    has_result: true,
+                });
+                self.add(Action::Return(self.result()));
+            }
+            Some(Target::Value(value)) => self.add(Action::Jump(value)),
+            None => self.raw(instruction, text()),
+        }
+    }
+
+    fn call(
+        &mut self,
+        instruction: &Instruction,
+        next: Option<&Instruction>,
+        text: &dyn Fn() -> String,
+    ) {
+        // Before a function takes much of the stack, it lets another function check it.
+        let keeps_all = self.word == 8
+            && next.is_some_and(|next| {
+                next.mnemonic() == Mnemonic::Sub
+                    && next.op0_register() == Register::RSP
+                    && next.op1_register() == Register::RAX
+            });
+        match self.target(instruction) {
+            Some(target) => self.add(Action::Call {
+                target,
+                arguments: Vec::new(),
+                keeps_all,
+                has_result: true,
+            }),
+            None => self.raw(instruction, text()),
+        }
+    }
+
+    fn raw(&mut self, instruction: &Instruction, text: String) {
+        let (reads, writes) = self.used(instruction);
+        let info = self.infos.info(instruction);
+        let changes = |access| {
+            !matches!(
+                access,
+                OpAccess::None | OpAccess::Read | OpAccess::CondRead | OpAccess::NoMemAccess
+            )
+        };
+        let changes_memory = info.used_memory().iter().any(|used| changes(used.access()))
+            || is_call(instruction)
+            || matches!(instruction.flow_control(), FlowControl::Interrupt);
+        self.add(Action::Raw {
+            text,
+            reads,
+            writes,
+            changes_memory,
+        });
+    }
+
+    /// The registers that an instruction reads and writes, as bits.
+    fn used(&mut self, instruction: &Instruction) -> (u64, u64) {
+        let (mut reads, mut writes) = (0, 0);
+        for used in self.infos.info(instruction).used_registers() {
+            let Some((place, _)) = place_of(used.register()) else {
+                continue;
+            };
+            let bit = 1 << place;
+            use OpAccess as Access;
+            if !matches!(
+                used.access(),
+                Access::Write | Access::None | Access::NoMemAccess
+            ) {
+                reads |= bit;
+            }
+            if !matches!(
+                used.access(),
+                Access::Read | Access::CondRead | Access::None
+            ) {
+                writes |= bit;
+            }
+        }
+        (reads, writes)
+    }
+
+    fn register(&self, name: Register) -> Option<Value> {
+        let (place, shift) = place_of(name)?;
+        let size = if place >= FS {
+            self.word
+        } else {
+            name.size() as u8
+        };
+        // `ah` is the second byte.
+        let whole = pair(
+            Operation::ShiftRight,
+            8,
+            register(place),
+            Value::Number(shift.into()),
+        );
+        (size <= 16).then(|| cut(size, whole))
+    }
+
+    fn value(&self, instruction: &Instruction, operand: u32) -> Option<Value> {
+        match instruction.op_kind(operand) {
+            OpKind::Register => self.register(instruction.op_register(operand)),
+            OpKind::Memory => Some(read(memory_size(instruction)?, self.place(instruction)?)),
+            OpKind::Immediate8
+            | OpKind::Immediate16
+            | OpKind::Immediate32
+            | OpKind::Immediate64
+            | OpKind::Immediate8to16
+            | OpKind::Immediate8to32
+            | OpKind::Immediate8to64
+            | OpKind::Immediate32to64 => {
+                // The number is as long as the value that it is used with.
+                let size = match instruction.op0_kind() {
+                    OpKind::Register => instruction.op0_register().size() as u8,
+                    OpKind::Memory => memory_size(instruction)?,
+                    _ => self.word,
+                };
+                Some(Value::Number(instruction.immediate(operand) & mask(size)))
+            }
+            _ => None,
+        }
+    }
+
+    /// The address that an instruction uses.
+    fn place(&self, instruction: &Instruction) -> Option<Value> {
+        let distance = Value::Number(instruction.memory_displacement64() & mask(self.word));
+        if instruction.is_ip_rel_memory_operand() {
+            return Some(distance);
+        }
+        let mut place = Value::Number(0);
+        if matches!(instruction.memory_segment(), Register::FS | Register::GS) {
+            place = self.register(instruction.memory_segment())?;
+        }
+        if instruction.memory_base() != Register::None {
+            let base = self.register(instruction.memory_base())?;
+            place = self.sum(place, base);
+        }
+        if instruction.memory_index() != Register::None {
+            let index = cut(self.word, self.register(instruction.memory_index())?);
+            let scale = Value::Number(instruction.memory_index_scale().into());
+            let index = pair(Operation::Multiply, self.word, index, scale);
+            place = self.sum(place, index);
+        }
+        Some(self.sum(place, distance))
+    }
+
+    /// Puts a value where the first operand is.
+    fn store(&mut self, instruction: &Instruction, value: Value) -> Option<()> {
+        if instruction.op0_kind() == OpKind::Memory {
+            let size = memory_size(instruction)?;
+            let place = self.place(instruction)?;
+            let value = cut(size, value);
+            self.add(Action::Write { size, place, value });
+            return Some(());
+        }
+        let name = instruction.op0_register();
+        let (place, shift) = place_of(name).filter(|&(place, _)| place < FS)?;
+        let size = name.size() as u8;
+        let value = cut(size, value);
+        match size {
+            1 | 2 => self.set(place, insert(shift, size, register(place), value)),
+            // Smaller parts leave the rest as it is, but these clear it.
+            4 | 8 | 16 => self.set(place, value),
+            _ => return None,
+        }
+        Some(())
+    }
+
+    fn decider(&self, instruction: &Instruction) -> Decider {
+        self.find_decider(instruction).unwrap_or(Decider::Unknown)
+    }
+
+    fn find_decider(&self, instruction: &Instruction) -> Option<Decider> {
+        if is_call(instruction) || instruction.op_count() == 0 {
+            return None;
+        }
+        let size = operand_size(instruction)?;
+        let first = self.value(instruction, 0)?;
+        let result = |value, is_logic| Decider::Result {
+            size,
+            value,
+            is_logic,
+        };
+        let second = || self.value(instruction, 1).map(|value| cut(size, value));
+        Some(match instruction.mnemonic() {
+            Mnemonic::Cmp | Mnemonic::Sub => Decider::Compare(size, first, second()?),
+            Mnemonic::Test => result(pair(Operation::And, size, first, second()?), true),
+            Mnemonic::And | Mnemonic::Or | Mnemonic::Xor => result(first, true),
+            Mnemonic::Add | Mnemonic::Inc | Mnemonic::Dec => result(first, false),
+            Mnemonic::Neg => Decider::Negative(size, first),
+            // A shift by 0 decides nothing.
+            Mnemonic::Shl | Mnemonic::Shr | Mnemonic::Sar if matches!(second()?, Value::Number(steps) if steps & 0x1F != 0) => {
+                result(first, false)
+            }
+            Mnemonic::Bt if instruction.op0_kind() == OpKind::Register => {
+                Decider::Bit(size, first, second()?)
+            }
+            _ => return None,
+        })
+    }
+
+    /// Adds the steps of one instruction. `None` if it is not known.
+    fn translate(
+        &mut self,
+        instruction: &Instruction,
+        before: &[Option<Instruction>],
+    ) -> Option<()> {
+        use Operation as Op;
+        let mnemonic = instruction.mnemonic();
+        match mnemonic {
+            Mnemonic::Nop
+            | Mnemonic::Endbr64
+            | Mnemonic::Endbr32
+            | Mnemonic::Cmp
+            | Mnemonic::Test
+            | Mnemonic::Bt => return Some(()),
+            Mnemonic::Cdqe => return self.extend_result(4, 8),
+            Mnemonic::Cwde => return self.extend_result(2, 4),
+            Mnemonic::Cdq | Mnemonic::Cqo => {
+                let size = if mnemonic == Mnemonic::Cdq { 4 } else { 8 };
+                let last = Value::Number(u64::from(size) * 8 - 1);
+                let value = cut(size, register(RAX));
+                self.set(RDX, pair(Op::SignedShiftRight, size, value, last));
+                return Some(());
+            }
+            Mnemonic::Leave => {
+                self.set(RSP, self.word(RBP));
+                self.pop(RBP);
+                return Some(());
+            }
+            _ if instruction.has_lock_prefix() || instruction.op_count() == 0 => return None,
+            _ => {}
+        }
+
+        if mnemonic == Mnemonic::Lea {
+            let place = self.place(instruction)?;
+            return self.store(instruction, place);
+        }
+        let size = operand_size(instruction)?;
+        let target = self.value(instruction, 0)?;
+        if matches!(mnemonic, Mnemonic::Push | Mnemonic::Pop) {
+            return self.push_or_pop(instruction, target);
+        }
+        let set_if = matches!(
+            instruction.condition_code(),
+            code if code != ConditionCode::None && instruction.op_count() == 1
+        );
+        if instruction.op_count() == 1 {
+            let one = Value::Number(1);
+            let value = match mnemonic {
+                Mnemonic::Inc => pair(Op::Add, size, target, one),
+                Mnemonic::Dec => pair(Op::Subtract, size, target, one),
+                Mnemonic::Not => pair(Op::Xor, size, target, Value::Number(mask(size))),
+                Mnemonic::Neg => pair(Op::Subtract, size, Value::Number(0), target),
+                Mnemonic::Mul | Mnemonic::Imul => {
+                    return self.multiply_long(mnemonic, size, target);
+                }
+                Mnemonic::Div | Mnemonic::Idiv => {
+                    return self.divide(mnemonic, size, target, before);
+                }
+                _ if set_if => self.question(instruction),
+                _ => return None,
+            };
+            return self.store(instruction, value);
+        }
+
+        let source = self.value(instruction, 1)?;
+        if size == 16 {
+            let value = match mnemonic {
+                Mnemonic::Movaps
+                | Mnemonic::Movups
+                | Mnemonic::Movapd
+                | Mnemonic::Movupd
+                | Mnemonic::Movdqa
+                | Mnemonic::Movdqu => source,
+                Mnemonic::Xorps | Mnemonic::Xorpd | Mnemonic::Pxor if source == target => {
+                    Value::Number(0)
+                }
+                _ => return None,
+            };
+            return self.store(instruction, value);
+        }
+        if instruction.op_count() == 3 {
+            let factor = self.value(instruction, 2)?;
+            let product = pair(Op::Multiply, size, source, factor);
+            return (mnemonic == Mnemonic::Imul).then(|| self.store(instruction, product))?;
+        }
+        let simple = |operation| pair(operation, size, target.clone(), source.clone());
+        // The processor only looks at the lowest bits of the number of steps.
+        let shift = |operation| {
+            let most = Value::Number(if size == 8 { 0x3F } else { 0x1F });
+            let steps = pair(Op::And, 1, cut(1, source.clone()), most);
+            pair(operation, size, target.clone(), steps)
+        };
+        // One bit of a register. In memory it could be far away from the address.
+        let bit = |source: &Value| {
+            let last = Value::Number(u64::from(size) * 8 - 1);
+            let place = pair(Op::And, size, cut(size, source.clone()), last);
+            let is_near = instruction.op0_kind() == OpKind::Register;
+            is_near.then(|| pair(Op::ShiftLeft, size, Value::Number(1), place))
+        };
+        let all = Value::Number(mask(size));
+        let value = match mnemonic {
+            Mnemonic::Bts => pair(Op::Or, size, target.clone(), bit(&source)?),
+            Mnemonic::Btc => pair(Op::Xor, size, target.clone(), bit(&source)?),
+            Mnemonic::Btr => {
+                let others = pair(Op::Xor, size, bit(&source)?, all);
+                pair(Op::And, size, target.clone(), others)
+            }
+            Mnemonic::Mov | Mnemonic::Movzx => source,
+            Mnemonic::Movsx | Mnemonic::Movsxd => {
+                let from = match instruction.op1_kind() {
+                    OpKind::Memory => memory_size(instruction)?,
+                    _ => instruction.op1_register().size() as u8,
+                };
+                extend(from, size, source)
+            }
+            Mnemonic::Add => simple(Op::Add),
+            Mnemonic::Sub => simple(Op::Subtract),
+            Mnemonic::And => simple(Op::And),
+            Mnemonic::Or => simple(Op::Or),
+            Mnemonic::Xor => simple(Op::Xor),
+            Mnemonic::Imul => simple(Op::Multiply),
+            Mnemonic::Adc => pair(Op::Add, size, simple(Op::Add), self.question(instruction)),
+            Mnemonic::Sbb => pair(
+                Op::Subtract,
+                size,
+                simple(Op::Subtract),
+                self.question(instruction),
+            ),
+            Mnemonic::Shl => shift(Op::ShiftLeft),
+            Mnemonic::Shr => shift(Op::ShiftRight),
+            Mnemonic::Sar => shift(Op::SignedShiftRight),
+            Mnemonic::Rol => shift(Op::RotateLeft),
+            Mnemonic::Ror => shift(Op::RotateRight),
+            _ if instruction.condition_code() != ConditionCode::None => {
+                choose(self.question(instruction), source, target)
+            }
+            _ => return None,
+        };
+        self.store(instruction, value)
+    }
+
+    fn extend_result(&mut self, from: u8, to: u8) -> Option<()> {
+        self.set(RAX, extend(from, to, register(RAX)));
+        Some(())
+    }
+
+    fn push_or_pop(&mut self, instruction: &Instruction, target: Value) -> Option<()> {
+        let size = match instruction.op0_kind() {
+            OpKind::Register => instruction.op0_register().size() as u8,
+            OpKind::Memory => memory_size(instruction)?,
+            _ => self.word,
+        };
+        if size != self.word {
+            return None;
+        }
+        if instruction.mnemonic() == Mnemonic::Pop {
+            let (place, _) = place_of(instruction.op0_register())?;
+            let is_simple = instruction.op0_kind() == OpKind::Register && place < XMM0;
+            return (is_simple && place != RSP).then(|| self.pop(place));
+        }
+        if self.word == 4 {
+            self.add(Action::Push(target));
+        } else {
+            let place = self.sum(self.word(RSP), Value::Number(8_u64.wrapping_neg()));
+            self.add(Action::Write {
+                size,
+                place,
+                value: target,
+            });
+            self.move_stack(-8);
+        }
+        Some(())
+    }
+
+    fn pop(&mut self, place: u8) {
+        if self.word == 4 {
+            self.add(Action::Pop(place));
+        } else {
+            self.set(place, read(8, self.word(RSP)));
+            self.move_stack(8);
+        }
+    }
+
+    /// A product that is twice as long. Its upper half goes to `rdx`.
+    fn multiply_long(&mut self, mnemonic: Mnemonic, size: u8, by: Value) -> Option<()> {
+        if size < 4 || by.mentions(Variable::Register(RDX)) {
+            return None;
+        }
+        let high = match mnemonic {
+            Mnemonic::Mul => Operation::MultiplyHigh,
+            _ => Operation::SignedMultiplyHigh,
+        };
+        let value = cut(size, register(RAX));
+        self.set(RDX, pair(high, size, value.clone(), by.clone()));
+        self.set(RAX, pair(Operation::Multiply, size, value, by));
+        Some(())
+    }
+
+    /// The upper half of what is divided stands in `rdx`. Nearly always it is only the sign.
+    fn divide(
+        &mut self,
+        mnemonic: Mnemonic,
+        size: u8,
+        by: Value,
+        before: &[Option<Instruction>],
+    ) -> Option<()> {
+        let is_signed = mnemonic == Mnemonic::Idiv;
+        let expected = match (is_signed, size) {
+            (true, 4) => Mnemonic::Cdq,
+            (true, 8) => Mnemonic::Cqo,
+            (false, 4 | 8) => Mnemonic::Xor,
+            _ => return None,
+        };
+        let changed = 1 << RDX | if is_signed { 1 << RAX } else { 0 };
+        let mut is_known = false;
+        for instruction in before.iter().rev().take(MOST_STEPS_BACK) {
+            let instruction = instruction.as_ref()?;
+            let is_zero = instruction.op0_register() == instruction.op1_register()
+                && instruction.op0_register() == Register::EDX;
+            if instruction.mnemonic() == expected && (is_signed || is_zero) {
+                is_known = true;
+                break;
+            }
+            if is_call(instruction) || self.used(instruction).1 & changed != 0 {
+                return None;
+            }
+        }
+        if !is_known || by.mentions(Variable::Register(RDX)) {
+            return None;
+        }
+        let (divide, rest) = if is_signed {
+            (Operation::SignedDivide, Operation::SignedRemainder)
+        } else {
+            (Operation::Divide, Operation::Remainder)
+        };
+        let value = cut(size, register(RAX));
+        self.set(RDX, pair(rest, size, value.clone(), by.clone()));
+        self.set(RAX, pair(divide, size, value, by));
+        Some(())
+    }
+}
+
+/// How a question about the flags is written if it has no simple meaning.
+fn flags_text(code: ConditionCode) -> String {
+    format!("flags({:?})", format!("{code:?}"))
+}
+
+fn memory_size(instruction: &Instruction) -> Option<u8> {
+    let size = instruction.memory_size().size();
+    matches!(size, 1 | 2 | 4 | 8 | 16).then_some(size as u8)
+}
+
+/// The size of the first operand.
+fn operand_size(instruction: &Instruction) -> Option<u8> {
+    match instruction.op0_kind() {
+        OpKind::Register => Some(instruction.op0_register().size() as u8),
+        OpKind::Memory => memory_size(instruction),
+        _ => Some(8),
+    }
+}
+
+/// The number of a register, and where in it this part starts, in bits.
+pub fn place_of(name: Register) -> Option<(u8, u8)> {
+    match name {
+        Register::FS => Some((FS, 0)),
+        Register::GS => Some((GS, 0)),
+        Register::AH | Register::CH | Register::DH | Register::BH => {
+            Some((name.full_register().number() as u8, 8))
+        }
+        _ if name.is_gpr() => Some((name.full_register().number() as u8, 0)),
+        _ if name.is_vector_register() && name.number() < 16 => {
+            Some((XMM0 + name.number() as u8, 0))
+        }
+        _ => None,
+    }
+}
+
+/// Whether arguments are given in registers.
+pub fn has_register_arguments(program: &Program) -> bool {
+    program.header.kind == Kind::Bits64
+}

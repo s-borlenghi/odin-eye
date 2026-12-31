@@ -1,20 +1,23 @@
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react';
-import { api, type FunctionView } from '../api.ts';
+import { api, type FunctionView, type RustLine } from '../api.ts';
 import { AskDialog } from '../components/AskDialog.tsx';
 import { Details } from '../components/Details.tsx';
 import { Graph } from '../components/Graph.tsx';
 import { Listing } from '../components/Listing.tsx';
 import { RowList } from '../components/RowList.tsx';
+import { RustCode } from '../components/RustCode.tsx';
 import { hex } from '../lib/format.ts';
-import { useProgram } from '../workspace.ts';
+import { type CodeStyle, useProgram } from '../workspace.ts';
 
 type Editing = { what: 'name' | 'comment'; address: number; value: string };
 
+const STYLES: [CodeStyle, string][] = [['list', 'List'], ['graph', 'Graph'], ['rust', 'Rust']];
+
 export function CodePage() {
-  const { view, version, report, show, goTo, full, setName, setComment } = useProgram();
+  const { view, version, report, show, goTo, full, setName, setComment, codeStyle, setCodeStyle } = useProgram();
   const [code, setCode] = useState<FunctionView | null>();
   const [selected, setSelected] = useState(0);
-  const [isGraph, setIsGraph] = useState(false);
+  const [rust, setRust] = useState<RustLine[] | null>();
   const [editing, setEditing] = useState<Editing>();
   const area = useRef<HTMLDivElement>(null);
   const { address } = view;
@@ -25,6 +28,15 @@ export function CodePage() {
     api.readFunction(address).then((found) => { if (!isOld) setCode(found); }, report);
     return () => { isOld = true; };
   }, [address, version, report]);
+
+  const isRust = codeStyle === 'rust';
+  useEffect(() => {
+    setRust(undefined);
+    if (!isRust || address === undefined) return undefined;
+    let isOld = false;
+    api.readRust(address).then((found) => { if (!isOld) setRust(found); }, report);
+    return () => { isOld = true; };
+  }, [isRust, address, version, report]);
 
   // The last line that starts at or before the address. A new name must not move the selection.
   const start = code?.start;
@@ -37,6 +49,11 @@ export function CodePage() {
 
   const follow = useCallback((target: number) => { void goTo(target); }, [goTo]);
   const line = code?.lines[selected];
+  const rustPlace = rust && line ? nearestLine(rust, line.address) : -1;
+  const selectAddress = (address: number) => {
+    const place = code?.lines.findIndex((line) => line.address === address) ?? -1;
+    if (place >= 0) setSelected(place);
+  };
 
   const rename = (code: FunctionView) => (
     setEditing({ what: 'name', address: code.start, value: code.name })
@@ -44,14 +61,25 @@ export function CodePage() {
 
   const onKey = (event: KeyboardEvent) => {
     if (!code || !line || event.ctrlKey || event.altKey) return;
-    const move = (by: number) => setSelected(Math.min(Math.max(selected + by, 0), code.lines.length - 1));
+    const move = (by: number) => {
+      if (rust) {
+        const next = lineAfter(rust, rustPlace, by);
+        if (next !== null) selectAddress(next);
+        return;
+      }
+      setSelected(Math.min(Math.max(selected + by, 0), code.lines.length - 1));
+    };
     switch (event.key) {
       case 'ArrowDown': move(1); break;
       case 'ArrowUp': move(-1); break;
       case 'PageDown': move(25); break;
       case 'PageUp': move(-25); break;
       case 'Enter': if (line.target !== null) follow(line.target); break;
-      case ' ': setIsGraph(!isGraph); break;
+      case ' ': {
+        const place = STYLES.findIndex(([style]) => style === codeStyle);
+        setCodeStyle(STYLES[(place + 1) % STYLES.length]![0]);
+        break;
+      }
       case 'n': rename(code); break;
       case ';': setEditing({ what: 'comment', address: line.address, value: line.comment ?? '' }); break;
       default: return;
@@ -74,14 +102,17 @@ export function CodePage() {
         <div className="code-head">
           <h2>{code?.name ?? 'Code'}</h2>
           <div className="switcher" role="group" aria-label="View">
-            <button aria-pressed={!isGraph} onClick={() => setIsGraph(false)}>List</button>
-            <button aria-pressed={isGraph} onClick={() => setIsGraph(true)}>Graph</button>
+            {STYLES.map(([style, title]) => (
+              <button key={style} aria-pressed={style === codeStyle} onClick={() => setCodeStyle(style)}>{title}</button>
+            ))}
           </div>
         </div>
         {code?.isCut && <div className="notice">This function is very long. Only the first lines are shown.</div>}
         {!code
           ? <p className="muted empty">{address === undefined ? 'Choose a function on the left.' : code === null ? 'There is no code here.' : ''}</p>
-          : isGraph
+          : isRust
+            ? rust && <RustCode code={code} lines={rust} selected={rustPlace} onSelect={selectAddress} onFollow={follow} />
+          : codeStyle === 'graph'
             ? <Graph code={code} selected={selected} onSelect={setSelected} onFollow={follow} />
             : <Listing code={code} selected={selected} onSelect={setSelected} onFollow={follow} />}
       </div>
@@ -100,4 +131,28 @@ export function CodePage() {
       )}
     </div>
   );
+}
+
+/** The line of an instruction. If it has none, the one that came shortly before it. */
+function nearestLine(lines: RustLine[], address: number): number {
+  let best = -1;
+  lines.forEach((line, place) => {
+    if (line.address === null || line.address > address) return;
+    if (best < 0 || line.address > lines[best]!.address!) best = place;
+  });
+  return best;
+}
+
+/** The address of a line some steps further that belongs to another instruction. */
+function lineAfter(lines: RustLine[], place: number, by: number): number | null {
+  const step = Math.sign(by);
+  let last = place < 0 ? null : lines[place]!.address;
+  let left = Math.abs(by);
+  for (let next = place + step; next >= 0 && next < lines.length && left > 0; next += step) {
+    const { address } = lines[next]!;
+    if (address === null || address === last) continue;
+    last = address;
+    left -= 1;
+  }
+  return last;
 }

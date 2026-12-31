@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildDate, fullAddress, size } from '../src/lib/format.ts';
 import { type Box, layOut, toPath } from '../src/lib/graph.ts';
+import { colourWords } from '../src/lib/rust.ts';
 import { back, forward, start, visit } from '../src/lib/history.ts';
 import { scrollTo, seenRows } from '../src/lib/window.ts';
 
@@ -83,4 +84,16 @@ test('large graphs do not overlap and do not take long', () => {
   assert.ok(!overlaps(boxes));
   assert.ok(performance.now() - begin < 5000);
   assert.deepEqual(layOut([]).boxes, []);
+});
+
+test('words of Rust get their colours', () => {
+  const line = 'eax = Open("a // \\" b", 0x10); // why';
+  const words = colourWords(line);
+  assert.equal(words.map(([, word]) => word).join(''), line);
+  const kinds = new Map(words.map(([kind, word]) => [word, kind]));
+  assert.equal(kinds.get('eax'), 'register');
+  assert.equal(kinds.get('Open'), 'name');
+  assert.equal(kinds.get('"a // \\" b"'), 'text');
+  assert.equal(kinds.get('0x10'), 'number');
+  assert.equal(kinds.get('// why'), 'keyword');
 });

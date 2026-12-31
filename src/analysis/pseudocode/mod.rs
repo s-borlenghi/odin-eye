@@ -1,0 +1,138 @@
+//! Writes a function as Rust, by fixed rules and without AI: a small decompiler.
+//!
+//! 1. `lift` translates each instruction into a calculation (`value`).
+//! 2. `flow` puts calculations together and removes what nobody uses.
+//! 3. `structure` turns the jumps into `if`, `loop` and `match`.
+//! 4. `write` makes the text.
+//!
+//! Types are not known, and the arguments of calls are guesses. What cannot be translated is shown
+//! as `asm!`, so nothing is left out silently.
+
+mod flow;
+mod lift;
+mod structure;
+mod value;
+mod write;
+
+use flow::Flow;
+use lift::{Action, has_register_arguments, lift};
+use structure::{Ways, build, reached};
+use write::Writer;
+
+use super::{Function, Program, list_function};
+
+/// The tree is built by functions that call themselves, and each call takes memory.
+const MOST_BLOCKS: usize = 500;
+const MOST_NAMED_BLOCKS: usize = 20;
+
+#[derive(Debug, PartialEq)]
+pub struct RustLine {
+    /// How deep it is nested.
+    pub depth: usize,
+    pub text: String,
+    /// The instruction that it was made from.
+    pub address: Option<u32>,
+}
+
+/// Writes a function as Rust.
+pub fn write_rust(program: &Program, function: Function) -> Vec<RustLine> {
+    let listing = list_function(program, function);
+    let blocks = lift(program, &listing);
+    let mut ways: Vec<Ways> = listing
+        .blocks
+        .iter()
+        .map(|block| block.ways.iter().map(|way| way.to).collect())
+        .collect();
+    add_cases(&blocks, &mut ways);
+
+    let order = reached(&ways);
+    let mut flow = Flow {
+        blocks,
+        ways: &ways,
+        order: &order,
+        is_64_bit: has_register_arguments(program),
+    };
+    flow.simplify();
+
+    let place = |address: u32| program.header.image_base.wrapping_add(address.into());
+    let starts = listing.blocks.iter();
+    let starts: Vec<u64> = starts
+        .map(|block| place(listing.lines[block.first].address))
+        .collect();
+    let mut writer = Writer::new(program, &flow, starts.clone());
+    let name = as_name(&program.name_of(function.start).unwrap_or_default());
+    writer.write_head(&name, flow.used_at_start());
+    writer.depth = 1;
+    let tree = (order.len() <= MOST_BLOCKS).then(|| build(&ways, &order));
+    match tree.flatten() {
+        Some(nodes) => writer.write_nodes(&nodes),
+        None => writer.write_match(&order),
+    }
+
+    // Better to say that something is missing than to leave it out.
+    let mut is_reached = vec![false; ways.len()];
+    order.iter().for_each(|&block| is_reached[block] = true);
+    let missing: Vec<String> = (0..ways.len())
+        .filter(|&block| !is_reached[block] && !is_filling(&flow.blocks[block]))
+        .map(|block| format!("{:#x}", starts[block]))
+        .collect();
+    if !missing.is_empty() {
+        let names = missing[..missing.len().min(MOST_NAMED_BLOCKS)].join(", ");
+        writer.add(format!(
+            "// {} more blocks are not shown, because it is not known how they are reached: {names}",
+            missing.len()
+        ));
+    }
+    if listing.is_cut {
+        writer.add("// The function is longer. The rest is not shown.");
+    }
+    writer.depth = 0;
+    writer.add("}");
+    writer.lines
+}
+
+/// If there is one jump through a table, the blocks that nothing else leads to are its cases.
+fn add_cases(blocks: &[lift::Block], ways: &mut [Ways]) {
+    let is_jump = |block: &lift::Block| {
+        let last = block.steps.last();
+        matches!(last, Some(step) if matches!(step.action, Action::Jump(_)))
+    };
+    let jumps: Vec<usize> = (0..blocks.len()).filter(|&b| is_jump(&blocks[b])).collect();
+    let [jump] = jumps[..] else { return };
+    let mut is_target = vec![false; blocks.len()];
+    ways.iter().flatten().for_each(|&to| is_target[to] = true);
+    let cases: Ways = (1..blocks.len())
+        .filter(|&block| !is_target[block] && !is_filling(&blocks[block]))
+        .collect();
+    // With fewer it would look like an `if`.
+    if cases.len() > 2 {
+        ways[jump] = cases;
+    }
+}
+
+/// Between functions and behind calls that never come back, compilers put `int3`.
+fn is_filling(block: &lift::Block) -> bool {
+    let mut steps = block.steps.iter();
+    steps.all(|step| matches!(&step.action, Action::Raw { text, .. } if text == "int3"))
+}
+
+/// A name that Rust allows. Names from C++ have many other signs.
+fn as_name(name: &str) -> String {
+    let mut name: String = name
+        .chars()
+        .map(|letter| {
+            if letter.is_ascii_alphanumeric() {
+                letter
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    if name.starts_with(|letter: char| letter.is_ascii_digit()) {
+        name.insert(0, '_');
+    }
+    name
+}
+
+#[cfg(test)]
+mod tests;

@@ -1,6 +1,8 @@
 //! Shows the machine code of one function, and the ways through it.
 
-use iced_x86::{FlowControl, Formatter, FormatterOutput, FormatterTextKind, IntelFormatter};
+use iced_x86::{
+    FlowControl, Formatter, FormatterOutput, FormatterTextKind, Instruction, IntelFormatter,
+};
 
 use super::code::{Function, decoder, targets};
 use super::{Program, ReferenceKind};
@@ -150,6 +152,16 @@ pub fn list_function(program: &Program, function: Function) -> Listing {
         is_cut: lines.len() == MOST_LINES,
         lines,
     }
+}
+
+/// The instruction at an address, if one was found there.
+pub(super) fn instruction_at(program: &Program, address: u32) -> Option<Instruction> {
+    if !program.code.is_instruction(address) {
+        return None;
+    }
+    let header = &program.header;
+    let bytes = program.bytes.get(program.layout.position_of(address)?..)?;
+    Some(decoder(bytes, header.kind, header.image_base, address).decode())
 }
 
 /// How many bytes until the next instruction, at most 16 for one line.

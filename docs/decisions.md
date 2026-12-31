@@ -5,6 +5,7 @@ Newest first. `/design` adds a line after each decision.
 ## Decided
 | Date | Decision | Reason |
 |---|---|---|
+| 2026-12-31 | A small decompiler of our own that writes Rust, by fixed rules | The engineer wants it without AI. It shows what it cannot translate, and a test runs random code before and after simplifying to check that both do the same |
 | 2026-12-31 | A reverse engineering tool with a desktop app, no longer only a first look | The engineer wants a tool to study programs and malware. The library stays usable without the app |
 | 2026-12-31 | Static only: files are never run, debugged or changed | Malware must not run on the user's computer. It also keeps the tool simple |
 | 2026-12-31 | `iced-x86` in the library | Reading Intel machine code correctly is years of work. It is written in Rust and needs nothing else |
@@ -21,5 +22,5 @@ Newest first. `/design` adds a line after each decision.
 | Date | Idea | Why not |
 |---|---|---|
 | 2026-12-31 | Attach to running programs and change their memory | The malware would have to run |
-| 2026-12-31 | A decompiler of our own | Too big. The AI can write a guess, and other tools do it exactly |
+| 2026-12-31 | Wrap Ghidra, use its code or attach to it | odin-eye stands on its own |
 | 2026-12-31 | Say that it is better than Ghidra or x64dbg | It is not. It is faster to start and simpler, and does less |

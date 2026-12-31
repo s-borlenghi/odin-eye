@@ -19,6 +19,7 @@ fn main() {
             commands::find_rows,
             commands::read_rows,
             commands::read_function,
+            commands::read_rust,
             commands::read_references,
             commands::read_bytes,
             commands::go_to,

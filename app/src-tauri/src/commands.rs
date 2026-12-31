@@ -2,13 +2,13 @@
 
 use std::path::Path;
 
-use odin_eye::analysis::{Pattern, ReferenceKind};
+use odin_eye::analysis::{Pattern, ReferenceKind, write_rust};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
 use crate::lists::{self, List, Order, Row};
 use crate::session::{Session, State};
-use crate::views::{FunctionView, Overview, hex, name_at};
+use crate::views::{FunctionView, Overview, RustLineView, hex, name_at};
 
 const MOST_REFERENCES: usize = 2000;
 const MOST_HITS: usize = 5000;
@@ -59,6 +59,19 @@ pub fn read_function(
     state.read(|session| {
         let function = session.program.code.function_at(address);
         Ok(function.map(|function| FunctionView::new(session, function)))
+    })
+}
+
+/// The same function as Rust, or nothing if there is none.
+#[tauri::command(async)]
+pub fn read_rust(
+    state: tauri::State<State>,
+    address: u32,
+) -> Result<Option<Vec<RustLineView>>, String> {
+    state.read(|session| {
+        let function = session.program.code.function_at(address);
+        let lines = function.map(|function| write_rust(&session.program, function));
+        Ok(lines.map(|lines| lines.into_iter().map(RustLineView::from).collect()))
     })
 }
 

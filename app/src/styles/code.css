@@ -37,6 +37,9 @@
   color: var(--yellow); font: 12px/18px var(--mono); letter-spacing: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .hint.text { color: var(--good); background: #79d9a01f; }
+.text { color: var(--good); }
+.rule-hint { padding: 7px 16px; font-size: .84rem; border-bottom: 1px solid #4a247080; }
+.rule-hint b { font: 12px var(--mono); color: var(--text); }
 .comment { flex: none; color: var(--pink); }
 
 .graph { flex: 1; min-height: 0; overflow: auto; cursor: grab; }

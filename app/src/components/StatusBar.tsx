@@ -1,7 +1,7 @@
 import { useWorkspace } from '../workspace.ts';
 
 const HELP: Partial<Record<string, string>> = {
-  code: 'Enter follow · Space graph · N name · ; comment · Alt+Left back',
+  code: 'Enter follow · Space next view · N name · ; comment · Alt+Left back',
   bytes: 'Go to an address with Ctrl+G',
 };
 

@@ -1,0 +1,794 @@
+//! Writes calculations and steps as Rust.
+
+use std::collections::HashMap;
+
+use super::flow::{Flow, values_in};
+use super::lift::{Action, Block, Step, Target};
+use super::structure::{Node, Ways, has};
+use super::value::*;
+use super::{RustLine, as_name};
+use crate::analysis::Program;
+
+const LONGEST_TEXT: usize = 80;
+
+// How strongly the parts of a calculation belong together. Weaker parts get brackets.
+const WHOLE: u8 = 10;
+const UNARY: u8 = 9;
+const CAST: u8 = 8;
+const COMPARE: u8 = 1;
+const LOOSE: u8 = 0;
+
+const NAMES: [&str; 16] = [
+    "rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi", "r8", "r9", "r10", "r11", "r12", "r13",
+    "r14", "r15",
+];
+/// How Windows programs find the block about their own thread.
+const SEGMENTS: [&str; 2] = ["fs", "gs"];
+
+pub struct Writer<'a> {
+    program: &'a Program,
+    blocks: &'a [Block],
+    ways: &'a [Ways],
+    /// The full address of each block. It is also its label.
+    starts: Vec<u64>,
+    /// How many bytes are used of each place on the stack; 0 if that is not always the same.
+    slots: HashMap<i64, u8>,
+    /// The stack pointer itself is part of a calculation.
+    shows_stack: bool,
+    /// The loops and labelled blocks around the current line. A label only counts for `break`.
+    around: Vec<Option<usize>>,
+    pub lines: Vec<RustLine>,
+    pub depth: usize,
+}
+
+impl<'a> Writer<'a> {
+    pub fn new(program: &'a Program, flow: &'a Flow, starts: Vec<u64>) -> Self {
+        let mut slots = HashMap::new();
+        let mut shows_stack = false;
+        let mut note = |place: &Value, size: u8| {
+            if let Value::Stack(slot) = place {
+                let known = slots.entry(*slot).or_insert(size);
+                if *known != size {
+                    *known = 0;
+                }
+            }
+        };
+        for &block in flow.order {
+            let block = &flow.blocks[block];
+            for step in &block.steps {
+                if let Action::Write { size, place, .. } = &step.action {
+                    note(place, *size);
+                }
+            }
+            let steps = block.steps.iter().filter(|step| !moves_stack(step));
+            let values = steps.flat_map(|step| values_in(&step.action));
+            for value in values.chain(&block.question) {
+                value.each(&mut |part| {
+                    if let Value::Read { size, place } = part {
+                        note(place, *size);
+                    }
+                    shows_stack |= *part == register(RSP);
+                });
+            }
+        }
+        Writer {
+            program,
+            blocks: &flow.blocks,
+            ways: flow.ways,
+            starts,
+            slots,
+            shows_stack,
+            around: Vec::new(),
+            lines: Vec::new(),
+            depth: 0,
+        }
+    }
+
+    pub fn add(&mut self, text: impl Into<String>) {
+        self.lines.push(RustLine {
+            depth: self.depth,
+            text: text.into(),
+            address: None,
+        });
+    }
+
+    /// The first line, with the arguments. `used` are the registers that hold something.
+    pub fn write_head(&mut self, name: &str, used: u64) {
+        let word = self.program.header.kind.address_size() as u8;
+        let last = super::flow::ARGUMENTS
+            .iter()
+            .rposition(|&place| used >> place & 1 == 1);
+        let mut arguments = Vec::new();
+        if word == 8 {
+            let used = &super::flow::ARGUMENTS[..last.map_or(0, |last| last + 1)];
+            arguments.extend(used.iter().map(|&place| register_name(place, 8)));
+        }
+        // Behind the address where the call goes back to, and in 64-bit programs behind the space
+        // for the first arguments, there are more of them.
+        let first = if word == 8 { 0x28 } else { 4 };
+        let mut slots: Vec<i64> = self.slots.keys().copied().collect();
+        slots.retain(|&slot| slot >= first);
+        slots.sort_unstable();
+        arguments.extend(slots.into_iter().map(slot_name));
+        self.add(format!("fn {name}({}) {{", arguments.join(", ")));
+    }
+
+    fn is_empty(&self, block: usize) -> bool {
+        self.blocks[block]
+            .steps
+            .iter()
+            .all(|step| self.is_hidden(step))
+    }
+
+    /// Where the stack ends is only of interest if something is calculated with it.
+    fn is_hidden(&self, step: &Step) -> bool {
+        moves_stack(step) && !self.shows_stack
+    }
+
+    fn write_block(&mut self, block: usize) {
+        let blocks = self.blocks;
+        let steps = &blocks[block].steps;
+        let mut place = 0;
+        while let Some(step) = steps.get(place) {
+            place += 1;
+            if self.is_hidden(step) {
+                continue;
+            }
+            let mut rest = steps[place..].iter();
+            let next = rest.find(|step| !self.is_hidden(step));
+            let text = match (&step.action, next.map(|step| &step.action)) {
+                (Action::Call { .. }, Some(Action::Return(value)))
+                    if *value == register(RAX) || *value == cut(4, register(RAX)) =>
+                {
+                    place = steps.len();
+                    format!("return {};", self.call(&step.action))
+                }
+                (action, _) => self.action(action),
+            };
+            self.lines.push(RustLine {
+                depth: self.depth,
+                text,
+                address: Some(step.address),
+            });
+        }
+        let last = steps.last().map(|step| &step.action);
+        if self.ways[block].is_empty() && !matches!(last, Some(Action::Return(_) | Action::Jump(_)))
+        {
+            self.add("unreachable!(); // the code does not go on here");
+        }
+    }
+
+    fn question(&self, block: usize, is_opposite: bool) -> String {
+        match self.blocks[block].question.clone() {
+            Some(question) if is_opposite => self.text(&opposite(question)),
+            Some(question) => self.text(&question),
+            None => "unknown()".to_string(),
+        }
+    }
+
+    pub fn write_nodes(&mut self, nodes: &[Node]) {
+        for node in nodes {
+            match node {
+                Node::Block(block) => self.write_block(*block),
+                Node::If {
+                    block,
+                    opposite,
+                    then,
+                    other,
+                } => {
+                    self.add(format!("if {} {{", self.question(*block, *opposite)));
+                    self.write_inner(then);
+                    self.write_other(other);
+                }
+                Node::Loop { label, body } => self.write_loop(*label, body),
+                Node::Labelled { label, body } => {
+                    self.add(format!("'to_{:x}: {{", self.starts[*label]));
+                    self.around.push(None);
+                    self.write_inner(body);
+                    self.around.pop();
+                    self.add("}");
+                }
+                Node::Match { cases, .. } => {
+                    self.add("match target { // chosen by a table; some cases may be missing");
+                    self.depth += 1;
+                    for (to, nodes) in cases {
+                        self.add(format!("{:#x} => {{", self.starts[*to]));
+                        self.write_inner(nodes);
+                        self.add("}");
+                    }
+                    self.depth -= 1;
+                    self.add("}");
+                }
+                Node::Break(to) => self.add(format!("break 'to_{:x};", self.starts[*to])),
+                Node::Continue(to) => self.add(format!("continue{};", self.label(*to))),
+                Node::Leave(to) => self.add(format!("break{};", self.label(*to))),
+            }
+        }
+    }
+
+    fn write_inner(&mut self, nodes: &[Node]) {
+        self.depth += 1;
+        self.write_nodes(nodes);
+        self.depth -= 1;
+    }
+
+    /// `else`, and `else if` without another step to the right.
+    fn write_other(&mut self, other: &[Node]) {
+        match other {
+            [] => self.add("}"),
+            [
+                Node::Block(first),
+                Node::If {
+                    block,
+                    opposite,
+                    then,
+                    other,
+                },
+            ] if first == block && self.is_empty(*block) => {
+                self.add(format!(
+                    "}} else if {} {{",
+                    self.question(*block, *opposite)
+                ));
+                self.write_inner(then);
+                self.write_other(other);
+            }
+            _ => {
+                self.add("} else {");
+                self.write_inner(other);
+                self.add("}");
+            }
+        }
+    }
+
+    fn write_loop(&mut self, label: usize, body: &[Node]) {
+        self.around.push(Some(label));
+        let name = if needs_label(body, label, true) {
+            format!("'at_{:x}: ", self.starts[label])
+        } else {
+            String::new()
+        };
+        match body {
+            // A question at the start that can end the loop.
+            [
+                Node::Block(first),
+                Node::If {
+                    block,
+                    opposite,
+                    then,
+                    other,
+                },
+                rest @ ..,
+            ] if first == block
+                && self.is_empty(*block)
+                && other.is_empty()
+                && then[..] == [Node::Leave(label)] =>
+            {
+                self.add(format!(
+                    "{name}while {} {{",
+                    self.question(*block, !opposite)
+                ));
+                self.write_inner(rest);
+            }
+            _ => {
+                self.add(format!("{name}loop {{"));
+                self.write_inner(body);
+            }
+        }
+        self.add("}");
+        self.around.pop();
+    }
+
+    /// The name of a loop, if it is not the nearest one.
+    fn label(&self, to: usize) -> String {
+        match self.around.last() {
+            Some(Some(nearest)) if *nearest == to => String::new(),
+            _ => format!(" 'at_{:x}", self.starts[to]),
+        }
+    }
+
+    /// For code without a tree: each block says which one is next.
+    pub fn write_match(&mut self, order: &[usize]) {
+        let Some(&first) = order.first() else { return };
+        self.add(format!("let mut next = {:#x};", self.starts[first]));
+        self.add("loop {");
+        self.depth += 1;
+        self.add("match next {");
+        self.depth += 1;
+        for &block in order {
+            self.add(format!("{:#x} => {{", self.starts[block]));
+            self.depth += 1;
+            self.write_block(block);
+            match self.ways[block][..] {
+                [] => {}
+                [next] => self.add(format!("next = {:#x};", self.starts[next])),
+                [yes, no] => self.add(format!(
+                    "next = if {} {{ {:#x} }} else {{ {:#x} }};",
+                    self.question(block, false),
+                    self.starts[yes],
+                    self.starts[no]
+                )),
+                _ => self.add("next = target; // chosen by a table"),
+            }
+            self.depth -= 1;
+            self.add("}");
+        }
+        self.add("_ => unreachable!(),");
+        for _ in 0..2 {
+            self.depth -= 1;
+            self.add("}");
+        }
+    }
+
+    fn action(&self, action: &Action) -> String {
+        match action {
+            Action::Set(Variable::Flag(asker), value) => {
+                format!("let is_{asker:x} = {};", self.text(value))
+            }
+            Action::Set(
+                Variable::Register(place),
+                Value::Insert {
+                    shift,
+                    size,
+                    whole,
+                    value,
+                },
+            ) if **whole == register(*place) => {
+                let name = part_name(*place, *shift, *size);
+                self.set(&name, *size, value, &part_of(*place, *shift, *size))
+            }
+            Action::Set(Variable::Register(place), value) => {
+                let size = value.size().max(4);
+                self.set(
+                    &register_name(*place, size),
+                    size,
+                    value,
+                    &cut(size, register(*place)),
+                )
+            }
+            Action::Write { size, place, value } => {
+                let old = read(*size, place.clone());
+                match self.slot(place, *size) {
+                    Some(name) => self.set(&name, *size, value, &old),
+                    None => format!(
+                        "write::<{}>({}, {});",
+                        unsigned(*size),
+                        self.text(place),
+                        self.sized(value, *size)
+                    ),
+                }
+            }
+            Action::Call { has_result, .. } => {
+                let result = register_name(RAX, self.program.header.kind.address_size() as u8);
+                match has_result {
+                    true => format!("{result} = {};", self.call(action)),
+                    false => format!("{};", self.call(action)),
+                }
+            }
+            Action::Push(value) => format!("push({});", self.text(value)),
+            Action::Pop(place) => format!("{} = pop();", register_name(*place, 4)),
+            Action::Return(value) => format!("return {};", self.text(value)),
+            Action::LeaveIf(question, target) => {
+                format!(
+                    "if {} {{ return {}(); }}",
+                    self.text(question),
+                    self.target(target)
+                )
+            }
+            Action::Jump(value) => format!("let target = {};", self.text(value)),
+            Action::Raw { text, .. } => format!("asm!({text:?});"),
+        }
+    }
+
+    /// `name = value;`, or `name += value;` if the old value is part of it.
+    fn set(&self, name: &str, size: u8, value: &Value, old: &Value) -> String {
+        if let Value::Pair {
+            operation,
+            size: inner,
+            a,
+            b,
+        } = value
+            && **a == *old
+            && *inner == size
+            && !operation.is_signed()
+            && let Some((sign, _)) = sign_of(*operation)
+            && !operation.is_question()
+        {
+            return match **b {
+                Value::Number(number) if *operation == Operation::Add && is_minus(size, number) => {
+                    let number = number.wrapping_neg() & mask(size);
+                    format!("{name} -= {};", number_text(number))
+                }
+                _ => format!("{name} {sign}= {};", self.sized(b, size)),
+            };
+        }
+        format!("{name} = {};", self.sized(value, size))
+    }
+
+    /// A value with a cast if it is shorter than its place.
+    fn sized(&self, value: &Value, size: u8) -> String {
+        self.operand(value, size, LOOSE)
+    }
+
+    fn target(&self, target: &Target) -> String {
+        match target {
+            Target::Place(address) => match self.program.name_of(*address) {
+                Some(name) => as_name(&name),
+                None => {
+                    let base = self.program.header.image_base;
+                    format!("call({:#x})", base.wrapping_add((*address).into()))
+                }
+            },
+            Target::Value(value) => format!("call({})", self.text(value)),
+        }
+    }
+
+    fn call(&self, action: &Action) -> String {
+        let Action::Call {
+            target, arguments, ..
+        } = action
+        else {
+            return String::new();
+        };
+        let arguments: Vec<String> = arguments.iter().map(|value| self.text(value)).collect();
+        // Functions in other libraries are called through a place that holds their address.
+        let name = match target {
+            Target::Value(Value::Read { place, .. }) => match **place {
+                Value::Number(place) => self.name_at(place),
+                _ => None,
+            },
+            _ => None,
+        };
+        let name = name.unwrap_or_else(|| self.target(target));
+        format!("{name}({})", arguments.join(", "))
+    }
+
+    fn address_of(&self, number: u64) -> Option<u32> {
+        let address = number.checked_sub(self.program.header.image_base)?;
+        let address = u32::try_from(address).ok()?;
+        self.program.layout.position_of(address).map(|_| address)
+    }
+
+    fn name_at(&self, number: u64) -> Option<String> {
+        let address = self.address_of(number)?;
+        self.program.name_of(address).map(|name| as_name(&name))
+    }
+
+    /// A number, or the name or text that stands at this address.
+    fn number(&self, number: u64) -> String {
+        if let Some(name) = self.name_at(number) {
+            return name;
+        }
+        let text = self.address_of(number).and_then(|address| {
+            let text = self.program.text_at(address)?;
+            // An address in the middle of a text is more likely something else.
+            let position = self.program.layout.position_of(address)?;
+            (text.position as usize == position)
+                .then(|| text.read(&self.program.bytes, LONGEST_TEXT))
+        });
+        match text {
+            Some(text) => format!("{text:?}"),
+            None => number_text(number),
+        }
+    }
+
+    /// The name of a place on the stack, if it is always used with the same size.
+    fn slot(&self, place: &Value, size: u8) -> Option<String> {
+        match place {
+            Value::Stack(slot) if self.slots.get(slot) == Some(&size) => Some(slot_name(*slot)),
+            _ => None,
+        }
+    }
+
+    pub fn text(&self, value: &Value) -> String {
+        self.show(value).0
+    }
+
+    /// The text of a value, and how strongly its parts belong together.
+    fn show(&self, value: &Value) -> (String, u8) {
+        match value {
+            Value::Number(number) => (self.number(*number), WHOLE),
+            Value::Variable(Variable::Register(place)) => {
+                (register_name(*place, value.size()), WHOLE)
+            }
+            Value::Variable(Variable::Flag(asker)) => (format!("is_{asker:x}"), WHOLE),
+            Value::Unknown(text) => (text.clone(), WHOLE),
+            Value::Stack(slot) => (format!("&{}", slot_name(*slot)), UNARY),
+            Value::Read { size, place } => match self.slot(place, *size) {
+                Some(name) => (name, WHOLE),
+                None => (
+                    format!("read::<{}>({})", unsigned(*size), self.text(place)),
+                    WHOLE,
+                ),
+            },
+            Value::Cut { size, value } => match **value {
+                Value::Variable(Variable::Register(place)) => (register_name(place, *size), WHOLE),
+                _ => (
+                    format!("{} as {}", self.within(value, CAST), unsigned(*size)),
+                    CAST,
+                ),
+            },
+            Value::Signed { from, to, value } => {
+                let value = self.within(&cut(*from, (**value).clone()), CAST);
+                (
+                    format!("{value} as i{} as {}", bits(*from), unsigned(*to)),
+                    CAST,
+                )
+            }
+            Value::Insert {
+                shift,
+                size,
+                whole,
+                value,
+            } => {
+                let hole = mask(*size) << shift;
+                let value = self.within(value, WHOLE);
+                (
+                    format!(
+                        "({} & !{hole:#x} | {value} << {shift})",
+                        self.within(whole, WHOLE)
+                    ),
+                    WHOLE,
+                )
+            }
+            Value::Choose(parts) => {
+                let [question, yes, no] = &**parts;
+                let size = value.size();
+                let text = format!(
+                    "if {} {{ {} }} else {{ {} }}",
+                    self.text(question),
+                    self.sized(yes, size),
+                    self.sized(no, size)
+                );
+                (text, LOOSE)
+            }
+            Value::Pair {
+                operation,
+                size,
+                a,
+                b,
+            } => self.pair(*operation, *size, a, b),
+        }
+    }
+
+    fn pair(&self, operation: Operation, size: u8, a: &Value, b: &Value) -> (String, u8) {
+        // A question whose answer must be `no`.
+        if operation == Operation::Equal && a.is_question() && *b == Value::Number(0) {
+            return (format!("!{}", self.within(a, UNARY)), UNARY);
+        }
+        // `!x` and `-x`
+        match (operation, a, b) {
+            (Operation::Xor, _, Value::Number(number)) if *number == mask(size) => {
+                return (format!("!{}", self.operand(a, size, UNARY)), UNARY);
+            }
+            (Operation::Subtract, Value::Number(0), _) => {
+                return (format!("0 - {}", self.operand(b, size, 7)), 6);
+            }
+            _ => {}
+        }
+        let Some((sign, level)) = sign_of(operation) else {
+            return (self.call_operation(operation, size, a, b), WHOLE);
+        };
+        if operation.is_signed() {
+            let second = match operation {
+                Operation::SignedShiftRight => self.within(b, level + 1),
+                _ => self.signed(b, size, level + 1),
+            };
+            let mut first = self.signed(a, size, level);
+            // `a as i32 < b` would be read as the start of a type.
+            if matches!(sign, "<" | "<=") {
+                first = format!("({first})");
+            }
+            let text = format!("{first} {sign} {second}");
+            return match operation.is_question() {
+                true => (text, level),
+                false => (format!("({text}) as {}", unsigned(size)), CAST),
+            };
+        }
+        if let (Operation::Add, Value::Number(number)) = (operation, b)
+            && is_minus(size, *number)
+        {
+            let number = number.wrapping_neg() & mask(size);
+            return (
+                format!("{} - {}", self.operand(a, size, level), number_text(number)),
+                level,
+            );
+        }
+        let mut first = self.operand(a, size, level);
+        if sign.starts_with('<') && first.contains(" as ") && !first.ends_with(')') {
+            first = format!("({first})");
+        }
+        // Where the order counts, the second part needs brackets for the same sign too.
+        (
+            format!("{first} {sign} {}", self.operand(b, size, level + 1)),
+            level,
+        )
+    }
+
+    /// Operations that have a name and no sign.
+    fn call_operation(&self, operation: Operation, size: u8, a: &Value, b: &Value) -> String {
+        match operation {
+            Operation::RotateLeft => {
+                format!(
+                    "{}.rotate_left({})",
+                    self.operand(a, size, WHOLE),
+                    self.text(b)
+                )
+            }
+            Operation::RotateRight => {
+                format!(
+                    "{}.rotate_right({})",
+                    self.operand(a, size, WHOLE),
+                    self.text(b)
+                )
+            }
+            Operation::SignedMultiplyHigh => {
+                let (a, b) = (self.signed(a, size, LOOSE), self.signed(b, size, LOOSE));
+                format!("signed_multiply_high({a}, {b})")
+            }
+            _ => {
+                let (a, b) = (self.operand(a, size, LOOSE), self.operand(b, size, LOOSE));
+                format!("multiply_high({a}, {b})")
+            }
+        }
+    }
+
+    fn signed(&self, value: &Value, size: u8, level: u8) -> String {
+        match value {
+            Value::Number(number) => {
+                let number = signed(size, *number);
+                let text = number_text(number.unsigned_abs());
+                if number < 0 { format!("-{text}") } else { text }
+            }
+            _ => {
+                let text = format!("{} as i{}", self.within(value, CAST), bits(size));
+                if level > CAST {
+                    format!("({text})")
+                } else {
+                    text
+                }
+            }
+        }
+    }
+
+    /// Part of a calculation with values of `size` bytes.
+    fn operand(&self, value: &Value, size: u8, level: u8) -> String {
+        let is_known = matches!(
+            value,
+            Value::Number(_) | Value::Unknown(_) | Value::Stack(_)
+        );
+        if is_known || value.size() == size {
+            return self.within(value, level);
+        }
+        let text = format!("{} as {}", self.within(value, CAST), unsigned(size));
+        if level > CAST {
+            format!("({text})")
+        } else {
+            text
+        }
+    }
+
+    fn within(&self, value: &Value, level: u8) -> String {
+        let (text, own) = self.show(value);
+        if own < level {
+            format!("({text})")
+        } else {
+            text
+        }
+    }
+}
+
+fn moves_stack(step: &Step) -> bool {
+    matches!(step.action, Action::Set(Variable::Register(RSP), _))
+}
+
+/// Whether a loop is left or started again from inside of another one.
+fn needs_label(nodes: &[Node], label: usize, is_nearest: bool) -> bool {
+    nodes.iter().any(|node| match node {
+        Node::Continue(to) | Node::Leave(to) => *to == label && !is_nearest,
+        Node::If { then, other, .. } => {
+            needs_label(then, label, is_nearest) || needs_label(other, label, is_nearest)
+        }
+        Node::Match { cases, .. } => {
+            let mut cases = cases.iter();
+            cases.any(|(_, nodes)| needs_label(nodes, label, is_nearest))
+        }
+        Node::Loop { body, .. } | Node::Labelled { body, .. } => {
+            has(body, &Node::Continue(label)) || has(body, &Node::Leave(label))
+        }
+        Node::Block(_) | Node::Break(_) => false,
+    })
+}
+
+/// The sign of an operation, and how strongly it binds.
+fn sign_of(operation: Operation) -> Option<(&'static str, u8)> {
+    use Operation as Op;
+    Some(match operation {
+        Op::Multiply => ("*", 7),
+        Op::Divide | Op::SignedDivide => ("/", 7),
+        Op::Remainder | Op::SignedRemainder => ("%", 7),
+        Op::Add => ("+", 6),
+        Op::Subtract => ("-", 6),
+        Op::ShiftLeft => ("<<", 5),
+        Op::ShiftRight | Op::SignedShiftRight => (">>", 5),
+        Op::And => ("&", 4),
+        Op::Xor => ("^", 3),
+        Op::Or => ("|", 2),
+        Op::Equal => ("==", COMPARE),
+        Op::NotEqual => ("!=", COMPARE),
+        Op::Less | Op::SignedLess => ("<", COMPARE),
+        Op::LessEqual | Op::SignedLessEqual => ("<=", COMPARE),
+        Op::Greater | Op::SignedGreater => (">", COMPARE),
+        Op::GreaterEqual | Op::SignedGreaterEqual => (">=", COMPARE),
+        Op::RotateLeft | Op::RotateRight => return None,
+        Op::MultiplyHigh | Op::SignedMultiplyHigh => return None,
+    })
+}
+
+fn bits(size: u8) -> u32 {
+    u32::from(size) * 8
+}
+
+fn unsigned(size: u8) -> String {
+    format!("u{}", bits(size))
+}
+
+/// A small step back, written as a large number.
+fn is_minus(size: u8, number: u64) -> bool {
+    (-0x10000..0).contains(&signed(size, number))
+}
+
+fn number_text(number: u64) -> String {
+    if number < 10 {
+        number.to_string()
+    } else {
+        format!("{number:#x}")
+    }
+}
+
+fn slot_name(slot: i64) -> String {
+    if slot < 0 {
+        format!("local_{:x}", slot.unsigned_abs())
+    } else {
+        format!("arg_{slot:x}")
+    }
+}
+
+/// The part of a register that an instruction writes.
+fn part_of(place: u8, shift: u8, size: u8) -> Value {
+    let whole = pair(
+        Operation::ShiftRight,
+        8,
+        register(place),
+        Value::Number(shift.into()),
+    );
+    cut(size, whole)
+}
+
+fn part_name(place: u8, shift: u8, size: u8) -> String {
+    match (shift, NAMES.get(place as usize)) {
+        (8, Some(name)) => format!("{}h", &name[1..2]),
+        _ => register_name(place, size),
+    }
+}
+
+/// The name of the lowest bytes of a register.
+fn register_name(place: u8, size: u8) -> String {
+    let Some(name) = NAMES.get(place as usize) else {
+        return match place {
+            FS | GS => SEGMENTS[(place - FS) as usize].to_string(),
+            _ => format!("xmm{}", place.saturating_sub(XMM0)),
+        };
+    };
+    match (size, place) {
+        (8, _) => name.to_string(),
+        (4, 8..) => format!("{name}d"),
+        (2, 8..) => format!("{name}w"),
+        (1, 8..) => format!("{name}b"),
+        (4, _) => format!("e{}", &name[1..]),
+        (2, _) => name[1..].to_string(),
+        // `al`, but `sil`
+        (1, 0..4) => format!("{}l", &name[1..2]),
+        (1, _) => format!("{}l", &name[1..]),
+        _ => name.to_string(),
+    }
+}

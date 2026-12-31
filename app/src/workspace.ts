@@ -9,6 +9,8 @@ import { readRecent, rememberRecent } from './recent.ts';
 
 export type PageName =
   'overview' | 'code' | 'texts' | 'imports' | 'exports' | 'search' | 'bytes' | 'assistant';
+/** How the code of a function is shown. */
+export type CodeStyle = 'list' | 'graph' | 'rust';
 /** `address` belongs to the code, `position` to the bytes of the file. */
 export type View = { page: PageName; address?: number; position?: number };
 
@@ -17,6 +19,8 @@ export type Workspace = {
   view: View;
   /** The last function that was open, also while another page is shown. */
   codeAddress?: number;
+  codeStyle: CodeStyle;
+  setCodeStyle(style: CodeStyle): void;
   busy: string;
   problem: string;
   recent: string[];
@@ -59,6 +63,7 @@ export function useNewWorkspace(): Workspace {
   const [overview, setOverview] = useState<Overview>();
   const [history, setHistory] = useState<History<View>>(() => start({ page: 'overview' }));
   const [codeAddress, setCodeAddress] = useState<number>();
+  const [codeStyle, setCodeStyle] = useState<CodeStyle>('list');
   const [busy, setBusy] = useState('');
   const [problem, setProblem] = useState('');
   const [recent, setRecent] = useState(readRecent);
@@ -134,7 +139,8 @@ export function useNewWorkspace(): Workspace {
   }, [report]);
 
   return useMemo(() => ({
-    overview, view, codeAddress, busy, problem, recent, version, report, show, goToText, full,
+    overview, view, codeAddress, codeStyle, setCodeStyle, busy, problem, recent, version, report,
+    show, goToText, full,
     openPath, chooseFile,
     canGoBack: history.past.length > 0,
     canGoForward: history.next.length > 0,
@@ -143,6 +149,6 @@ export function useNewWorkspace(): Workspace {
     goTo: (address) => goToText(full(address)),
     setName: (address, name) => change(api.setName(address, name)),
     setComment: (address, comment) => change(api.setComment(address, comment)),
-  }), [overview, view, history, codeAddress, busy, problem, recent, version, report, show, goToText,
+  }), [overview, view, history, codeAddress, codeStyle, busy, problem, recent, version, report, show, goToText,
     full, openPath, chooseFile, change]);
 }

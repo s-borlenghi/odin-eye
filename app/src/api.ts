@@ -30,6 +30,8 @@ export type FunctionView = {
   callers: Link[]; callees: Link[];
 };
 
+export type RustLine = { depth: number; text: string; address: number | null };
+
 export type Reference = { from: number; name: string; kind: 'call' | 'jump' | 'address' | 'data' };
 export type ByteRow = { position: number; address: number | null; bytes: string; text: string };
 export type Place = { position: number | null; address: number | null; isCode: boolean };
@@ -46,6 +48,7 @@ export const api = {
     invoke<number[]>('find_rows', { list, query, order, backwards }),
   readRows: (list: ListName, numbers: number[]) => invoke<Row[]>('read_rows', { list, numbers }),
   readFunction: (address: number) => invoke<FunctionView | null>('read_function', { address }),
+  readRust: (address: number) => invoke<RustLine[] | null>('read_rust', { address }),
   readReferences: (address: number) =>
     invoke<{ total: number; rows: Reference[] }>('read_references', { address }),
   readBytes: (position: number, count: number) => invoke<ByteRow[]>('read_bytes', { position, count }),

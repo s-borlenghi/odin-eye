@@ -1,7 +1,7 @@
 //! What the page gets, as JSON. Addresses are counted from the image base; the page adds it.
 
 use odin_eye::analysis::{
-    Block, Function, Level, Line, Part, PartKind, ReferenceKind, WayKind, find_signs,
+    Block, Function, Level, Line, Part, PartKind, ReferenceKind, RustLine, WayKind, find_signs,
     list_function, randomness,
 };
 use odin_eye::pe::{Kind, Machine, Section};
@@ -158,6 +158,24 @@ struct BlockView {
     end: usize,
     /// The next block and the kind of the way there.
     ways: Vec<(usize, &'static str)>,
+}
+
+#[derive(Serialize)]
+pub struct RustLineView {
+    depth: usize,
+    text: String,
+    /// The instruction that it was made from.
+    address: Option<u32>,
+}
+
+impl From<RustLine> for RustLineView {
+    fn from(line: RustLine) -> Self {
+        RustLineView {
+            depth: line.depth,
+            text: line.text,
+            address: line.address,
+        }
+    }
 }
 
 /// A name that leads to an address.

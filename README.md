@@ -9,7 +9,8 @@ There is a desktop app, a command line tool and a Rust library. All of them only
 ## The desktop app
 
 - **Overview:** what the file is, its fingerprint, its sections, and signs that are worth a closer look.
-- **Code:** all functions with their names, sizes and uses. Each one as a list or as a graph, with the texts and functions it uses. Follow a call with a double click, and go back with Alt+Left.
+- **Code:** all functions with their names, sizes and uses. Each one as a list, as a graph or as Rust, with the texts and functions it uses. Follow a call with a double click, and go back with Alt+Left.
+- **Rust view:** a simple decompiler of our own. It turns machine code into calculations, `if`, `while` and `match`, by fixed rules and without AI.
 - **Texts, imports, exports:** long lists that can be filtered and sorted, and who uses each entry.
 - **Search:** bytes with unknown parts (`48 8B ?? 0?`), texts and numbers, in the whole file.
 - **Bytes:** the file as it is.
@@ -22,7 +23,7 @@ There is a desktop app, a command line tool and a Rust library. All of them only
 | Ctrl+G | Go to an address or name |
 | Enter, or a double click | Follow |
 | Alt+Left, Alt+Right | Back and forward |
-| Space | Switch between list and graph |
+| Space | Switch between list, graph and Rust |
 | N, `;` | Name the function, comment the line |
 | Ctrl+wheel | Zoom the graph |
 
@@ -95,7 +96,7 @@ A file is analysed once, in O(n) steps for n bytes plus sorting. After that each
 ## What it does not do
 
 - It does not run, debug, unpack or decrypt programs. For a packed program it shows only what the packer left visible.
-- It has no decompiler of its own. The assistant can write a function as Rust or C, but that is a guess of an AI: compare it with the code. For exact work use a tool such as [Ghidra](https://github.com/NationalSecurityAgency/ghidra).
+- The Rust view is a help for reading and cannot be compiled. Variables are still registers, there are no types, and the arguments of calls are guesses. Instructions that it does not know, such as calculations with decimal numbers, stay as `asm!`. The assistant writes nicer code, but that is a guess of an AI. For exact work use a tool such as [Ghidra](https://github.com/NationalSecurityAgency/ghidra).
 - It shows code for Intel and AMD processors only, not for ARM or .NET.
 - It does not list delay-loaded functions, or functions that a program looks up while running.
 - A 32-bit program has no table of its functions, so some of them can be missing.
