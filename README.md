@@ -139,7 +139,6 @@ A file is analysed once, in O(n) steps for n bytes plus sorting. After that, eac
 ## Limits
 
 - **No running, debugging, unpacking or decrypting.** For a packed program you see only what the packer left visible.
-- **The Rust view helps you read, but does not compile.** Variables are still registers, there are no types, and the arguments of calls are guesses. Unknown instructions stay as `asm!`. For exact work, use a tool such as [Ghidra](https://github.com/NationalSecurityAgency/ghidra).
 - **Intel and AMD code only,** not ARM or .NET.
 - **Some functions can be missing:** delay-loaded ones, those that a program looks up while running, and some in 32-bit programs.
 - **Signs are not proof.** A file without signs can still be harmful.
