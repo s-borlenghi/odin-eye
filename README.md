@@ -64,7 +64,7 @@ npm install
 npx tauri build --no-bundle
 ```
 
-Use `npx tauri dev` while you work on it.
+On Windows, `run.cmd` in the main folder does this and opens the app. `run dev` updates it while you work on the code, and `run test` runs all tests.
 
 ## Use it as a library
 

@@ -1,0 +1,4 @@
+# The page updates itself while you work on it, so its files need no restart of the app.
+app/*
+!app/src-tauri
+docs/
