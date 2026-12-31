@@ -26,9 +26,7 @@ Goal: publish version 0.1.0 with the desktop app.
 - Compare two files, or two saved memory snapshots (`.dmp`): what changed?
 - Look for all signs that a function belongs to a known library.
 - JSON output, delay-loaded functions, ARM code, the file's signature, other formats such as ELF.
-- An installer.
 
 ## Known problems
 - Rust view: the simplifying is tested with much random 64-bit code. For 32-bit code only single examples are tested. The translation of single instructions is tested with examples too.
 - 32-bit programs: functions that are only reached in unusual ways are missing.
-- The release workflow has not run yet, and the new test workflow has not either.

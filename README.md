@@ -4,7 +4,23 @@ Looks inside Windows program files (`.exe`, `.dll`, `.sys`): what they are, whic
 
 There is a desktop app, a command line tool and a Rust library. All of them only read files: **nothing in them is ever run**.
 
-![The desktop app shows the ways through a function](docs/app.png)
+![A function of notepad as Rust](docs/images/rust.webp)
+
+| | |
+|---|---|
+| ![What a program is, and what is unusual about it](docs/images/overview.webp) | ![The ways through a function](docs/images/graph.webp) |
+| **Overview:** what it is, and what is unusual | **Graph:** decisions and loops |
+| ![A lesson with a numbered picture](docs/images/guide.webp) | ![The bytes 4D 5A were found in 7 places](app/public/guide/search.webp) |
+| **Guide:** lessons that you try yourself | **Search:** bytes, texts and numbers |
+
+## Install
+
+Download one of these from [Releases](https://github.com/s-borlenghi/odin-eye/releases/latest). You need 64-bit Windows 10 or 11.
+
+- **`odin-eye-…-setup.exe`** installs the desktop app for your user. It needs no administrator rights.
+- **`odin-eye-…-portable.zip`** has the desktop app and the command line tool. Unpack it and start `odin-eye-app.exe`.
+
+The files have no paid signature, so Windows may warn you: choose "More info", then "Run anyway". To be sure that your download is the right one, compare `Get-FileHash <file>` with `SHA256SUMS.txt`.
 
 ## The desktop app
 
@@ -16,7 +32,7 @@ There is a desktop app, a command line tool and a Rust library. All of them only
 - **Bytes:** the file as it is.
 - **Notes:** your own names and comments. They are stored apart from the file, which is never changed.
 - **Assistant:** asks Claude to explain a function, write it as Rust, or judge the program. You see and can change the text before it is sent. It needs your own API key.
-- **Guide:** twelve short lessons on reverse engineering, with or without AI, and an exercise with notepad.
+- **Guide:** thirteen short lessons with pictures, with or without AI, and an exercise with notepad.
 
 | Key | What it does |
 |---|---|
@@ -66,7 +82,7 @@ npm install
 npx tauri build --no-bundle
 ```
 
-On Windows, `run.cmd` in the main folder does this and opens the app. `run dev` updates it while you work on the code, and `run test` runs all tests.
+On Windows, `run.cmd` in the main folder does this and opens the app. `run dev` updates it while you work on the code, `run test` runs all tests, and `run package` makes the installer and the zip file.
 
 ## Use it as a library
 
@@ -108,6 +124,10 @@ A file is analysed once, in O(n) steps for n bytes plus sorting. After that each
 ## Working on it
 
 The rules are in [AGENTS.md](AGENTS.md), the next steps in [docs/state.md](docs/state.md), the decisions in [docs/decisions.md](docs/decisions.md), and the commands `/study`, `/design`, `/step` and `/check` in `.claude/skills`.
+
+## About me
+
+I am **Salvatore Borlenghi**, software developer and project analyst. More about me and my work: [s-borlenghi.github.io](https://s-borlenghi.github.io/).
 
 ## Licence
 
