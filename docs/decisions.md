@@ -16,7 +16,7 @@ Newest first. `/design` adds a line after each decision.
 | 2026-12-31 | Also in the app: `anthropic`, `keyring`, `sha2`, `serde`, `tauri-plugin-dialog` | The official library for Claude, the Windows credential store, fingerprints, JSON, and the window to choose a file |
 | 2026-12-31 | The AI only answers. It gets no tools, and the user sees the text before it is sent | Texts in malware can be written to mislead an AI |
 | 2026-12-31 | If Claude refuses, another Claude model may answer (`fallbacks`) | Questions about malware are sometimes refused by mistake |
-| 2026-12-31 | One set of files for Claude and Copilot: `AGENTS.md` and `.claude/skills` | Both read them, so nothing exists twice. `CLAUDE.md` only points to `AGENTS.md` |
+| 2026-12-31 | One set of files for Claude and Copilot: `AGENTS.md` and `.claude/skills` | Both read them, so nothing exists twice. Claude Code reads `AGENTS.md` by itself since version 2.1.277, so there is no `CLAUDE.md` |
 | 2026-12-31 | A project of its own, as a library and a program | Useful for any Windows program, and other projects can use the library |
 | 2026-12-31 | The general name `odin-eye`; the module is called `pe` | Other formats can come later as modules of their own |
 | 2026-12-31 | No dependencies for reading the file format | It is simple enough, and every line can be understood |
