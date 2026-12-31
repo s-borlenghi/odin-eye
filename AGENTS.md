@@ -32,6 +32,7 @@ A desktop app, command line tool and Rust library that show what is inside Windo
 - Commit message: what changed and why, in one line. Example: `Fix: empty input no longer crashes the parser`
 - The assistant suggests the commit message. It does not commit, push, merge or rewrite history unless asked. No co-author line.
 - Merge into `main` when the goal is done and the QA has passed. Then delete the branch.
+- `run release` publishes a version. The commits since the last one decide the number: `Add:` or `Remove:` is a minor step (0.1.0 to 0.2.0), anything else a patch (0.1.0 to 0.1.1). The engineer can choose with `run release major`. Never write the number by hand.
 
 ## Modules
 | Place | Purpose |

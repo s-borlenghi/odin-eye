@@ -4,6 +4,7 @@ rem   run         build it and open it
 rem   run dev     open it and update it while you change the code
 rem   run test    run all tests and checks
 rem   run package make the installer and the zip file, in target\package
+rem   run release run all tests, then publish the next version on GitHub
 setlocal
 cd /d "%~dp0app" || exit /b 1
 
@@ -15,7 +16,8 @@ if "%~1"=="" goto build
 if /i "%~1"=="dev" goto dev
 if /i "%~1"=="test" goto test
 if /i "%~1"=="package" goto package
-echo Unknown word "%~1". Use: run, run dev, run test or run package
+if /i "%~1"=="release" goto release
+echo Unknown word "%~1". Use: run, run dev, run test, run package or run release
 exit /b 2
 
 :build
@@ -29,6 +31,12 @@ exit /b %errorlevel%
 
 :package
 node package.mjs
+exit /b %errorlevel%
+
+:release
+call "%~f0" test || exit /b 1
+cd /d "%~dp0app"
+node release.ts %2
 exit /b %errorlevel%
 
 :test

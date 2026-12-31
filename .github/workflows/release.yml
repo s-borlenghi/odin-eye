@@ -24,6 +24,6 @@ jobs:
         working-directory: app
       - run: node package.mjs ${{ github.ref_name }}
         working-directory: app
-      - run: gh release create ${{ github.ref_name }} (Get-ChildItem target/package/odin-eye-*, target/package/SHA256SUMS.txt) --title "Odin Eye ${{ github.ref_name }}" --notes-file docs/release.md
+      - run: gh release create ${{ github.ref_name }} (Get-ChildItem target/package/odin-eye-*, target/package/SHA256SUMS.txt) --title "Odin Eye ${{ github.ref_name }}" --notes-file docs/release.md --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

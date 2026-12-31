@@ -7,6 +7,7 @@ import { LESSONS } from '../src/guide/lessons.ts';
 import { parseProgress } from '../src/guide/progress.ts';
 import { colourWords } from '../src/lib/rust.ts';
 import { back, forward, start, visit } from '../src/lib/history.ts';
+import { nextVersion, stepFor } from '../release.ts';
 import { scrollTo, seenRows } from '../src/lib/window.ts';
 
 test('addresses keep all 64 bits', () => {
@@ -117,4 +118,10 @@ test('each picture of the guide exists', () => {
   for (const { name } of images) {
     assert.ok(existsSync(new URL(`../public/guide/${name}.webp`, import.meta.url)), name);
   }
+});
+
+test('the commit messages decide the next version', () => {
+  assert.equal(nextVersion('0.1.0', stepFor(['Fix: a crash', 'Change: Add: is not at the start'])), '0.1.1');
+  assert.equal(nextVersion('0.1.4', stepFor(['Fix: a crash', 'Add: a view'])), '0.2.0');
+  assert.equal(nextVersion('0.9.3', 'major'), '1.0.0');
 });

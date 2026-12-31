@@ -1,0 +1,2 @@
+# Windows misreads scripts with other line ends.
+*.cmd text eol=crlf

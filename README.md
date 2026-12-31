@@ -106,6 +106,7 @@ You need [Rust](https://rustup.rs), [Node.js](https://nodejs.org) 24 and the C++
 | `run dev` | Opens the app and updates it while you change the code |
 | `run test` | Runs all tests and checks |
 | `run package` | Makes the installer and the zip file in `target\package` |
+| `run release` | Runs all tests, then publishes the next version. For maintainers |
 | `cargo build --release` | Builds only the command line tool. This needs only Rust |
 
 In PowerShell, write `.\run` instead of `run`.
