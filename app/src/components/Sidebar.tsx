@@ -1,8 +1,11 @@
+import { useState } from 'react';
 import { count } from '../lib/format.ts';
 import { type PageName, useWorkspace } from '../workspace.ts';
+import { AboutDialog } from './AboutDialog.tsx';
 
 export function Sidebar() {
   const { overview, view, codeAddress, show } = useWorkspace();
+  const [isAbout, setIsAbout] = useState(false);
   const pages: [PageName, string, number?][] = [
     ['overview', 'Overview'],
     ['code', 'Code', overview?.functions],
@@ -28,6 +31,8 @@ export function Sidebar() {
           </button>
         ))}
       </nav>
+      <button className="about" onClick={() => setIsAbout(true)}>About</button>
+      {isAbout && <AboutDialog onClose={() => setIsAbout(false)} />}
     </aside>
   );
 }

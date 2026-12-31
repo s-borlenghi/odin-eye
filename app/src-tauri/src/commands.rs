@@ -282,3 +282,25 @@ pub fn set_name(state: tauri::State<State>, address: u32, name: &str) -> Result<
 pub fn set_comment(state: tauri::State<State>, address: u32, comment: &str) -> Result<(), String> {
     state.change(|session| session.notes.set_comment(address, comment))
 }
+
+/// The web pages that the app can open. No address ever comes from the page or from a file.
+#[derive(Deserialize, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
+pub enum Site {
+    Project,
+    Author,
+}
+
+/// Opens a web page in the browser of the user.
+#[tauri::command(async)]
+pub fn open_site(site: Site) -> Result<(), String> {
+    let address = match site {
+        Site::Project => "https://github.com/s-borlenghi/odin-eye",
+        Site::Author => "https://s-borlenghi.github.io/",
+    };
+    let opened = std::process::Command::new("explorer.exe")
+        .arg(address)
+        .spawn();
+    let opened = opened.map(|_| ());
+    opened.map_err(|error| format!("The browser could not be opened: {error}."))
+}
