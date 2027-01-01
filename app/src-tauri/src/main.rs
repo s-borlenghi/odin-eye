@@ -6,6 +6,7 @@
 mod commands;
 mod folders;
 mod lists;
+mod machine;
 mod notes;
 mod session;
 #[cfg(test)]
@@ -31,6 +32,11 @@ fn main() {
             commands::set_name,
             commands::set_comment,
             commands::set_variable,
+            commands::start_machine,
+            commands::read_machine,
+            commands::move_machine,
+            commands::answer_machine,
+            commands::look_machine,
             commands::open_site,
         ])
         .run(tauri::generate_context!())

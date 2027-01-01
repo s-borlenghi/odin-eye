@@ -20,7 +20,7 @@
 
 Odin Eye is a free, open source tool for reverse engineering. It opens `.exe`, `.dll`, `.sys` and other Windows program files (such as `.ocx`, `.scr`, `.cpl`, `.efi` and `.pyd`) and shows their functions, texts, imports and machine code, and points out what is unusual. It is made for people who study malware, check a program they do not trust, or want to learn how programs work.
 
-It only reads files. **Nothing in them is ever run.**
+It only reads files. **Nothing in them ever runs on your computer.**
 
 ## Install
 
@@ -54,6 +54,7 @@ To check your download first, compare its SHA-256 fingerprint with `SHA256SUMS.t
 | **Guide:** lessons with pictures, inside the app | **Search:** bytes, texts and numbers in the whole file |
 
 - **Three views of each function:** machine code as a list, a graph, or simple Rust code. The Rust view follows fixed rules, names variables after the Windows functions that use them, and lets you rename them.
+- **Emulator:** calculates a function step by step on an invented processor, with values that you choose, and can go back. It says why the program would crash, for example because memory is used that was given back. Nothing in it reaches your files or the internet.
 - **Help beside the code:** choose a line of Rust to read in simple words what it does, and what the Windows function in it is for.
 - **The main function:** finds where the code of the author starts, behind what the compiler added.
 - **Find your way:** see who uses each function, text and import, follow calls, and go back.
@@ -77,6 +78,8 @@ To check your download first, compare its SHA-256 fingerprint with `SHA256SUMS.t
 | Space | Switch between list, graph and Rust |
 | N, `;` | Name the function, comment the line |
 | V | Name a variable in the Rust view |
+| F7, F8, F10 | Emulator: step, step over a call, step out of the function |
+| F4, F9, F6 | Emulator: go to the chosen line, run, step back |
 | Shift+arrow keys, Shift+click | Choose several lines |
 | Ctrl+C | Copy the chosen lines |
 | Ctrl+wheel | Zoom the graph |

@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use serde_json::{Value, json, to_value};
 
 use crate::lists::{self, List, Order};
+use crate::machine::{self, Move};
 use crate::session::{Session, State};
 use crate::views::{FunctionView, Overview};
 
@@ -164,4 +165,44 @@ fn problems_are_told_and_not_hidden() {
     assert_eq!(state.read(name), Err("No file is open.".to_string()));
     state.replace(folder.open(&invented_program()).unwrap());
     assert_eq!(state.read(name).unwrap().len(), 64);
+}
+
+#[test]
+fn the_emulator_shows_values_and_asks_about_windows() {
+    let mut session = Folder::new("machine").open(&invented_program()).unwrap();
+    assert!(machine::view(&mut session).is_none());
+    assert!(machine::go(&mut session, Move::Step, None).is_err());
+    let wrong = vec!["abc".to_string()];
+    assert!(machine::start(&mut session, 0x1000, wrong).is_err());
+
+    let given = vec!["L\"hello\"".to_string(), String::new(), "-1".to_string()];
+    let view = to_value(machine::start(&mut session, 0x1000, given).unwrap()).unwrap();
+    assert_eq!(view["address"], 0x1000);
+    assert_eq!(view["canGoBack"], false);
+    assert_eq!(view["registers"][1]["name"], "rcx");
+    assert_eq!(view["registers"][1]["note"], "\"hello\"");
+    assert_eq!(view["registers"][8]["value"], "0xffffffffffffffff");
+    assert_eq!(view["registers"][8]["note"], "-1");
+    assert_eq!(machine::look(&session, "RCX").unwrap().len(), 1);
+    assert!(machine::look(&session, "?").is_err());
+
+    let view = to_value(machine::go(&mut session, Move::Run, None).unwrap()).unwrap();
+    assert_eq!(view["stop"]["kind"], "question");
+    assert_eq!(view["stop"]["name"], "WriteProcessMemory");
+    assert_eq!(view["stop"]["arguments"].as_array().unwrap().len(), 5);
+    assert_eq!(view["address"], 0x1010);
+
+    assert!(machine::answer(&mut session, "\"no\"").is_err());
+    let view = to_value(machine::answer(&mut session, "77").unwrap()).unwrap();
+    assert_eq!(view["stop"], json!(null));
+    assert_eq!(view["registers"][0]["isChanged"], true);
+    let view = to_value(machine::go(&mut session, Move::Out, None).unwrap()).unwrap();
+    assert_eq!(view["address"], 0x1005);
+    let view = to_value(machine::go(&mut session, Move::Run, None).unwrap()).unwrap();
+    assert_eq!(view["stop"]["result"]["value"], "0x4d");
+    assert_eq!(view["stop"]["result"]["note"], "77");
+    let view = to_value(machine::go(&mut session, Move::Back, None).unwrap()).unwrap();
+    assert_eq!(view["address"], 0x1005);
+    let view = to_value(machine::go(&mut session, Move::To, Some(0x1005)).unwrap()).unwrap();
+    assert_eq!(view["stop"]["kind"], "end");
 }

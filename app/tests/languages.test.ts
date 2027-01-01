@@ -18,7 +18,7 @@ function textsOfPages(): string[] {
   // Given to t() directly, or as a title that is translated where it is drawn.
   const direct = [...code.matchAll(/\bt\(\s*(?:[^'()]*\? )?('(?:[^'\\\n]|\\.)*')(?: : ('[^'\n]*'))?/g)]
     .flatMap(([, first, second]) => quoted(`${first} ${second ?? ''}`));
-  const titles = [...code.matchAll(/(?:title|hint|detail|warning|look|note|code|bytes): ('(?:[^'\\\n]|\\.)*')/g)].flatMap(([, text]) => quoted(text!));
+  const titles = [...code.matchAll(/(?:title|hint|detail|warning|look|note|code|emulator|bytes): ('(?:[^'\\\n]|\\.)*')/g)].flatMap(([, text]) => quoted(text!));
   const pairs = [...code.matchAll(/\['[a-z0-9-]+', ('[A-Z][^'\n]*')/g)].flatMap(([, text]) => quoted(text!));
   return [...direct, ...titles, ...pairs].filter((text) => /[A-Za-z]/.test(text));
 }
@@ -67,7 +67,7 @@ test('no page writes English words without translating them', () => {
 
 test('the messages of the Rust part are still the same', () => {
   const code = ['app/src/lib/system.ts', 'src/pe/error.rs', 'src/pe/other.rs', 'src/analysis/search.rs', 'src/analysis/program.rs',
-    ...['commands', 'notes', 'session'].map((name) => `app/src-tauri/src/${name}.rs`)].map(read).join('\n');
+    ...['commands', 'machine', 'notes', 'session'].map((name) => `app/src-tauri/src/${name}.rs`)].map(read).join('\n');
   // The first words are enough: values are written in another way there.
   const plain = code.replaceAll('\\"', '"');
   for (const message of [...MESSAGES, ...FIXED_MESSAGES]) {

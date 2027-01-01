@@ -1,6 +1,6 @@
 # odin-eye
 
-A desktop app, command line tool and Rust library that show what is inside Windows program files, on Windows, macOS and Linux, for people who want to understand a program or find out whether it is harmful. It only reads files.
+A desktop app, command line tool and Rust library that show what is inside Windows program files, on Windows, macOS and Linux, for people who want to understand a program or find out whether it is harmful. It only reads files. An emulator can calculate single functions on an invented processor.
 
 ## Roles
 - **The engineer** makes the decisions, writes new code and core logic, builds, tests, does the QA and commits.
@@ -14,7 +14,7 @@ A desktop app, command line tool and Rust library that show what is inside Windo
 - One purpose per change. Clean-up and new behaviour never share a commit.
 - A bug fix comes with a test that fails without it.
 - The engineer understands every line before it goes in.
-- Files are only read. Nothing in them is ever run, unpacked or decrypted.
+- Files are only read. Nothing in them ever runs on the real processor. Only the emulator calculates code from a file, when the user asks, and nothing in it reaches files, the internet or other programs.
 - No file may crash the tool. Read bytes only through `src/pe/bytes.rs`, and return an `Error` instead of `unwrap` or `bytes[..]`. Tests may use both.
 - Limit everything whose size comes from the file.
 - Text from a file is escaped before it is printed: it could send commands to the terminal.
@@ -59,13 +59,14 @@ A desktop app, command line tool and Rust library that show what is inside Windo
 | `src/analysis/texts.rs` | Finds readable texts |
 | `src/analysis/search.rs` | Searches for bytes, texts and numbers |
 | `src/analysis/signs.rs` | What is unusual, and why it matters |
+| `src/emulator/` | Calculates code on an invented processor: `mod.rs` takes steps forwards and back, `memory.rs` knows who owns each address, `integers.rs` and `decimals.rs` have the instructions, `windows.rs` what a few harmless Windows functions do |
 | `src/options.rs` | Reads the command line |
 | `src/report.rs` | Turns the result into text |
 | `src/json.rs` | Turns the result into JSON, for other programs |
 | `src/main.rs` | Connects them and sets the exit code |
 | `tests/program.rs` | Runs the finished program |
 | `examples/damage.rs` | Reads damaged copies of real files, to find crashes |
-| `app/src-tauri/src/` | The app behind the window: `commands.rs` answers the page, `lists.rs` the long lists, `notes.rs` stores names and comments, `folders.rs` brings notes of old versions to their new folder. `installer.nsh` adds to the installer for Windows |
+| `app/src-tauri/src/` | The app behind the window: `commands.rs` answers the page, `lists.rs` the long lists, `machine.rs` moves the emulator, `notes.rs` stores names and comments, `folders.rs` brings notes of old versions to their new folder. `installer.nsh` adds to the installer for Windows |
 | `app/src/` | The page: `workspace.ts` is what all parts share, `api.ts` all questions to the app, `kept.ts` what a page remembers, `lib/` logic without a window, `guide/` the lessons, `languages/` the translations (a new text needs one in each file; a test finds missing ones), then `components/`, `pages/` and `styles/` |
 
 ## Commands

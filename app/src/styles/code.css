@@ -73,3 +73,33 @@ marker.no path { fill: var(--bad); }
   .code-page .code-area { grid-area: 1 / 2 / 3 / 3; }
   .line .bytes { display: none; }
 }
+
+/* The emulator: the code at the left, the values at the right. */
+.emulator { flex: 1; min-height: 0; display: flex; gap: var(--gap); }
+.emulator .details { flex-basis: 340px; }
+.emulator .code-head .buttons { flex-wrap: nowrap; gap: 6px; }
+.emulator .code-head button { height: 28px; padding: 0 10px; font-size: .86rem; }
+/* While it is calculating, the values are more important than the beginning. */
+.emulator .later { order: 1; }
+.emulator form { display: grid; gap: 8px; }
+.emulator label { display: grid; grid-template-columns: 96px 1fr; align-items: center; gap: 8px; color: var(--soft-text); }
+.emulator input { font-family: var(--mono); }
+.emulator pre { margin: 0; overflow-x: auto; font: 11.5px/1.5 var(--mono); user-select: text; }
+.line.now { background: #ffb45833; box-shadow: inset 3px 0 var(--yellow); }
+.state { display: grid; gap: 8px; max-height: 50%; overflow-y: auto; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--card); }
+.state.crash { background: #3d0f2c; }
+.state.end, .state.exit { background: #12331f; }
+.state code { color: var(--yellow); font-family: var(--mono); overflow-wrap: anywhere; }
+.state form { grid-template-columns: 180px auto; justify-content: start; }
+.values { display: block; font: 12px/1.6 var(--mono); }
+.values > div { display: grid; grid-template-columns: 48px minmax(0, auto) minmax(0, 1fr); gap: 10px; }
+.values dt, .values dd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.values .meaning { color: var(--good); }
+.values .changed dd:first-of-type { color: var(--yellow); font-weight: 700; }
+.state .values > div { grid-template-columns: 130px minmax(0, auto) minmax(0, 1fr); }
+
+@media (max-width: 1200px) {
+  .emulator .details { flex-basis: 290px; }
+  .emulator .code-head { flex-wrap: wrap; }
+  .emulator .code-head .buttons { flex-wrap: wrap; }
+}

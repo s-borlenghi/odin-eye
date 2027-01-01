@@ -227,6 +227,7 @@ export function CodePage() {
             : <Listing code={code} selected={selected} range={range} onSelect={select} onFollow={follow} />}
       </div>
       {code && subject && <Details code={code} subject={subject} onRename={() => rename(code)} onCopy={() => setIsCopying(true)}
+        onCalculate={() => show({ page: 'emulator', address: code.start })}
         help={rust && rustLine && <LineHelp lines={rust} line={rustLine} variables={variables} onName={nameVariable} />} />}
       {code && isCopying && (
         <CopyDialog parts={copyParts(code)} questions={QUESTIONS.map(({ question, title }) => ({ question, title: t(title) }))}

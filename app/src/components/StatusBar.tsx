@@ -3,6 +3,7 @@ import { useWorkspace } from '../workspace.ts';
 
 const HELP: Partial<Record<string, string>> = {
   code: 'Enter follow · Space next view · N name · ; comment · Shift choose more · Ctrl+C copy',
+  emulator: 'F7 step · F8 step over · F10 step out · F4 to the line · F9 run · F6 back',
   bytes: 'Go to an address with Ctrl+G',
 };
 

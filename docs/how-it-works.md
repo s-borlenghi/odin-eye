@@ -52,6 +52,15 @@ Two tests run random code before and after step 2, one for 64-bit and one for 32
 
 The help beside the code comes from the page: `lib/explain.ts` reads the finished line and says what it does, and `lib/windows.ts` knows what common Windows functions do. A new kind of line in `write.rs` needs a rule there.
 
+## How the emulator works
+
+`src/emulator/` has an invented processor and invented memory. The file is put into memory as Windows would do it, but each page is only read when it is used. Everything else (stack, own data of the thread, memory that the program asks for) is in one place beside it.
+
+- **A step** decodes one instruction and calculates it. Each change of memory is written down, so the step can be taken back. If something is wrong, the step never happened, and the reason is kept.
+- **Imports** lead to invented addresses. `windows.rs` does what a few harmless functions would do. For all others the machine stops with a question.
+- **Limits:** 64 MB of memory, 50,000 steps to go back, 4096 repetitions in one step. The app stops a long run after 1.5 seconds and shows where it is.
+- An instruction that is not known stops the machine. It never guesses.
+
 ## How the page works
 
 - `workspace.ts` holds what all pages share: the open file, the history, and problems.
@@ -60,6 +69,8 @@ The help beside the code comes from the page: `lib/explain.ts` reads the finishe
 - `lib/` has the logic that needs no window. Put new logic there: it can be tested with `npm test`.
 
 ## Common changes
+
+**A new instruction for the emulator:** add it in `integers.rs` or `decimals.rs`. Compare it with a real processor on invented code before you trust it: flags and results that are no number are easy to get wrong.
 
 | You want to | Do this |
 |---|---|

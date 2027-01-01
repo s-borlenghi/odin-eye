@@ -10,7 +10,7 @@ import { back, forward, type History, start, visit } from './lib/history.ts';
 import { readRecent, rememberRecent } from './recent.ts';
 
 export type PageName =
-  'home' | 'overview' | 'code' | 'texts' | 'imports' | 'exports' | 'search' | 'bytes' | 'guide';
+  'home' | 'overview' | 'code' | 'emulator' | 'texts' | 'imports' | 'exports' | 'search' | 'bytes' | 'guide';
 /** How the code of a function is shown. */
 export type CodeStyle = 'list' | 'graph' | 'rust';
 /** `address` belongs to the code, `position` to the bytes of the file. */

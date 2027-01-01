@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
 use crate::lists::{self, List, Order, Row};
+use crate::machine::{self, MachineView, MemoryRow, Move};
 use crate::session::{Session, State};
 use crate::views::{FunctionView, Overview, RustView, hex, name_at};
 
@@ -288,6 +289,41 @@ pub fn set_variable(
     name: &str,
 ) -> Result<(), String> {
     state.change(|session| session.notes.set_variable(function, id, name))
+}
+
+/// Puts a function into the emulator. Nothing of it runs on the real processor.
+#[tauri::command(async)]
+pub fn start_machine(
+    state: tauri::State<State>,
+    address: u32,
+    arguments: Vec<String>,
+) -> Result<MachineView, String> {
+    state.change(|session| machine::start(session, address, arguments))
+}
+
+/// What the emulator knows now, or nothing if it was not started.
+#[tauri::command(async)]
+pub fn read_machine(state: tauri::State<State>) -> Result<Option<MachineView>, String> {
+    state.change(|session| Ok(machine::view(session)))
+}
+
+#[tauri::command(async)]
+pub fn move_machine(
+    state: tauri::State<State>,
+    how: Move,
+    to: Option<u32>,
+) -> Result<MachineView, String> {
+    state.change(|session| machine::go(session, how, to))
+}
+
+#[tauri::command(async)]
+pub fn answer_machine(state: tauri::State<State>, answer: &str) -> Result<MachineView, String> {
+    state.change(|session| machine::answer(session, answer))
+}
+
+#[tauri::command(async)]
+pub fn look_machine(state: tauri::State<State>, place: &str) -> Result<Vec<MemoryRow>, String> {
+    state.read(|session| machine::look(session, place))
 }
 
 /// The web pages that the app can open. No address ever comes from the page or from a file.

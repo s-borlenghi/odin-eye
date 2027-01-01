@@ -5,10 +5,10 @@ import { useWorkspace } from '../workspace.ts';
 import { CodeText } from './CodeText.tsx';
 import { LongList } from './LongList.tsx';
 
-type Props = { code: FunctionView; selected: number; range: Range; onSelect(line: number, more: boolean): void; onFollow(address: number): void };
+type Props = { code: FunctionView; selected: number; range: Range; /** The line that the emulator calculates next. */ now?: number; onSelect(line: number, more: boolean): void; onFollow(address: number): void };
 
 /** The code from top to bottom. */
-export function Listing({ code, selected, range, onSelect, onFollow }: Props) {
+export function Listing({ code, selected, range, now, onSelect, onFollow }: Props) {
   const { full, view } = useWorkspace();
   const firsts = useMemo(() => new Set(code.blocks.map((block) => block.first)), [code]);
   return (
@@ -16,7 +16,7 @@ export function Listing({ code, selected, range, onSelect, onFollow }: Props) {
       row={(place) => {
         const line = code.lines[place]!;
         return (
-          <div key={place} className={lineClass(place, selected, range) + (firsts.has(place) && place > 0 ? ' first' : '')} role="listitem"
+          <div key={place} className={lineClass(place, selected, range) + (firsts.has(place) && place > 0 ? ' first' : '') + (place === now ? ' now' : '')} role="listitem"
             onMouseDown={keepText} onClick={(event) => onSelect(place, event.shiftKey)}
             onDoubleClick={() => line.target !== null && onFollow(line.target)}>
             <span className="address">{full(line.address)}</span>

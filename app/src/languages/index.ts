@@ -73,6 +73,9 @@ export const FIXED_MESSAGES = [
   'it is a program for Linux', 'it is a program for macOS', 'it is a PDF document', 'it is a picture',
   'not a program file (it does not start with MZ)', 'there is no PE header where the file says it is',
   'the file ends too early', 'the file is bigger than 4 GB', 'a list in the file is too long to be real',
+  'The emulator is not started.', 'The program leaves no room in memory for the emulator.',
+  'This is neither a number nor a text in quotation marks.', 'The answer must be a number, for example 0 or 0x1f.',
+  'This is no address, for example 0x140001000 or rsp.',
   'a name in the file does not end', 'there is nothing to search for', 'this is not a number of that size',
 ];
 const PATTERNS = MESSAGES.map((text) => ({

@@ -292,6 +292,26 @@ export const LESSONS: Lesson[] = [
     ],
   },
   {
+    id: 'emulator',
+    title: 'Calculate with real values',
+    goal: 'Watch a function work, without running the program.',
+    parts: [
+      { kind: 'text', text: 'The emulator is an invented processor with invented memory. It calculates a function instruction by instruction and shows each value. The code does not run on your computer and reaches nothing outside, so this also works with malware.' },
+      { kind: 'list', items: [
+        'Open a function in Code and press Calculate at the right.',
+        'Write its arguments, if it needs some, and press Start.',
+        'Press F7 for each step. At the right, values that have just changed are yellow.',
+        'Went too far? F6 takes a step back.',
+      ] },
+      { kind: 'table', rows: [
+        ['Asks you', 'The program calls Windows. You say what the result is, for example 0 for a mistake, and see what the program does then.'],
+        ['Stops in red', 'The real program would crash here. The text says why, for example because memory is used that was given back.'],
+      ] },
+      { kind: 'warning', text: 'A function that you start in the middle of a program does not know what happened before it. If it crashes at once, it probably only misses an argument or a value that another function sets.' },
+      { kind: 'try', text: 'Start the first function of notepad in the emulator, press F7 a few times, and watch rsp when something is pushed.', to: [{ title: 'Open the start in the emulator', page: 'emulator', go: 'start' }] },
+    ],
+  },
+  {
     id: 'debugger',
     title: 'When you need a debugger',
     goal: 'Know what a debugger adds, and use it together with odin-eye.',

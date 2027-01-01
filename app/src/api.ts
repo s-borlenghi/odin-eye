@@ -49,6 +49,25 @@ export type SearchKind =
   'bytes' | 'text' | 'wide' | 'int8' | 'int16' | 'int32' | 'int64' | 'float' | 'double';
 export type Hit = { position: number; address: number | null; name: string; bytes: string; isCode: boolean };
 
+/** A name or place, its value, and what the value could mean. */
+export type Cell = { name: string; value: string; note: string | null; isChanged: boolean };
+export type CrashReason =
+  'null' | 'givenBack' | 'behind' | 'stackFull' | 'onlyReading' | 'noCode' | 'nothing'
+  | 'alignment' | 'division' | 'interrupt' | 'exception' | 'tooMuchMemory' | 'unknown';
+export type Stop =
+  | { kind: 'end'; result: Cell }
+  | { kind: 'exit'; code: string }
+  | { kind: 'question'; name: string; arguments: Cell[]; isKnown: boolean }
+  | { kind: 'crash'; reason: CrashReason; access: 'read' | 'write' | 'run' | null; address: string | null; inside: string | null };
+export type MachineView = {
+  start: number; name: string; arguments: string[];
+  /** The next instruction, or the one where the machine stopped. */
+  address: number | null; line: string | null;
+  steps: number; canGoBack: boolean; stop: Stop | null; registers: Cell[]; stack: Cell[];
+};
+export type Move = 'step' | 'over' | 'out' | 'run' | 'to' | 'back';
+export type MemoryRow = { address: string; bytes: string; text: string };
+
 export const api = {
   openFile: (path: string) => invoke<Overview>('open_file', { path }),
   findRows: (list: ListName, query: string, order: Order, backwards: boolean) =>
@@ -65,6 +84,11 @@ export const api = {
   setName: (address: number, name: string) => invoke<void>('set_name', { address, name }),
   setVariable: (start: number, id: string, name: string) => invoke<void>('set_variable', { function: start, id, name }),
   setComment: (address: number, comment: string) => invoke<void>('set_comment', { address, comment }),
+  startMachine: (address: number, given: string[]) => invoke<MachineView>('start_machine', { address, arguments: given }),
+  readMachine: () => invoke<MachineView | null>('read_machine'),
+  moveMachine: (how: Move, to: number | null) => invoke<MachineView>('move_machine', { how, to }),
+  answerMachine: (answer: string) => invoke<MachineView>('answer_machine', { answer }),
+  lookMachine: (place: string) => invoke<MemoryRow[]>('look_machine', { place }),
   /** Opens one of two fixed web pages in the browser. */
   openSite: (site: 'project' | 'author') => invoke<void>('open_site', { site }),
 };

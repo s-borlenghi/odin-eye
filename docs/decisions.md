@@ -5,6 +5,8 @@ Newest first. `/design` adds a line after each decision.
 ## Decided
 | Date | Decision | Reason |
 |---|---|---|
+| 2027-01-01 | The emulator does only harmless Windows functions itself (memory, texts, last error). For all others the user says the result | A wrong invented answer would mislead. The user can also try what happens if a function fails |
+| 2027-01-01 | Memory in the emulator is stricter than on real Windows: one byte too far, or memory that was given back, is a mistake at once | This is how hidden mistakes are found |
 | 2027-01-01 | Variables in the Rust view are named after the arguments of about 270 Windows functions, written down by us in `windows.txt`. The user's names are kept with the notes | Names say more than registers. A list of our own needs no dependency and no licence. Full types are left out for now: a wrong type misleads more than none |
 | 2027-01-01 | An emulator will be added after the Rust view is readable: code from a file is then calculated on an invented processor, when the user asks. It never runs on the real one | The engineer wants to see real values, find the reason of a crash and go through a function step by step. This will replace "never run" in the rules when it is built |
 | 2027-01-01 | 32-bit programs stay. Mistakes in them are fixed, but new work starts with 64-bit | Much malware and old software is 32-bit. Nearly all new programs are 64-bit |
@@ -31,7 +33,7 @@ Newest first. `/design` adds a line after each decision.
 | 2026-12-31 | An installer (NSIS) for one user, and a zip file, from `app/package.mjs` | No administrator rights are needed, and the same script runs here and on GitHub |
 | 2026-12-31 | A guide inside the app, with and without AI | It should teach people, not only give answers |
 | 2026-12-31 | A reverse engineering tool with a desktop app, no longer only a first look | The engineer wants a tool to study programs and malware. The library stays usable without the app |
-| 2026-12-31 | Static only: files are never run, debugged or changed | Malware must not run on the user's computer. It also keeps the tool simple |
+| 2026-12-31 | Static only: files are never run, debugged or changed. Since 2027-01-01 the emulator can calculate their code, on an invented processor | Malware must not run on the user's computer. It also keeps the tool simple |
 | 2026-12-31 | `iced-x86` in the library | Reading Intel machine code correctly is years of work. It is written in Rust and needs nothing else |
 | 2026-12-31 | The app uses Tauri, React and TypeScript | The analysis stays in Rust, and the window uses the browser that Windows already has |
 | 2026-12-31 | Also in the app: `sha2`, `serde`, `tauri-plugin-dialog` | Fingerprints, JSON, and the window to choose a file |

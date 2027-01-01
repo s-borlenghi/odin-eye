@@ -20,6 +20,7 @@ export function Sidebar() {
     ] },
     { title: 'Look inside', pages: [
       ['code', 'Code', overview?.functions],
+      ['emulator', 'Emulator'],
       ['search', 'Search'],
       ['bytes', 'Bytes'],
     ] },

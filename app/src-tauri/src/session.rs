@@ -6,6 +6,7 @@ use std::sync::RwLock;
 use odin_eye::analysis::Program;
 use sha2::{Digest, Sha256};
 
+use crate::machine::Running;
 use crate::notes::Notes;
 
 const BIGGEST_FILE: u64 = 1 << 30;
@@ -20,6 +21,8 @@ pub struct Session {
     pub sha256: String,
     pub program: Program,
     pub notes: Notes,
+    /// The emulator, if the user has started it.
+    pub running: Option<Running>,
     /// Library and function of each import, so that they have one number.
     pub imports: Vec<(u32, u32)>,
 }
@@ -66,6 +69,7 @@ impl Session {
             sha256,
             program,
             notes,
+            running: None,
             imports,
         })
     }
