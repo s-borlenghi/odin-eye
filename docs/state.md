@@ -3,7 +3,7 @@
 At most one page. `/check` keeps it up to date.
 
 ## Now
-Version 1.6.0 is published for Windows, macOS and Linux. Goal: see that it works for people on all three.
+Version 1.7.0 is published for Windows, macOS and Linux. Goal: see that it works for people on all three.
 
 | Step | Who | State |
 |---|---|---|
@@ -24,10 +24,13 @@ Each step ends with tests, a hunt for bugs, a merge and a version on GitHub.
 | 5 | Recognise functions of known libraries | done |
 | 6 | Recognise packed programs, and try the signs with more files | done |
 | 7 | Compare two versions of a program. Export and import names and comments | done |
-| 8 | Instructions that work on many numbers at once, and old 32-bit decimal ones | next |
-| 9 | ARM code, then Linux programs | |
+| 8 | Instructions that work on many numbers at once, and old 32-bit decimal ones | done |
+| 9 | ARM code, then Linux programs | next |
 
 ## Checked on 2027-01-01
+- Rust view, old decimal instructions: of 20,000 invented pieces of code, 19,999 gave the same numbers as the processor of this computer. The other one needs a number too small for an `f64`. 224,000 random programs did the same before and after simplifying; 5 differ only in the bits of a number that is none.
+- Rust view: lines that are still machine code are 0.14% in a sample of 64-bit Windows files, before 0.76%, and 0.26% in 32-bit ones, before 1.75%. Many of the rest are data that is no code. 3.1 million functions were written, the slowest in 0.2 s. 71,446 damaged copies did not crash the tool. The new lines and their help were tried in the real app in six languages.
+- Descriptions of instructions for several numbers were compared with the manual and have fixed tests, but not with a processor.
 - Two versions: 2,326 pairs of Windows files, with 2.1 million functions, were compared with the exported names hidden. Of the functions whose name is known in both, 50,606 got the right partner, 271 a wrong one, and 2,085 none. The slowest file took 0.3 s. Comparing, taking over notes, export and import were tried in the real app in six languages and a small window; the two dialogs that choose a file were not.
 - Signs: tried with 18,772 honest files of Windows and of installed programs. None got the name of a packer. "Can change its own code" is in 3 of them, before 22; "The code looks packed or encrypted" in 18, before 51. Most of these 18 really hold encrypted code, such as copy protection.
 - Known functions: in two own programs with Microsoft's libraries inside, 632 of about 2,200 functions were recognised, all with the name that the linker wrote. In 6,594 Windows files 33,308 were recognised; the 1,390 that are also exported all had the right name.
@@ -42,7 +45,6 @@ Each step ends with tests, a hunt for bugs, a merge and a version on GitHub.
 - The guide: all 14 lessons were opened in the real app in six languages, in a small and a big window, with their pictures.
 - The help for a line of Rust has an answer for each of 83,226 different lines from four programs. It was tried in the real app in English, German and Italian.
 - Decimal numbers: 826,499 random pieces of code gave the same results as the processor of this computer, before and after simplifying.
-- Lines that are still machine code: 0.4% in a sample of 64-bit Windows files, before 3.4%; 0.3% in 32-bit ones, before 0.9%.
 - `main` was found in all 247 Cygwin programs of Git for Windows, and in 50 of 51 made with MinGW. The other one is written in Go.
 - 2,380,000 random programs, half 64-bit and half 32-bit, did the same before and after simplifying. Not counted are those that read a hidden saved register through a calculated address (about 7 of 100,000), and 32-bit ones that read a place on the stack which nothing has filled (about 1 of 100,000).
 - The note about hidden saved registers is in 0.73% of 769,744 functions of 64-bit Windows files, and in 0.53% of 473,375 of 32-bit ones. The slowest function took 0.2 s.
@@ -73,9 +75,10 @@ Each step ends with tests, a hunt for bugs, a merge and a version on GitHub.
 - Compare two saved memory snapshots (`.dmp`): what changed?
 - Recognise functions of other compilers (MinGW, Rust, Go) and older libraries of Microsoft.
 - Prove who signed, not only whether the signature belongs to the file.
-- ARM code, other formats such as ELF.
+- Programs for the Mac (Mach-O).
 
 ## Known problems
+- Rust view: instructions of the newest processors with 64-byte registers (AVX-512) stay as they are.
 - Comparing: functions that changed a lot, and whose neighbours and callers did too, count as gone and new.
 - Emulator: it does not know AVX, the old decimal instructions (`fld`) and MMX. Windows functions that write into memory, such as `GetLocalTime`, change nothing there. Errors that a program catches itself (`__try`) are not followed.
 - Rust view: instructions that work on many numbers at once, and the old decimal instructions of 32-bit programs (`fld`), are still machine code. Decimal arguments and results of calls are not shown at the call.
