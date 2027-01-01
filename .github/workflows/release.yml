@@ -36,8 +36,11 @@ jobs:
       - run: npm test
         working-directory: app
       # On Linux with an invented screen, because the app is started once.
-      - run: ${{ runner.os == 'Linux' && 'xvfb-run' || '' }} node package.mjs ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+      - shell: bash
         working-directory: app
+        run: |
+          set -o pipefail
+          ${{ runner.os == 'Linux' && 'xvfb-run' || '' }} node package.mjs 2>&1 | tee ../out.txt || { echo "::error::$(tail -c 2500 ../out.txt | tr -d '\r' | sed 's/%/%25/g' | awk '{printf "%s%%0A",$0}')"; exit 1; }
       - if: runner.os == 'Windows'
         shell: pwsh
         run: |
@@ -70,16 +73,20 @@ jobs:
           }
       - if: runner.os == 'Linux'
         run: |
-          echo "::notice::deb $(dpkg -c target/package/*.deb | awk '{print $6}' | tr '\n' ' ')"
-          echo "::notice::HOME=$HOME DATA=$XDG_DATA_HOME CONFIG=$XDG_CONFIG_HOME"
-          echo "::notice::found $(find "$HOME" /root /tmp -maxdepth 5 -iname '*odin-eye*' -not -path '*/work/*' 2>/dev/null | tr '\n' ' ')"
-          echo "::notice::in it $(ls -A ~/.local/share/odin-eye 2>&1 | tr '\n' ' ')"
-          mkdir -p ~/.local/share/io.github.s-borlenghi.odin-eye/notes
-          rm -rf ~/.local/share/odin-eye
-          echo '{}' > ~/.local/share/io.github.s-borlenghi.odin-eye/notes/a.json
-          timeout 10 xvfb-run target/release/odin-eye-app || true
-          echo "::notice::after the move $(find ~/.local/share -maxdepth 3 -iname '*odin*' -o -name a.json | tr '\n' ' ')"
-          test -e ~/.local/share/odin-eye/notes/a.json && test ! -e ~/.local/share/io.github.s-borlenghi.odin-eye && echo "::notice::ok notes moved"
+          sudo apt-get install -y strace dbus-x11 > /dev/null
+          say() { echo "::notice::$1 $(tail -c 2500 "$2" | sed 's/%/%25/g' | awk '{printf "%s%%0A",$0}')"; }
+          old=~/.local/share/io.github.s-borlenghi.odin-eye; new=~/.local/share/odin-eye; good=0
+          for way in "" "dbus-run-session --"; do
+            rm -rf $old $new; mkdir -p $old/notes; echo '{}' > $old/notes/a.json
+            timeout -k 5 45 $way xvfb-run -a strace -f -tt -e trace=file,connect -o trace.txt target/release/odin-eye-app > app.txt 2>&1 || echo "ended with $?" >> app.txt
+            say "[$way] app said" app.txt
+            (wc -l trace.txt; head -1 trace.txt | cut -c1-120; grep -E 'odin-eye|bus' trace.txt | grep -v 'target/release' | cut -c1-200 | head -20; echo ...; tail -4 trace.txt | cut -c1-200) > seen.txt || true
+            say "[$way] trace" seen.txt
+            find ~/.local/share ~/.cache ~/.config -maxdepth 3 -iname '*odin*' -o -maxdepth 3 -name a.json > found.txt || true
+            say "[$way] found" found.txt
+            if test -e $new/notes/a.json && test ! -e $old; then good=$((good+1)); echo "::notice::[$way] ok notes moved"; fi
+          done
+          test $good = 2
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ runner.os }}
