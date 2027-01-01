@@ -220,7 +220,7 @@ pub fn cut(size: u8, value: Value) -> Value {
     match value {
         Value::Number(number) => Value::Number(number & mask(size)),
         // Only 32-bit programs do this, and their addresses are not longer.
-        Value::Stack(_) if size == 4 => value,
+        Value::Stack(place) if size == 4 => Value::Stack(signed(4, place as u64)),
         Value::Cut { value, .. } => cut(size, *value),
         Value::Signed { from, value, .. } if size <= from => cut(size, *value),
         Value::Signed { from, value, .. } => Value::Signed {
@@ -315,7 +315,9 @@ pub fn pair(operation: Operation, size: u8, a: Value, b: Value) -> Value {
             }
             Op::Add => match a {
                 Value::Stack(place) => {
-                    return Value::Stack(place.wrapping_add(signed(size, number)));
+                    // Two big steps can lead once around all 32-bit numbers.
+                    let place = place.wrapping_add(signed(size, number));
+                    return Value::Stack(signed(size, place as u64));
                 }
                 Value::Pair {
                     operation: Op::Add,
@@ -533,6 +535,13 @@ mod tests {
         assert_eq!(twice, register(RAX));
         let place = pair(Op::Add, 8, Value::Stack(-0x28), number(0x20));
         assert_eq!(place, Value::Stack(-8));
+        let half = || number(0x8000_0000);
+        let place = pair(Op::Add, 4, Value::Stack(0x18), half());
+        assert_eq!(pair(Op::Add, 4, place, half()), Value::Stack(0x18));
+        assert_eq!(
+            cut(4, Value::Stack(0x18 - 0x1_0000_0000)),
+            Value::Stack(0x18)
+        );
         assert_eq!(cut(4, cut(8, register(RAX))), cut(4, register(RAX)));
     }
 
