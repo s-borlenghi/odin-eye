@@ -4,7 +4,10 @@
 //! followed. Calls are taken to keep the rules of Windows: which registers they may change, and
 //! which ones hold the arguments.
 
+use std::collections::HashSet;
+
 use super::lift::{Action, Block, Step, Target};
+use super::pushes::{Pushes, cleaned_after, move_stack, near_top, near_top_of, saves};
 use super::stack::Stack;
 use super::structure::Ways;
 use super::value::*;
@@ -13,7 +16,7 @@ use super::value::*;
 pub const ARGUMENTS: [u8; 4] = [RCX, RDX, 8, 9];
 /// Registers that a 32-bit function must give back as they were: ebx, ebp, esi, edi. Before they are
 /// written, their value is only saved and means nothing.
-const SAVED: [u8; 4] = [3, RBP, 6, 7];
+pub const SAVED: [u8; 4] = [3, RBP, 6, 7];
 /// Longer calculations are not put into others.
 const LONGEST_VALUE: usize = 24;
 
@@ -32,8 +35,6 @@ const CHANGED_64: u64 = bits(&[RAX, RCX, RDX, 8, 9, 10, 11, 16, 17, 18, 19, 20, 
 /// 32-bit functions often also remove their arguments from the stack.
 const CHANGED_32: u64 = bits(&[RAX, RCX, RDX, RSP, 16, 17, 18, 19, 20, 21, 22, 23]);
 const ARGUMENT_BITS: u64 = bits(&[RCX, RDX, 8, 9, 16, 17, 18, 19]);
-/// Some helpers of the compiler get values in these.
-const HELPER_BITS: u64 = bits(&[RAX, 10, 11]);
 /// Large results are not shown at `return`.
 const RESULT_BITS: u64 = bits(&[XMM0]);
 const ALL: u64 = u64::MAX;
@@ -43,10 +44,12 @@ pub struct Flow<'a> {
     pub ways: &'a [Ways],
     pub order: &'a [usize],
     pub is_64_bit: bool,
+    /// Where something is pushed that is shown as an argument, but stays on the stack.
+    pub shown: HashSet<u32>,
 }
 
 /// What is known about registers: only numbers and addresses on the stack.
-type Known = [Option<Value>; 16];
+pub type Known = [Option<Value>; 16];
 
 impl Flow<'_> {
     pub fn simplify(&mut self) {
@@ -59,15 +62,91 @@ impl Flow<'_> {
         if self.is_64_bit {
             self.guess_arguments(&before);
         } else {
+            self.remove_dead_pops(1 << RCX);
             self.find_cleaned(&before);
         }
+        self.resolve_stack();
         // What the first round makes simpler is a chance for the second one.
         for _ in 0..2 {
             let known = self.find_known();
             self.move_values(&before, known);
             self.remove_unused();
         }
-        self.remove_saved(&before);
+        if self.is_64_bit {
+            self.remove_saved(&before);
+        } else {
+            self.settle_pushes(&before);
+        }
+    }
+
+    /// How many arguments on the stack a function of a 32-bit program looks at. Nothing if that is
+    /// not certain.
+    pub fn count_stack_arguments(mut self) -> Option<u8> {
+        let mut before = vec![Vec::new(); self.blocks.len()];
+        for &block in self.order {
+            for &next in &self.ways[block] {
+                before[next].push(block);
+            }
+        }
+        self.find_cleaned(&before);
+        self.resolve_stack();
+        for &block in self.order {
+            let block = &self.blocks[block];
+            let steps = block.steps.iter();
+            let steps = steps.filter(|step| near_top_of(&step.action).is_none());
+            let mut values = steps.flat_map(|step| values_in(&step.action));
+            let is_open = |value: &Value| registers_in(value) >> RSP & 1 == 1;
+            if values.any(is_open) || block.question.as_ref().is_some_and(is_open) {
+                return None;
+            }
+        }
+        // The first one stands behind the address where the function goes back to.
+        let last = self.find_looked_at().last().map_or(0, |&(place, _)| place);
+        u8::try_from((last / 4).max(0)).ok()
+    }
+
+    /// Writes the addresses on the stack that are known. So it can be seen which places are used.
+    fn resolve_stack(&mut self) {
+        let mut known = self.find_known();
+        for &block in self.order {
+            let known = &mut known[block];
+            let mut steps = std::mem::take(&mut self.blocks[block].steps);
+            let resolve = |value: &mut Value, known: &Known| {
+                if registers_in(value) & bits(&[RSP, RBP]) != 0 {
+                    *value = value.clone().replace(&|variable| match variable {
+                        Variable::Register(place @ (RSP | RBP)) => known[place as usize].clone(),
+                        _ => None,
+                    });
+                }
+            };
+            for step in &mut steps {
+                let next = step.action.clone();
+                match &mut step.action {
+                    // How far this moves is still of interest.
+                    Action::Set(Variable::Register(RSP), _) => {}
+                    Action::Set(_, value)
+                    | Action::Push(value)
+                    | Action::Return(value)
+                    | Action::Jump(value)
+                    | Action::LeaveIf(value, _) => resolve(value, known),
+                    Action::Write { place, value, .. } => {
+                        resolve(place, known);
+                        resolve(value, known);
+                    }
+                    Action::Call { target, .. } => {
+                        if let Target::Value(value) = target {
+                            resolve(value, known);
+                        }
+                    }
+                    Action::Pop(_) | Action::Raw { .. } => {}
+                }
+                self.follow_known(known, &next);
+            }
+            self.blocks[block].steps = steps;
+            if let Some(question) = &mut self.blocks[block].question {
+                resolve(question, known);
+            }
+        }
     }
 
     /// The registers that hold something at the start: the arguments of the function.
@@ -139,7 +218,7 @@ impl Flow<'_> {
     }
 
     /// Numbers and stack addresses in registers at the start of each block, on every way there.
-    fn find_known(&self) -> Vec<Known> {
+    pub fn find_known(&self) -> Vec<Known> {
         let mut at_start: Vec<Option<Known>> = vec![None; self.blocks.len()];
         if let Some(&first) = self.order.first() {
             let mut known = Known::default();
@@ -180,7 +259,7 @@ impl Flow<'_> {
             .collect()
     }
 
-    fn follow_known(&self, known: &mut Known, action: &Action) {
+    pub fn follow_known(&self, known: &mut Known, action: &Action) {
         let mut forget = |places: u64| {
             for (place, value) in known.iter_mut().enumerate() {
                 if places >> place & 1 == 1 {
@@ -231,7 +310,7 @@ impl Flow<'_> {
 
     /// The registers whose values are still needed at the end of each block. `is_careful`: calls
     /// may use arguments that are not known.
-    fn find_used(&self, is_careful: bool) -> Vec<u64> {
+    pub fn find_used(&self, is_careful: bool) -> Vec<u64> {
         let mut at_start = vec![0_u64; self.blocks.len()];
         let mut at_end = vec![0_u64; self.blocks.len()];
         let mut has_changed = true;
@@ -258,7 +337,7 @@ impl Flow<'_> {
     }
 
     /// The registers that are needed before an action, if `used` are needed after it.
-    fn used_by(&self, action: &Action, used: u64, is_careful: bool) -> u64 {
+    pub fn used_by(&self, action: &Action, used: u64, is_careful: bool) -> u64 {
         let unknown = match self.is_64_bit && is_careful {
             true => ARGUMENT_BITS,
             // Some functions get arguments in registers in 32-bit programs too.
@@ -275,6 +354,7 @@ impl Flow<'_> {
                 target,
                 arguments,
                 keeps_all,
+                stack,
                 ..
             } => {
                 // In 64-bit programs, registers that were written are among the arguments already.
@@ -288,11 +368,9 @@ impl Flow<'_> {
                 let shown = arguments
                     .iter()
                     .fold(0, |sum, value| sum | registers_in(value));
-                let helper = if *keeps_all || is_careful && matches!(target, Target::Value(_)) {
-                    HELPER_BITS
-                } else {
-                    0
-                };
+                // The helpers that take a part of the stack get its size in `rax`.
+                let is_helper = *keeps_all || *stack == Stack::Takes;
+                let helper = if is_helper { 1 << RAX } else { 0 };
                 used | shown | unknown | helper | registers_of(target)
             }
             Action::Push(value) => used | registers_in(value) | 1 << RSP,
@@ -313,40 +391,18 @@ impl Flow<'_> {
     /// 32-bit program. The first idea is that they take everything that was pushed. It only counts
     /// if the stack is then where it must be each time the function returns.
     fn find_cleaned(&mut self, before: &[Vec<usize>]) {
-        let moves_freely = |step: &Step| match &step.action {
-            Action::Set(Variable::Register(RSP), value) => {
-                let mut is_near = false;
-                if let Value::Pair {
-                    operation: Operation::Add,
-                    a,
-                    b,
-                    ..
-                } = value
-                {
-                    is_near =
-                        a.mentions(Variable::Register(RSP)) && matches!(**b, Value::Number(_));
-                }
-                !is_near
-            }
-            _ => false,
-        };
-        let steps = || self.order.iter().flat_map(|&b| &self.blocks[b].steps);
-        // With a fixed place for the variables the return would be right in any case.
-        if steps().any(moves_freely) {
-            return;
-        }
-
         let written = self.find_written(before);
         let mut changed = Vec::new();
+        let mut saved = HashSet::new();
         for &block in self.order {
             let mut written = written[block];
             let mut pushed = 0_usize;
             for place in 0..self.blocks[block].steps.len() {
-                let next = self.blocks[block].steps.get(place + 1);
-                let next = next.and_then(|step| cleaned(&step.action));
+                let next = cleaned_after(&self.blocks[block].steps[place + 1..]);
                 let action = &mut self.blocks[block].steps[place].action;
                 match action {
                     Action::Push(_) if !saves(action, written) => pushed += 1,
+                    Action::Push(_) => saved.extend([(block, place)]),
                     Action::Pop(_) => pushed = pushed.saturating_sub(1),
                     Action::Call { stack, .. } => {
                         if *stack == Stack::Unknown {
@@ -359,12 +415,15 @@ impl Flow<'_> {
                             _ => 0,
                         };
                     }
-                    action => pushed -= cleaned(action).unwrap_or(0).min(pushed),
+                    action => {
+                        let by = near_top_of(action).filter(|&by| by > 0);
+                        pushed -= by.map_or(0, |by| (by / 4) as usize).min(pushed);
+                    }
                 }
                 written |= written_by(&self.blocks[block].steps[place].action);
             }
         }
-        if !changed.is_empty() && !self.returns_well() {
+        if !changed.is_empty() && !self.returns_well(&saved) {
             for (block, place) in changed {
                 if let Action::Call { stack, .. } = &mut self.blocks[block].steps[place].action {
                     *stack = Stack::Unknown;
@@ -374,14 +433,49 @@ impl Flow<'_> {
     }
 
     /// Whether the top of the stack is known to be where it was at the start, each time the
-    /// function returns.
-    fn returns_well(&self) -> bool {
+    /// function returns, and where the saved registers are, each time they are fetched. `saved`:
+    /// the steps that save them.
+    fn returns_well(&self, saved: &HashSet<(usize, usize)>) -> bool {
         let mut known = self.find_known();
+        let mut places = HashSet::new();
+        for &block in self.order {
+            let mut known = known[block].clone();
+            for (place, step) in self.blocks[block].steps.iter().enumerate() {
+                self.follow_known(&mut known, &step.action);
+                if let (Action::Push(value), true) = (&step.action, saved.contains(&(block, place)))
+                    && let Some(Value::Stack(top)) = known[RSP as usize]
+                {
+                    places.insert((registers_in(value), top));
+                }
+            }
+        }
+
         let mut returns = false;
         for &block in self.order {
             let known = &mut known[block];
             let steps = &self.blocks[block].steps;
+            let mut is_checked = false;
             for (place, step) in steps.iter().enumerate() {
+                let top = match known[RSP as usize] {
+                    Some(Value::Stack(top)) => Some(top),
+                    _ => None,
+                };
+                match &step.action {
+                    Action::Pop(register) if places.iter().any(|p| p.0 == 1 << register) => {
+                        is_checked = true;
+                        if !top.is_some_and(|top| places.contains(&(1 << register, top))) {
+                            return false;
+                        }
+                    }
+                    // This puts the top where it belongs, so the return would be right in any
+                    // case. Only the registers before it can tell.
+                    Action::Set(Variable::Register(RSP), value)
+                        if near_top(value).is_none() && !is_checked =>
+                    {
+                        return false;
+                    }
+                    _ => {}
+                }
                 let next = steps.get(place + 1).map(|step| &step.action);
                 // A call before a return can be a jump to another function, which returns for
                 // this one. Then it starts where this one did.
@@ -407,7 +501,7 @@ impl Flow<'_> {
     }
 
     /// The registers that were written on any way to the start of each block.
-    fn find_written(&self, before: &[Vec<usize>]) -> Vec<u64> {
+    pub fn find_written(&self, before: &[Vec<usize>]) -> Vec<u64> {
         let mut at_start = vec![0_u64; self.blocks.len()];
         let mut at_end = vec![0_u64; self.blocks.len()];
         let mut has_changed = true;
@@ -455,60 +549,92 @@ impl Flow<'_> {
             let Block { steps, question } = std::mem::take(&mut self.blocks[block]);
             let mut mover = Mover {
                 values,
-                pushed: Vec::new(),
+                pushes: Pushes::default(),
+                looked_at: &looked_at,
                 given: Vec::new(),
                 removed: vec![false; steps.len()],
+                shown: Vec::new(),
             };
             let mut new = Vec::with_capacity(steps.len());
             let mut written = written[block];
             for (place, step) in steps.iter().enumerate() {
-                let action =
-                    self.move_into(&mut mover, step, steps.get(place + 1), can_move[place]);
+                if !self.is_64_bit {
+                    values_in(&step.action)
+                        .filter(|_| near_top_of(&step.action).is_none())
+                        .for_each(|value| mover.notice(value));
+                }
+                let action = self.move_into(&mut mover, step, &steps[place + 1..], can_move[place]);
                 let is_saved = saves(&step.action, written);
                 written |= written_by(&step.action);
                 match &action {
-                    Action::Push(_) if is_saved => {}
-                    Action::Push(value) => mover.pushed.push((place, value.clone())),
+                    Action::Push(value) => {
+                        // A value from the place that is written now cannot be read there again.
+                        let is_lost = reads_place(value, mover.known(RSP).as_ref());
+                        let value = (!is_lost).then(|| value.clone());
+                        mover.pushes.add(place, value, is_saved);
+                    }
                     Action::Write {
                         place: Value::Stack(slot),
                         value,
                         ..
-                    } if self.is_64_bit && !is_looked_at(&looked_at, *slot) => {
+                    } if self.is_64_bit && !is_looked_at(&looked_at, *slot, 8) => {
                         mover.given.retain(|(_, other, _)| other != slot);
                         mover.given.push((place, *slot, value.clone()));
                     }
+                    Action::Write {
+                        place: there,
+                        value,
+                        size,
+                    } if !self.is_64_bit => {
+                        if let Some(distance) = mover.distance(there) {
+                            mover.pushes.write(place, distance, *size, value);
+                        }
+                    }
                     _ => {}
                 }
-                new.push(Step {
-                    address: step.address,
-                    action,
-                });
+                new.push((place, action));
+                // What `pop` does apart from filling its register.
+                if matches!(step.action, Action::Pop(_))
+                    && !matches!(new.last(), Some((_, Action::Pop(_))))
+                {
+                    new.push((place, move_stack(4)));
+                }
             }
-            let mut removed = mover.removed.iter();
-            new.retain(|_| !removed.next().copied().unwrap_or(false));
+            let new = new.into_iter().filter_map(|(place, action)| {
+                let action = match mover.removed[place] {
+                    false => action,
+                    // The top of the stack still moves.
+                    true if matches!(action, Action::Push(_)) => move_stack(-4),
+                    true => return None,
+                };
+                let address = steps[place].address;
+                Some(Step { address, action })
+            });
+            let new = new.collect();
             let question = question.map(|question| mover.put(question));
             self.blocks[block] = Block {
                 steps: new,
                 question,
             };
+            self.shown
+                .extend(mover.shown.iter().map(|&step| steps[step].address));
             ends[block] = mover.values;
         }
     }
 
-    fn move_into(
-        &self,
-        mover: &mut Mover,
-        step: &Step,
-        next: Option<&Step>,
-        can_move: bool,
-    ) -> Action {
+    fn move_into(&self, mover: &mut Mover, step: &Step, after: &[Step], can_move: bool) -> Action {
         let target_of = |target: &Target, mover: &mut Mover| match target {
             Target::Place(address) => Target::Place(*address),
             Target::Value(value) => Target::Value(mover.put(value.clone())),
         };
         match &step.action {
             Action::Set(variable, value) => {
+                let old = value;
                 let value = mover.put(value.clone());
+                if *variable == Variable::Register(RSP) {
+                    let by = near_top(old).or_else(|| mover.distance(&value));
+                    mover.pushes.shift(by);
+                }
                 mover.forget(|there| there.mentions(*variable), &[*variable]);
                 let is_wanted = is_simple(&value) || can_move && value.length() <= LONGEST_VALUE;
                 if is_wanted && !value.mentions(*variable) {
@@ -539,29 +665,51 @@ impl Flow<'_> {
             } => {
                 let target = target_of(target, mover);
                 let most = count.map_or(usize::MAX, usize::from);
-                let arguments = if self.is_64_bit {
-                    let arguments = arguments.iter().cloned();
-                    let mut arguments = arguments.map(|value| mover.put(value)).collect();
+                let given = arguments.iter().cloned();
+                let mut arguments: Vec<_> = given.map(|value| mover.put(value)).collect();
+                if self.is_64_bit {
                     mover.take_given(&mut arguments, most);
-                    arguments
                 } else if arguments.is_empty() {
-                    mover.take_pushed(next, most)
-                } else {
-                    arguments.clone()
-                };
+                    // A jump to another function gives it the arguments of this one. Before them
+                    // is the address where it goes back to.
+                    let is_jump = after.first().is_some_and(|next| {
+                        next.address == step.address && matches!(next.action, Action::Return(_))
+                    });
+                    if !is_jump {
+                        let cleaned = cleaned_after(after);
+                        arguments = match (stack, cleaned) {
+                            // Nobody removes the arguments here. Maybe a later step does.
+                            (Stack::Cleans(0), None) => mover.take_pushed(None, most, true),
+                            _ => mover.take_pushed(cleaned, most, false),
+                        };
+                    }
+                    let first = if is_jump { 4 } else { 0 };
+                    if let (Some(count), Some(Value::Stack(top))) = (count, mover.known(RSP)) {
+                        for place in arguments.len()..usize::from(*count) {
+                            let slot = top + first + place as i64 * 4;
+                            arguments.push(read(4, Value::Stack(slot)));
+                        }
+                    }
+                }
                 let (top, size) = (mover.known(RSP), mover.known(RAX));
                 let (top, base) = after_call(*stack, top, size);
                 mover.forget_registers(self.changed(*keeps_all));
-                mover.forget(reads_memory, &[]);
+                if !keeps_all {
+                    mover.forget(reads_memory, &[]);
+                    mover.given.clear();
+                }
                 if let Stack::Frame { .. } = stack {
                     mover.forget_registers(1 << RBP);
                 }
                 if !self.is_64_bit {
+                    mover.pushes.shift(match stack {
+                        Stack::Cleans(size) => Some(i64::from(*size)),
+                        _ => None,
+                    });
                     let new = [(RSP, top), (RBP, base)].into_iter();
                     let new = new.filter_map(|(r, value)| Some((Variable::Register(r), value?)));
                     mover.values.extend(new);
                 }
-                mover.given.clear();
                 Action::Call {
                     target,
                     arguments,
@@ -574,14 +722,24 @@ impl Flow<'_> {
             Action::Push(value) => {
                 let value = mover.put(value.clone());
                 mover.move_top(-4);
-                mover.forget(reads_memory, &[]);
+                // Nothing else can point to a place that was not in use until now.
+                let top = mover.known(RSP);
+                mover.forget(|there| reads_place(there, top.as_ref()), &[]);
                 Action::Push(value)
             }
             Action::Pop(place) => {
+                let value = mover.take_fetched();
                 mover.forget_registers(1 << place);
                 mover.move_top(4);
-                mover.pushed.pop();
-                Action::Pop(*place)
+                mover.pushes.shift(Some(4));
+                let Some(value) = value else {
+                    return Action::Pop(*place);
+                };
+                let variable = Variable::Register(*place);
+                if is_simple(&value) && !value.mentions(variable) {
+                    mover.values.push((variable, value.clone()));
+                }
+                Action::Set(variable, value)
             }
             Action::Return(value) => Action::Return(mover.put(value.clone())),
             Action::LeaveIf(question, target) => {
@@ -687,7 +845,7 @@ impl Flow<'_> {
 
     /// Removes steps that set a variable that nobody uses.
     fn remove_unused(&mut self) {
-        let mut flags = std::collections::HashSet::new();
+        let mut flags = HashSet::new();
         for &block in self.order {
             let block = &self.blocks[block];
             let steps = block.steps.iter().flat_map(|step| values_in(&step.action));
@@ -709,7 +867,9 @@ impl Flow<'_> {
             steps.retain_mut(|step| {
                 let is_used = match &mut step.action {
                     Action::Set(Variable::Register(place), value) => {
-                        used >> *place & 1 == 1 && *value != register(*place)
+                        let is_same = *value == register(*place)
+                            || !self.is_64_bit && *value == cut(4, register(*place));
+                        used >> *place & 1 == 1 && !is_same
                     }
                     Action::Set(Variable::Flag(asker), _) => flags.contains(asker),
                     Action::Call { has_result, .. } => {
@@ -757,13 +917,8 @@ impl Flow<'_> {
                 _ => {}
             }
         }
-        if !self.is_64_bit {
-            self.remove_pushed(first);
-            return;
-        }
-
         let looked_at = self.find_looked_at();
-        saved.retain(|&(_, slot)| !is_looked_at(&looked_at, slot));
+        saved.retain(|&(_, slot)| !is_looked_at(&looked_at, slot, 8));
         let mut place = 0;
         self.blocks[first].steps.retain(|_| {
             place += 1;
@@ -772,7 +927,7 @@ impl Flow<'_> {
     }
 
     /// The places on the stack that something looks at, or whose address is taken. Sorted.
-    fn find_looked_at(&self) -> Vec<(i64, i64)> {
+    pub fn find_looked_at(&self) -> Vec<(i64, i64)> {
         let mut looked_at = Vec::new();
         for &block in self.order {
             let block = &self.blocks[block];
@@ -784,7 +939,10 @@ impl Flow<'_> {
                     }
                     continue;
                 }
-                values_in(&step.action).for_each(|value| look(value, &mut looked_at));
+                // Where the top of the stack is says nothing about what stands there.
+                if !matches!(step.action, Action::Set(Variable::Register(RSP), _)) {
+                    values_in(&step.action).for_each(|value| look(value, &mut looked_at));
+                }
             }
             if let Some(question) = &block.question {
                 look(question, &mut looked_at);
@@ -793,59 +951,10 @@ impl Flow<'_> {
         looked_at.sort_unstable();
         looked_at
     }
-
-    /// The same for 32-bit programs: `push` at the start, `pop` directly before each `return`.
-    fn remove_pushed(&mut self, first: usize) {
-        for register_place in SAVED {
-            let whole = cut(4, register(register_place));
-            let steps = &self.blocks[first].steps;
-            let start = steps
-                .iter()
-                .position(|step| step.action == Action::Push(whole.clone()));
-            let Some(start) = start else { continue };
-            let is_first = steps[..start].iter().all(|step| {
-                !matches!(step.action, Action::Set(Variable::Register(place), _) if place == register_place)
-            });
-            let is_end = |steps: &[Step]| {
-                steps.iter().all(|step| {
-                    matches!(
-                        step.action,
-                        Action::Pop(_)
-                            | Action::Return(_)
-                            | Action::Set(Variable::Register(RSP), _)
-                    )
-                })
-            };
-            let is_pop = |step: &Step| step.action == Action::Pop(register_place);
-            let mut pops = 0;
-            let all_at_end = self.order.iter().all(|&block| {
-                let steps = &self.blocks[block].steps;
-                let returns = matches!(
-                    steps.last(),
-                    Some(Step {
-                        action: Action::Return(_),
-                        ..
-                    })
-                );
-                let pop = steps.iter().position(is_pop);
-                pops += usize::from(pop.is_some());
-                match pop {
-                    Some(pop) => returns && is_end(&steps[pop..]),
-                    None => !returns,
-                }
-            });
-            if is_first && all_at_end && pops > 0 {
-                self.blocks[first].steps.remove(start);
-                for &block in self.order {
-                    self.blocks[block].steps.retain(|step| !is_pop(step));
-                }
-            }
-        }
-    }
 }
 
 /// The registers that an action puts something into. Calls keep those that are of interest here.
-fn written_by(action: &Action) -> u64 {
+pub fn written_by(action: &Action) -> u64 {
     match action {
         Action::Set(Variable::Register(place), _) | Action::Pop(place) => 1 << place,
         Action::Raw { writes, .. } => *writes,
@@ -853,35 +962,21 @@ fn written_by(action: &Action) -> u64 {
     }
 }
 
-/// Whether an action only saves a register that belongs to the function that called this one.
-fn saves(action: &Action, written: u64) -> bool {
-    matches!(action, Action::Push(value)
-        if SAVED.iter().any(|&r| *value == cut(4, register(r)) && written >> r & 1 == 0))
-}
-
-/// How many arguments an instruction like `add esp, 8` removes.
-fn cleaned(action: &Action) -> Option<usize> {
-    let Action::Set(Variable::Register(RSP), Value::Pair { operation, b, .. }) = action else {
-        return None;
-    };
-    match (operation, &**b) {
-        // Large numbers are below zero and take more of the stack.
-        (Operation::Add, Value::Number(size)) if *size < 1 << 31 => Some((size / 4) as usize),
-        _ => None,
-    }
-}
-
-struct Mover {
+struct Mover<'a> {
     values: Vec<(Variable, Value)>,
-    /// What was pushed since the last call, with the place of the step.
-    pushed: Vec<(usize, Value)>,
+    /// Only in 32-bit programs.
+    pushes: Pushes,
+    /// The places on the stack that are used in the function.
+    looked_at: &'a [(i64, i64)],
     /// What was written to places on the stack that this function does not look at. Step, place
     /// and value.
     given: Vec<(usize, i64, Value)>,
     removed: Vec<bool>,
+    /// The steps whose values are shown as arguments.
+    shown: Vec<usize>,
 }
 
-impl Mover {
+impl Mover<'_> {
     fn put(&self, value: Value) -> Value {
         value.replace(&|variable| {
             let mut values = self.values.iter();
@@ -894,9 +989,7 @@ impl Mover {
     fn forget(&mut self, is_wrong: impl Fn(&Value) -> bool, variables: &[Variable]) {
         self.values
             .retain(|(variable, value)| !variables.contains(variable) && !is_wrong(value));
-        if self.pushed.iter().any(|(_, value)| is_wrong(value)) {
-            self.pushed.clear();
-        }
+        self.pushes.forget(&is_wrong);
         self.given.retain(|(_, _, value)| !is_wrong(value));
     }
 
@@ -940,25 +1033,79 @@ impl Mover {
         }
     }
 
-    /// The arguments of a call in a 32-bit program. If the stack is cleaned after it, this says
-    /// how many there are. `most`: more are not possible.
-    fn take_pushed(&mut self, next: Option<&Step>, most: usize) -> Vec<Value> {
-        let cleaned = next.and_then(|step| cleaned(&step.action));
-        // The others are for a later call.
-        let count = self
-            .pushed
-            .len()
-            .min(cleaned.unwrap_or(usize::MAX))
-            .min(most);
-        let taken = self.pushed.split_off(self.pushed.len() - count);
-        let removed = &mut self.removed;
-        let taken = taken.into_iter().rev();
-        taken
-            .map(|(place, value)| {
-                removed[place] = true;
-                value
-            })
-            .collect()
+    /// The values that were pushed last, for a call in a 32-bit program. `cleaned`: how many the
+    /// program removes after it. `most`: more are not possible. `stays`: nobody removes them now.
+    fn take_pushed(&mut self, cleaned: Option<usize>, most: usize, stays: bool) -> Vec<Value> {
+        let count = cleaned.unwrap_or(usize::MAX).min(most);
+        let top = match self.known(RSP) {
+            Some(Value::Stack(top)) => Some(top),
+            _ => None,
+        };
+        let taken = self.pushes.take(count, top.is_some());
+        let values = taken.iter().enumerate().filter_map(|(place, pushed)| {
+            let slot = top.map(|top| top + place as i64 * 4);
+            let is_looked_at = slot.is_some_and(|slot| is_looked_at(self.looked_at, slot, 4));
+            match &pushed.value {
+                Some(value) => {
+                    if stays || pushed.is_used || is_looked_at {
+                        self.shown.extend(&pushed.steps);
+                    } else {
+                        pushed
+                            .steps
+                            .iter()
+                            .for_each(|&step| self.removed[step] = true);
+                    }
+                    Some(value.clone())
+                }
+                None => slot.map(|slot| read(4, Value::Stack(slot))),
+            }
+        });
+        let values = values.collect();
+        if stays {
+            self.pushes.give_back(taken.into_iter());
+        }
+        values
+    }
+
+    /// The value that `pop` fetches, if it is known.
+    fn take_fetched(&mut self) -> Option<Value> {
+        if let Some(pushed) = self.pushes.take_saved() {
+            if pushed.is_used {
+                self.shown.extend(&pushed.steps);
+            } else {
+                pushed
+                    .steps
+                    .iter()
+                    .for_each(|&step| self.removed[step] = true);
+            }
+            return pushed.value;
+        }
+        self.pushes
+            .has_value()
+            .then(|| self.take_pushed(Some(1), 1, false).pop())?
+    }
+
+    /// How far a place on the stack is above the top.
+    fn distance(&self, place: &Value) -> Option<i64> {
+        match (place, self.known(RSP)) {
+            (Value::Stack(place), Some(Value::Stack(top))) => Some(place - top),
+            _ => near_top(place),
+        }
+    }
+
+    /// Something uses a value. If it looks at what was pushed, that must stay where it is.
+    fn notice(&mut self, value: &Value) {
+        let mut seen = Vec::new();
+        self.put(value.clone()).each(&mut |part| match part {
+            Value::Read { size, place } => {
+                let size = i64::from(*size);
+                seen.extend(self.distance(place).map(|place| (place, size, true)));
+            }
+            part => seen.extend(self.distance(part).map(|place| (place, 1, false))),
+        });
+        for (distance, size, is_read) in seen {
+            self.pushes.look(distance, size, is_read);
+        }
     }
 }
 
@@ -1003,6 +1150,16 @@ fn reads_memory(value: &Value) -> bool {
     value.has(|part| matches!(part, Value::Read { .. }))
 }
 
+/// Whether a value reads the 4 bytes at a place on the stack. If it is not known where that is,
+/// any place on the stack counts.
+fn reads_place(value: &Value, place: Option<&Value>) -> bool {
+    value.has(|part| match (part, place) {
+        (Value::Read { place: there, .. }, _) if !matches!(**there, Value::Stack(_)) => false,
+        (_, Some(place)) => may_share(part, 4, place),
+        (_, None) => matches!(part, Value::Read { .. }),
+    })
+}
+
 /// Whether `part` reads something that a write to `place` may change.
 fn may_share(part: &Value, size: u8, place: &Value) -> bool {
     let Value::Read {
@@ -1020,7 +1177,7 @@ fn may_share(part: &Value, size: u8, place: &Value) -> bool {
     distance < size.into() && distance > -i64::from(*other_size)
 }
 
-fn registers_in(value: &Value) -> u64 {
+pub fn registers_in(value: &Value) -> u64 {
     let mut registers = 0;
     value.each(&mut |part| {
         if let Value::Variable(Variable::Register(place)) = part {
@@ -1058,9 +1215,9 @@ pub fn values_in(action: &Action) -> impl Iterator<Item = &Value> {
     one.into_iter().chain(two).chain(more)
 }
 
-/// Whether something looks at the 8 bytes from this place on.
-fn is_looked_at(places: &[(i64, i64)], slot: i64) -> bool {
-    let after = places.partition_point(|&(place, _)| place < slot + 8);
+/// Whether something looks at the bytes from this place on. At most 8 of them.
+pub fn is_looked_at(places: &[(i64, i64)], slot: i64, size: i64) -> bool {
+    let after = places.partition_point(|&(place, _)| place < slot + size);
     let mut near = places[..after].iter().rev();
     // Nothing is longer than 16 bytes.
     let mut near = near.by_ref().take_while(|&&(place, _)| place > slot - 16);

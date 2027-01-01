@@ -1,7 +1,8 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use super::flow::{ARGUMENTS, Flow};
-use super::lift::{Action, Block, lift};
+use super::lift::{Action, Block, Step, lift};
+use super::stack::Stack;
 use super::structure::{Ways, reached};
 use super::value::*;
 use super::*;
@@ -16,7 +17,11 @@ fn rust(kind: Kind, code: &[u8]) -> Vec<String> {
 fn rust_with(kind: Kind, code: &[u8], import: &str) -> Vec<String> {
     let mut program = Program::read(code_file(kind, code)).unwrap();
     program.set_name(0x1080, Some(import.to_string()));
-    let lines = write_rust(&program, program.code.functions[0]);
+    rust_of(&program)
+}
+
+fn rust_of(program: &Program) -> Vec<String> {
+    let lines = write_rust(program, program.code.functions[0]);
     let lines = lines.iter();
     lines
         .map(|line| format!("{}{}", "  ".repeat(line.depth), line.text))
@@ -185,6 +190,8 @@ struct Machine {
     flags: HashMap<u32, u128>,
     memory: HashMap<u64, u8>,
     calls: u64,
+    /// Takes the arguments of 32-bit calls from the stack, as the processor does.
+    sees_stack: bool,
     /// Everything that can be seen from outside: address of the step, and values.
     seen: Vec<(u32, Vec<u128>)>,
 }
@@ -208,6 +215,7 @@ impl Machine {
             flags: HashMap::new(),
             memory: HashMap::new(),
             calls: 0,
+            sees_stack: false,
             seen: Vec::new(),
         }
     }
@@ -302,8 +310,26 @@ impl Machine {
                         target,
                         arguments,
                         keeps_all,
+                        stack,
                         ..
                     } => {
+                        if let Stack::Cleans(size) = stack {
+                            // In 32-bit programs the arguments are on the stack.
+                            let top = self.registers[RSP as usize];
+                            let there = |place: u128| {
+                                let place = Value::Number((top + place * 4) as u64);
+                                self.ask(&read(4, place))
+                            };
+                            let values = match self.sees_stack {
+                                true => (0..MOST_PUSHED).map(there).collect(),
+                                false => arguments.iter().map(|a| self.ask(a)).collect(),
+                            };
+                            self.seen.push((address, values));
+                            self.calls += 1;
+                            self.disturb(0x07, self.calls * 1000);
+                            self.registers[RSP as usize] += u128::from(*size);
+                            continue;
+                        }
                         let mut values: Vec<u128> = arguments.iter().map(|a| self.ask(a)).collect();
                         if let lift::Target::Value(value) = target {
                             values.push(self.ask(value));
@@ -338,7 +364,22 @@ impl Machine {
                         self.calls += u64::from(*changes_memory);
                         self.disturb(*writes, address.into());
                     }
-                    Action::Push(_) | Action::Pop(_) => unreachable!("only in 32-bit programs"),
+                    Action::Push(value) => {
+                        let value = self.ask(value);
+                        self.registers[RSP as usize] -= 4;
+                        let place = self.registers[RSP as usize];
+                        for byte in 0..4 {
+                            let part = (value >> (byte * 8)) as u8;
+                            self.memory.insert(place as u64 + byte, part);
+                        }
+                        self.seen.push((address, vec![place, value]));
+                    }
+                    Action::Pop(place) => {
+                        let top = self.registers[RSP as usize];
+                        let value = self.ask(&read(4, Value::Number(top as u64)));
+                        self.registers[RSP as usize] += 4;
+                        self.registers[*place as usize] = value;
+                    }
                 }
             }
             let answer = blocks[block]
@@ -425,6 +466,20 @@ fn invent_code(numbers: &mut Numbers) -> Vec<u8> {
     code
 }
 
+/// The instructions and the lines made from them, to find the reason of a difference.
+fn describe(program: &Program, listing: &crate::analysis::Listing) -> String {
+    let instructions = listing.lines.iter().map(|line| {
+        let parts = line.parts.iter().map(|part| part.text.as_str());
+        format!("{:x} {}", line.address, parts.collect::<String>())
+    });
+    let lines = write_rust(program, program.code.functions[0]);
+    let lines = lines.into_iter().map(|line| match line.address {
+        Some(address) => format!("{address:x}: {}", line.text),
+        None => line.text,
+    });
+    instructions.chain(lines).collect::<Vec<_>>().join("\n")
+}
+
 /// The shorter steps must do the same as the ones that come straight from the instructions.
 #[test]
 fn simple_code_does_the_same_as_before() {
@@ -433,7 +488,9 @@ fn simple_code_does_the_same_as_before() {
     for round in 0..3_000 {
         let program = Program::read(code_file(Kind::Bits64, &invent_code(&mut numbers))).unwrap();
         let listing = list_function(&program, program.code.functions[0]);
-        let blocks = lift(&program, &listing);
+        let blocks = lift(&program, &listing, &|address| {
+            count_stack_arguments(&program, address)
+        });
         let ways: Vec<Ways> = listing
             .blocks
             .iter()
@@ -445,6 +502,7 @@ fn simple_code_does_the_same_as_before() {
             ways: &ways,
             order: &order,
             is_64_bit: true,
+            shown: HashSet::new(),
         };
         flow.simplify();
         let count = |blocks: &[Block]| order.iter().map(|&b| blocks[b].steps.len()).sum::<usize>();
@@ -471,8 +529,9 @@ fn simple_code_does_the_same_as_before() {
                 let (long, short) = (&plain.1, &short.1);
                 assert!(
                     short.ends_with(long),
-                    "round {round}, {:#x}: {long:?} {short:?}",
-                    plain.0
+                    "round {round}, {:#x}: {long:?} {short:?}\n{}",
+                    plain.0,
+                    describe(&program, &listing)
                 );
             }
             events += plain.len();
@@ -595,7 +654,10 @@ fn what_an_unknown_function_removes_must_fit_to_the_return() {
     // mov eax, [esp+4]; add esp, 4; ret
     let differs = [&call[..], &[0x8B, 0x44, 0x24, 0x04, 0x83, 0xC4, 0x04, 0xC3]].concat();
     let lines = rust(Kind::Bits32, &differs);
-    assert!(lines[2].contains("esp + 4"), "{lines:#?}");
+    assert!(
+        lines.iter().any(|line| line.contains("esp + 4")),
+        "{lines:#?}"
+    );
 }
 
 #[test]
@@ -616,4 +678,193 @@ fn helpers_that_prepare_the_stack_are_understood() {
     let lines = rust(Kind::Bits32, &code);
     assert_eq!(lines[0], "fn start(arg_4) {", "{lines:#?}");
     assert!(lines.contains(&"  return arg_4;".to_string()), "{lines:#?}");
+}
+
+#[test]
+fn the_check_of_windows_does_not_hide_what_is_called() {
+    // mov rax, rdx; call [first import]; ret
+    let code = [0x48, 0x8B, 0xC2, 0xFF, 0x15, 0x77, 0xFF, 0xFF, 0xFF, 0xC3];
+    let mut program = Program::read(code_file(Kind::Bits64, &code)).unwrap();
+    program.load_config.dispatches = vec![0x1080];
+    assert_eq!(rust_of(&program)[1], "  return call(rdx)();");
+
+    // push 7; mov ecx, esi; call [first import]; call esi; ret
+    let code = [
+        0x6A, 0x07, 0x8B, 0xCE, 0xFF, 0x15, 0x80, 0x10, 0x40, 0, 0xFF, 0xD6, 0xC3,
+    ];
+    let mut program = Program::read(code_file(Kind::Bits32, &code)).unwrap();
+    program.load_config.checks = vec![0x1080];
+    let lines = rust_of(&program);
+    assert!(lines.contains(&"  Open(esi);".to_string()), "{lines:#?}");
+    assert!(
+        lines.contains(&"  return call(esi)(7);".to_string()),
+        "{lines:#?}"
+    );
+}
+
+/// So many arguments are compared.
+const MOST_PUSHED: u128 = 60;
+
+/// The same for 32-bit programs: with values on the stack, and functions that remove them or not.
+fn invent_code_32(numbers: &mut Numbers) -> Vec<u8> {
+    let mut code = vec![0x83, 0xEC, 0x10]; // sub esp, 10
+    while code.len() < 0xD8 {
+        let place = numbers.below(8) as u8;
+        let other = numbers.below(8) as u8;
+        let near = numbers.below(12) as u8 * 4;
+        // The stack pointer only changes in ways that compilers use.
+        if place == 4 || other == 4 {
+            continue;
+        }
+        let call = |code: &mut Vec<u8>, target: u8| {
+            let distance = i32::from(target) - code.len() as i32 - 5;
+            code.push(0xE8);
+            code.extend(distance.to_le_bytes());
+        };
+        match numbers.below(20) {
+            0..4 => code.push(0x50 + place),
+            4..6 => code.extend([0x6A, near]),
+            6..8 => code.push(0x58 + place),
+            8 => code.extend([0xFF, 0x15, 0x80, 0x10, 0x40, 0]), // Sleep, one argument
+            9 => call(&mut code, 0xF0),                          // two arguments
+            10 => {
+                call(&mut code, 0xF4);
+                code.extend([0x83, 0xC4, numbers.below(4) as u8 * 4]);
+            }
+            11 => {
+                call(&mut code, 0xF4);
+                code.extend([0x59].repeat(numbers.below(3) as usize));
+                // Compilers do not use what they take away like this.
+                code.extend([0x31, 0xC9]); // xor ecx, ecx
+            }
+            12 => code.extend([0x89, 0x44 | place << 3, 0x24, near]),
+            13 => code.extend([0x8B, 0x44 | place << 3, 0x24, near]),
+            14 => code.extend([0x70 + numbers.below(16) as u8, near.wrapping_sub(20)]),
+            15 => code.extend([0xFF, 0x70 | place, near]), // push [place+near]
+            _ => {
+                let opcodes = [0x01, 0x03, 0x29, 0x31, 0x21, 0x39, 0x85, 0x89, 0x8B];
+                code.extend([*numbers.pick(&opcodes), 0xC0 | place << 3 | other]);
+            }
+        }
+    }
+    code.push(0xC3);
+    code.resize(0xF0, 0xCC);
+    code.extend([0xC2, 0x08, 0x00, 0xCC, 0xC3]);
+    code
+}
+
+#[test]
+fn simple_32_bit_code_does_the_same_as_before() {
+    let mut numbers = Numbers(7);
+    let (mut events, mut calls, mut found, mut pushes) = (0, 0, 0, [0, 0]);
+    for round in 0..1_500 {
+        let code = invent_code_32(&mut numbers);
+        let mut program = Program::read(code_file(Kind::Bits32, &code)).unwrap();
+        program.set_name(0x1080, Some("Sleep".to_string()));
+        let listing = list_function(&program, program.code.functions[0]);
+        let blocks = lift(&program, &listing, &|address| {
+            count_stack_arguments(&program, address)
+        });
+        let ways: Vec<Ways> = listing
+            .blocks
+            .iter()
+            .map(|block| block.ways.iter().map(|way| way.to).collect())
+            .collect();
+        let order = reached(&ways);
+        let mut flow = Flow {
+            blocks: blocks.clone(),
+            ways: &ways,
+            order: &order,
+            is_64_bit: false,
+            shown: HashSet::new(),
+        };
+        flow.simplify();
+
+        let steps = |blocks: &[Block]| {
+            let steps = blocks.iter().flat_map(|block| &block.steps);
+            steps.cloned().collect::<Vec<_>>()
+        };
+        let is_push = |step: &&Step| matches!(step.action, Action::Push(_));
+        pushes[0] += steps(&blocks).iter().filter(is_push).count();
+        pushes[1] += steps(&flow.blocks).iter().filter(is_push).count();
+        let is_event = |step: &&Step| !matches!(step.action, Action::Set(..) | Action::Pop(_));
+        let steps = steps(&flow.blocks);
+        let kept: Vec<u32> = steps.iter().filter(is_event).map(|s| s.address).collect();
+
+        for seed in 0..4 {
+            let mut plain = Machine::new(round * 100 + seed);
+            for register in &mut plain.registers[..16] {
+                *register &= 0xFFFF_FFFF;
+            }
+            plain.sees_stack = true;
+            let mut short = Machine::new(0);
+            short.registers = plain.registers;
+            plain.run(&blocks, &ways);
+            short.run(&flow.blocks, &ways);
+            let plain = plain.seen.iter().filter(|seen| kept.contains(&seen.0));
+            let plain: Vec<_> = plain.collect();
+            let text = || describe(&program, &listing);
+            let places = |seen: &mut dyn Iterator<Item = u32>| {
+                seen.map(|place| format!("{place:x}"))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            };
+            let long = places(&mut plain.iter().map(|seen| seen.0));
+            let few = places(&mut short.seen.iter().map(|seen| seen.0));
+            assert!(long == few, "round {round}:\n{long}\n{few}\n{}", text());
+            for (plain, short) in plain.iter().zip(&short.seen) {
+                let (long, short) = (&plain.1, &short.1);
+                assert!(
+                    long.starts_with(short),
+                    "round {round}, {:#x}: {long:?} {short:?} {}",
+                    plain.0,
+                    text()
+                );
+                calls += usize::from(long.len() == MOST_PUSHED as usize);
+                found += usize::from(long.len() == MOST_PUSHED as usize && short.len() < 7);
+            }
+            events += plain.len();
+        }
+    }
+    assert!(events > 30_000, "{events}");
+    assert!(found > calls / 2, "{found} of {calls}");
+    assert!(pushes[1] < pushes[0] / 2, "{pushes:?}");
+}
+
+#[test]
+fn a_constant_can_go_over_the_stack() {
+    // push 5; pop eax; ret
+    let lines = rust(Kind::Bits32, &[0x6A, 0x05, 0x58, 0xC3]);
+    assert_eq!(lines[1], "  return 5;");
+}
+
+#[test]
+fn arguments_can_come_from_two_blocks() {
+    let code = [
+        0x85, 0xC0, // 1100: test eax, eax
+        0x74, 0x04, // 1102: je 1108
+        0x6A, 0x01, // 1104: push 1
+        0xEB, 0x02, // 1106: jmp 110A
+        0x6A, 0x02, // 1108: push 2
+        0xFF, 0x15, 0x80, 0x10, 0x40, 0, // 110A: call [first import]
+        0xC3,
+    ];
+    let lines = rust_with(Kind::Bits32, &code, "Sleep");
+    for line in ["local_4 = 1;", "local_4 = 2;", "return Sleep(local_4);"] {
+        assert!(lines.iter().any(|l| l.trim() == line), "{lines:#?}");
+    }
+}
+
+#[test]
+fn a_function_gets_only_the_arguments_that_it_looks_at() {
+    let code = [
+        0x6A, 0x07, // 1100: push 7
+        0xE8, 0x09, 0, 0, 0, // 1102: call 1110
+        0xFF, 0x15, 0x80, 0x10, 0x40, 0, // 1107: call [first import]
+        0xC3, 0xCC, 0xCC, // 110D: ret
+        0x31, 0xC0, 0xC3, // 1110: xor eax, eax; ret
+    ];
+    let lines = rust_with(Kind::Bits32, &code, "Sleep");
+    assert!(lines[1].ends_with("();"), "{lines:#?}");
+    assert_eq!(lines[2], "  return Sleep(7);");
 }

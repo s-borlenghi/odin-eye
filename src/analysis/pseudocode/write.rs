@@ -137,7 +137,8 @@ impl<'a> Writer<'a> {
 
     /// Where the stack ends is only of interest if something is calculated with it.
     fn is_hidden(&self, step: &Step) -> bool {
-        moves_stack(step) && !self.shows_stack
+        let is_known = matches!(step.action, Action::Set(_, Value::Stack(_)));
+        moves_stack(step) && (!self.shows_stack || is_known)
     }
 
     fn write_block(&mut self, block: usize) {
@@ -411,7 +412,10 @@ impl<'a> Writer<'a> {
                 self.set(&name, *size, value, &part_of(*place, *shift, *size))
             }
             Action::Set(Variable::Register(place), value) => {
-                let size = value.size().max(4);
+                let mut size = value.size().max(4);
+                if *place < XMM0 {
+                    size = size.min(self.program.header.kind.address_size() as u8);
+                }
                 self.set(
                     &register_name(*place, size),
                     size,

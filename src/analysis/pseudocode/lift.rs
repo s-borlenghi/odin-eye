@@ -93,8 +93,9 @@ enum Decider {
     Unknown,
 }
 
-/// Translates all blocks of a function. O(n) steps for n instructions.
-pub fn lift(program: &Program, listing: &Listing) -> Vec<Block> {
+/// Translates all blocks of a function. O(n) steps for n instructions. `count`: how many arguments
+/// a function looks at, if nothing else tells how many it takes.
+pub fn lift(program: &Program, listing: &Listing, count: &dyn Fn(u32) -> Option<u8>) -> Vec<Block> {
     let mut lifter = Lifter {
         program,
         word: program.header.kind.address_size() as u8,
@@ -103,6 +104,7 @@ pub fn lift(program: &Program, listing: &Listing) -> Vec<Block> {
         address: 0,
         answered: HashSet::new(),
         habits: HashMap::new(),
+        count,
     };
     let lines = listing.lines.iter();
     let instructions: Vec<Option<Instruction>> = lines
@@ -351,6 +353,7 @@ struct Lifter<'a> {
     answered: HashSet<u32>,
     /// What is known about the functions that are called.
     habits: HashMap<u32, (Option<u8>, Stack)>,
+    count: &'a dyn Fn(u32) -> Option<u8>,
 }
 
 impl Lifter<'_> {
@@ -362,6 +365,10 @@ impl Lifter<'_> {
     }
 
     fn set(&mut self, place: u8, value: Value) {
+        // Windows functions start with `mov edi, edi`, which does nothing in 32-bit programs.
+        if self.word == 4 && value == cut(4, register(place)) {
+            return;
+        }
         self.add(Action::Set(Variable::Register(place), value));
     }
 
@@ -439,12 +446,30 @@ impl Lifter<'_> {
     }
 
     fn target(&mut self, instruction: &Instruction) -> Option<Target> {
+        if self.leads_to_dispatch(instruction) {
+            return Some(Target::Value(self.word(RAX)));
+        }
         match self.near_targets(instruction) {
             Some((address, is_direct)) if is_direct || self.program.name_of(address).is_some() => {
                 Some(Target::Place(address))
             }
             _ => self.value(instruction, 0).map(Target::Value),
         }
+    }
+
+    /// Windows can check where a call goes to before it happens. Then the real target is in a
+    /// register.
+    fn leads_to_dispatch(&self, instruction: &Instruction) -> bool {
+        self.near_targets(instruction).is_some_and(|(address, _)| {
+            let place = behind_jumps(self.program, address);
+            self.program.load_config.dispatches.contains(&place)
+        })
+    }
+
+    /// This only checks the address in `rcx` and changes nothing.
+    fn is_check(&self, target: &Target) -> bool {
+        matches!(*target, Target::Place(address)
+            if self.program.load_config.checks.contains(&behind_jumps(self.program, address)))
     }
 
     /// How many arguments a function takes, and what it does with the stack.
@@ -471,7 +496,11 @@ impl Lifter<'_> {
     /// A jump out of the function, or to a place that is not known.
     fn jump_away(&mut self, instruction: &Instruction, text: &dyn Fn() -> String) {
         match self.target(instruction) {
-            Some(target @ Target::Place(_)) => {
+            None => self.raw(instruction, text()),
+            Some(Target::Value(value)) if !self.leads_to_dispatch(instruction) => {
+                self.add(Action::Jump(value));
+            }
+            Some(target) => {
                 let (count, stack) = self.habits(&target);
                 self.add(Action::Call {
                     count,
@@ -483,8 +512,6 @@ impl Lifter<'_> {
                 });
                 self.add(Action::Return(self.result()));
             }
-            Some(Target::Value(value)) => self.add(Action::Jump(value)),
-            None => self.raw(instruction, text()),
         }
     }
 
@@ -502,8 +529,30 @@ impl Lifter<'_> {
                     && next.op1_register() == Register::RAX
             });
         match self.target(instruction) {
+            Some(target) if self.is_check(&target) => self.add(Action::Call {
+                count: Some(1),
+                stack: Stack::Cleans(0),
+                target,
+                arguments: vec![self.word(RCX)],
+                keeps_all: true,
+                has_result: false,
+            }),
             Some(target) => {
-                let (count, stack) = self.habits(&target);
+                let (mut count, stack) = self.habits(&target);
+                // After most calls the program removes the arguments, and that tells how many.
+                let is_cleaned = next.is_some_and(|next| {
+                    let to = next.op0_register();
+                    match next.mnemonic() {
+                        Mnemonic::Add => to == Register::ESP,
+                        Mnemonic::Pop => to == Register::ECX,
+                        _ => false,
+                    }
+                });
+                if let (None, Stack::Cleans(0), Target::Place(address), false) =
+                    (count, stack, &target, is_cleaned)
+                {
+                    count = (self.count)(*address);
+                }
                 self.add(Action::Call {
                     count,
                     stack,

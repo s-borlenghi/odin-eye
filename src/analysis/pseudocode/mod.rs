@@ -8,9 +8,13 @@
 //! Types are not known, and the arguments of calls are guesses. What cannot be translated is shown
 //! as `asm!`, so nothing is left out silently.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+
 mod arguments;
 mod flow;
 mod lift;
+mod pushes;
 mod stack;
 mod structure;
 mod value;
@@ -21,11 +25,13 @@ use lift::{Action, has_register_arguments, lift};
 use structure::{Ways, build, reached};
 use write::Writer;
 
-use super::{Function, Program, list_function};
+use super::{Function, Listing, Program, list_function};
 
 /// The tree is built by functions that call themselves, and each call takes memory.
 const MOST_BLOCKS: usize = 500;
 const MOST_NAMED_BLOCKS: usize = 20;
+/// In longer functions the arguments are not counted for those that call them.
+const LONGEST_COUNTED: u32 = 20_000;
 
 #[derive(Debug, PartialEq)]
 pub struct RustLine {
@@ -39,27 +45,20 @@ pub struct RustLine {
 /// Writes a function as Rust.
 pub fn write_rust(program: &Program, function: Function) -> Vec<RustLine> {
     let listing = list_function(program, function);
-    let blocks = lift(program, &listing);
-    let mut ways: Vec<Ways> = listing
-        .blocks
-        .iter()
-        .map(|block| block.ways.iter().map(|way| way.to).collect())
-        .collect();
-    add_cases(&blocks, &mut ways);
-    for (block, ways) in listing.blocks.iter().zip(&mut ways) {
-        let jump = listing.lines[block.end - 1].address;
-        // Two ways would mean yes and no. The same way twice does no harm.
-        if ways.len() == 2 && program.code.switch_at(jump).is_some() {
-            ways.push(ways[1]);
-        }
-    }
-
+    let counts = RefCell::new(HashMap::new());
+    let blocks = lift(program, &listing, &|address| {
+        let mut counts = counts.borrow_mut();
+        let count = counts.entry(address);
+        *count.or_insert_with(|| count_stack_arguments(program, address))
+    });
+    let ways = ways_of(program, &listing, &blocks);
     let order = reached(&ways);
     let mut flow = Flow {
         blocks,
         ways: &ways,
         order: &order,
         is_64_bit: has_register_arguments(program),
+        shown: Default::default(),
     };
     flow.simplify();
 
@@ -104,6 +103,44 @@ pub fn write_rust(program: &Program, function: Function) -> Vec<RustLine> {
     writer.depth = 0;
     writer.add("}");
     writer.lines
+}
+
+fn ways_of(program: &Program, listing: &Listing, blocks: &[lift::Block]) -> Vec<Ways> {
+    let mut ways: Vec<Ways> = listing
+        .blocks
+        .iter()
+        .map(|block| block.ways.iter().map(|way| way.to).collect())
+        .collect();
+    add_cases(blocks, &mut ways);
+    for (block, ways) in listing.blocks.iter().zip(&mut ways) {
+        let jump = listing.lines[block.end - 1].address;
+        // Two ways would mean yes and no. The same way twice does no harm.
+        if ways.len() == 2 && program.code.switch_at(jump).is_some() {
+            ways.push(ways[1]);
+        }
+    }
+    ways
+}
+
+/// How many arguments on the stack a function of a 32-bit program looks at.
+fn count_stack_arguments(program: &Program, address: u32) -> Option<u8> {
+    let function = program.code.function_at(address)?;
+    if function.start != address || function.end - function.start > LONGEST_COUNTED {
+        return None;
+    }
+    let listing = list_function(program, function);
+    // Here it is not asked again how many arguments other functions look at, so this ends.
+    let blocks = lift(program, &listing, &|_| None);
+    let ways = ways_of(program, &listing, &blocks);
+    let order = reached(&ways);
+    let flow = Flow {
+        blocks,
+        ways: &ways,
+        order: &order,
+        is_64_bit: false,
+        shown: Default::default(),
+    };
+    flow.count_stack_arguments()
 }
 
 /// If there is one jump through a table, the blocks that nothing else leads to are its cases.
