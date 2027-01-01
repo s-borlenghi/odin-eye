@@ -1,11 +1,9 @@
 //! Shows the machine code of one function, and the ways through it.
 
-use iced_x86::{
-    FlowControl, Formatter, FormatterOutput, FormatterTextKind, Instruction, IntelFormatter,
-};
+use iced_x86::{Formatter, FormatterOutput, FormatterTextKind, Instruction, IntelFormatter};
 
-use super::code::{Function, decoder, targets};
-use super::{Program, ReferenceKind};
+use super::Program;
+use super::code::{Function, decoder, ends_way, targets};
 
 const MOST_LINES: usize = 20_000;
 const LONGEST_NOTE: usize = 120;
@@ -75,7 +73,8 @@ pub struct Listing {
 
 /// How a line goes on.
 struct Flow {
-    target: Option<u32>,
+    /// Several for a `switch`.
+    targets: Vec<u32>,
     goes_on: bool,
 }
 
@@ -109,7 +108,7 @@ pub fn list_function(program: &Program, function: Function) -> Listing {
             let size = data_size(program, address, bytes.len());
             lines.push(data_line(address, &bytes[..size]));
             flows.push(Flow {
-                target: None,
+                targets: Vec::new(),
                 goes_on: false,
             });
             address += size as u32;
@@ -125,27 +124,17 @@ pub fn list_function(program: &Program, function: Function) -> Listing {
             target: None,
             note: None,
         };
-        let mut jump = None;
-        for (target, kind) in targets(&instruction, header.image_base, header.kind) {
+        for (target, _) in targets(&instruction, header.image_base, header.kind) {
             if program.name_of(target).is_none() && program.layout.position_of(target).is_none() {
                 continue;
-            }
-            if kind == ReferenceKind::Jump {
-                jump = Some(target);
             }
             line.target = line.target.or(Some(target));
             line.note = line.note.or_else(|| note_for(program, target));
         }
         formatter.format(&instruction, &mut Parts(&mut line.parts));
         flows.push(Flow {
-            target: jump,
-            goes_on: !matches!(
-                instruction.flow_control(),
-                FlowControl::UnconditionalBranch
-                    | FlowControl::IndirectBranch
-                    | FlowControl::Return
-                    | FlowControl::Exception
-            ),
+            targets: program.code.jumps_from(address).collect(),
+            goes_on: !ends_way(&instruction),
         });
         address += line.size;
         lines.push(line);
@@ -208,10 +197,10 @@ fn find_blocks(lines: &[Line], flows: &[Flow]) -> Vec<Block> {
     let mut is_first = vec![false; lines.len()];
     for (place, flow) in flows.iter().enumerate() {
         is_first[place] |= place == 0;
-        if let Some(target) = flow.target.and_then(line_at) {
+        for target in flow.targets.iter().copied().filter_map(line_at) {
             is_first[target] = true;
         }
-        if (flow.target.is_some() || !flow.goes_on) && place + 1 < lines.len() {
+        if (!flow.targets.is_empty() || !flow.goes_on) && place + 1 < lines.len() {
             is_first[place + 1] = true;
         }
     }
@@ -223,7 +212,8 @@ fn find_blocks(lines: &[Line], flows: &[Flow]) -> Vec<Block> {
         let end = firsts.get(place + 1).copied().unwrap_or(lines.len());
         let flow = &flows[end - 1];
         let mut ways = Vec::new();
-        if let Some(to) = flow.target.and_then(line_at).and_then(block_at) {
+        let targets = flow.targets.iter().copied();
+        for to in targets.filter_map(line_at).filter_map(block_at) {
             let kind = if flow.goes_on {
                 WayKind::Yes
             } else {
@@ -232,7 +222,7 @@ fn find_blocks(lines: &[Line], flows: &[Flow]) -> Vec<Block> {
             ways.push(Way { to, kind });
         }
         if flow.goes_on && end < lines.len() {
-            let kind = if flow.target.is_some() {
+            let kind = if !flow.targets.is_empty() {
                 WayKind::No
             } else {
                 WayKind::Next
@@ -310,6 +300,15 @@ mod tests {
                 vec![way(0, WayKind::Jump)]
             ]
         );
+    }
+
+    #[test]
+    fn nothing_goes_on_after_a_stop() {
+        // je 1103; int3; ret
+        let program = Program::read(code_file(Kind::Bits64, &[0x74, 0x01, 0xCC, 0xC3])).unwrap();
+        let listing = list_function(&program, program.code.functions[0]);
+        assert_eq!(listing.blocks.len(), 3);
+        assert!(listing.blocks[1].ways.is_empty());
     }
 
     #[test]

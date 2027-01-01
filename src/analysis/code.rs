@@ -2,8 +2,8 @@
 //!
 //! 64-bit programs have a table of their functions. Everything else is found by following the
 //! code: from the start address, the exports, the addresses that stand in data, and each call that
-//! is seen on the way. A map with one bit for each byte of code remembers what was read, so no
-//! instruction is read twice: O(n).
+//! is seen on the way. Then the gaps are searched for code that only unusual ways lead to. Maps with
+//! one bit for each byte of code remember what was read, so no instruction is followed twice: O(n).
 
 use std::collections::HashSet;
 
@@ -19,6 +19,13 @@ const MOST_FUNCTIONS: usize = 1_000_000;
 // Limits for the address tables of `switch`: for one of them, and for the whole file.
 const LONGEST_JUMP_TABLE: usize = 1024;
 const MOST_TABLE_ENTRIES: usize = 4_000_000;
+/// How far back from a jump the instructions are kept that prepare it.
+const KEPT: usize = 16;
+
+/// So many good instructions in a row are code, also without an end.
+const ENOUGH_INSTRUCTIONS: usize = 200;
+/// A section where so many places in the gaps are no code is probably packed.
+const MOST_MISSES: usize = 32;
 
 #[derive(Debug, PartialEq, Clone, Copy)]
 pub struct Function {
@@ -58,29 +65,52 @@ pub struct Code {
     ranges: Vec<Range>,
 }
 
-/// A section with code, and which of its bytes are the start of an instruction.
+/// A section with code. The maps have one bit for each byte.
 #[derive(Debug)]
 struct Range {
     address: u32,
     position: usize,
     size: u32,
+    /// The first bytes of instructions.
     starts: Vec<u64>,
+    /// All bytes that are known: instructions and tables.
+    known: Vec<u64>,
 }
 
 impl Range {
-    fn is_start(&self, address: u32) -> bool {
-        let place = (address - self.address) as usize;
-        self.starts[place / 64] >> (place % 64) & 1 == 1
+    fn end(&self) -> u32 {
+        self.address + self.size
     }
 
-    /// Marks a start. `false` if it was marked before.
-    fn mark(&mut self, address: u32) -> bool {
-        let place = (address - self.address) as usize;
-        let bit = 1 << (place % 64);
-        let is_new = self.starts[place / 64] & bit == 0;
-        self.starts[place / 64] |= bit;
-        is_new
+    fn is_start(&self, address: u32) -> bool {
+        has_bit(&self.starts, address - self.address)
     }
+
+    fn is_known(&self, address: u32) -> bool {
+        has_bit(&self.known, address - self.address)
+    }
+
+    /// Marks an instruction. `false` if it was marked before.
+    fn mark(&mut self, address: u32, size: usize) -> bool {
+        if self.is_start(address) {
+            return false;
+        }
+        let place = (address - self.address) as usize;
+        self.starts[place / 64] |= 1 << (place % 64);
+        self.mark_known(address, size);
+        true
+    }
+
+    fn mark_known(&mut self, address: u32, size: usize) {
+        let first = (address - self.address) as usize;
+        for place in first..(first + size).min(self.size as usize) {
+            self.known[place / 64] |= 1 << (place % 64);
+        }
+    }
+}
+
+fn has_bit(map: &[u64], place: u32) -> bool {
+    map[place as usize / 64] >> (place % 64) & 1 == 1
 }
 
 impl Code {
@@ -103,6 +133,14 @@ impl Code {
         let first = self.from_order.partition_point(|r| r.from < start);
         let after = self.from_order.partition_point(|r| r.from < end);
         &self.from_order[first..after.max(first)]
+    }
+
+    /// Where a jump can lead. For a `switch` these are all of its cases that were found.
+    pub fn jumps_from(&self, address: u32) -> impl Iterator<Item = u32> {
+        let references = self.references_from(address, address.saturating_add(1));
+        let jumps = references.iter();
+        let jumps = jumps.filter(|reference| reference.kind == ReferenceKind::Jump);
+        jumps.map(|reference| reference.to)
     }
 
     /// Whether an instruction was found that starts here.
@@ -137,11 +175,11 @@ pub fn read_code(
     if !is_readable(header) {
         return Code::default();
     }
-    let mut reader = Reader::new(bytes, header, sections);
+    let mut reader = Reader::new(bytes, header, sections, layout);
 
     let table = read_function_table(bytes, header, layout);
     reader.known = table.iter().map(|entry| entry.start).collect();
-    let mut functions: Vec<Function> = table
+    reader.table = table
         .iter()
         .filter(|entry| find_range(&reader.ranges, entry.start).is_some())
         .map(|entry| Function {
@@ -150,8 +188,8 @@ pub fn read_code(
             is_part: entry.is_part,
         })
         .collect();
-    let table = functions.clone();
-    for function in &table {
+    for place in 0..reader.table.len() {
+        let function = reader.table[place];
         reader.read_all(function.start, function.end);
     }
 
@@ -162,66 +200,223 @@ pub fn read_code(
         reader.open.push(export.address);
     }
     for place in read_relocations(bytes, header, layout) {
-        reader.note_address_in_data(place, layout);
+        reader.note_address_in_data(place);
     }
+    reader.follow_open();
+    reader.search_gaps();
 
-    while let Some(start) = reader.open.pop() {
-        let in_table = table.partition_point(|f| f.start <= start);
-        let in_table = table[..in_table].last().is_some_and(|f| start < f.end);
-        if in_table || find_range(&reader.ranges, start).is_none() || !reader.known.insert(start) {
-            continue;
-        }
-        if functions.len() == MOST_FUNCTIONS {
-            break;
-        }
-        functions.push(Function {
-            start,
-            end: reader.follow(start),
-            is_part: false,
-        });
-    }
-
-    functions.sort_by_key(|function| function.start);
-    end_before_the_next(&mut functions);
-
-    let mut to_order = reader.references;
-    let mut from_order = to_order.clone();
+    let mut to_order = std::mem::take(&mut reader.references);
     to_order.sort_unstable();
+    to_order.dedup();
+    let mut from_order = to_order.clone();
     from_order.sort_unstable_by_key(|reference| (reference.from, reference.to));
-    Code {
-        functions,
+    let mut code = Code {
+        functions: std::mem::take(&mut reader.table),
         to_order,
         from_order,
-        ranges: reader.ranges,
+        ranges: std::mem::take(&mut reader.ranges),
+    };
+    let measurer = Measurer {
+        bytes,
+        kind: header.kind,
+        image_base: header.image_base,
+    };
+    code.functions = measurer.find_ends(&code, &reader.starts);
+    code
+}
+
+/// Finds where the functions end that are in no table.
+struct Measurer<'a> {
+    bytes: &'a [u8],
+    kind: Kind,
+    image_base: u64,
+}
+
+impl Measurer<'_> {
+    /// All functions, sorted by their start. `starts` are those that are not in the table.
+    fn find_ends(&self, code: &Code, starts: &[u32]) -> Vec<Function> {
+        let mut functions = code.functions.clone();
+        functions.extend(starts.iter().map(|&start| Function {
+            start,
+            end: 0,
+            is_part: false,
+        }));
+        functions.sort_by_key(|function| function.start);
+        for place in 0..functions.len() {
+            let next = functions.get(place + 1).map_or(u32::MAX, |f| f.start);
+            let function = &mut functions[place];
+            if function.end == 0 {
+                function.end = self.end_of(code, function.start, next);
+            }
+        }
+
+        // What is left is only reached by a jump: another function that is called at the very end,
+        // or a part that the compiler moved away.
+        let mut parts: Vec<Function> = Vec::new();
+        for (place, reference) in code.to_order.iter().enumerate() {
+            let start = reference.to;
+            if reference.kind != ReferenceKind::Jump
+                || place > 0 && code.to_order[place - 1].to == start
+                || !code.is_instruction(start)
+                || parts.last().is_some_and(|part| start < part.end)
+            {
+                continue;
+            }
+            let after = functions.partition_point(|function| function.start <= start);
+            if functions[..after].last().is_some_and(|f| start < f.end) {
+                continue;
+            }
+            if functions.len() + parts.len() >= MOST_FUNCTIONS {
+                break;
+            }
+            let next = functions.get(after).map_or(u32::MAX, |f| f.start);
+            let mut jumps = code.references_to(start).iter();
+            let is_part = jumps.all(|jump| self.is_conditional(code, jump.from));
+            parts.push(Function {
+                start,
+                end: self.end_of(code, start, next),
+                is_part,
+            });
+        }
+        functions.append(&mut parts);
+        functions.sort_by_key(|function| function.start);
+        functions
+    }
+
+    fn read(&self, code: &Code, address: u32) -> Option<Instruction> {
+        let range = &code.ranges[find_range(&code.ranges, address)?];
+        let is_start = range.is_start(address);
+        is_start
+            .then(|| decoder_at(self.bytes, self.kind, self.image_base, range, address).decode())
+    }
+
+    fn is_conditional(&self, code: &Code, address: u32) -> bool {
+        self.read(code, address)
+            .is_some_and(|i| i.flow_control() == FlowControl::ConditionalBranch)
+    }
+
+    /// Reads from the start as long as something before leads on, at most until `next`.
+    fn end_of(&self, code: &Code, start: u32, next: u32) -> u32 {
+        let Some(place) = find_range(&code.ranges, start) else {
+            return start + 1;
+        };
+        let range = &code.ranges[place];
+        let next = next.min(range.end());
+        // The furthest address that something leads to.
+        let mut wanted = start;
+        // The same, but only for the cases of a `switch`: they surely belong to the function.
+        let mut last_case = start;
+        let mut end = start + 1;
+        let mut address = start;
+        let mut decoder = decoder_at(self.bytes, self.kind, self.image_base, range, start);
+        while address <= wanted && address < next {
+            if !range.is_start(address) {
+                // Between functions there is filling. Inside of them there can be tables.
+                let position = range.position + (address - range.address) as usize;
+                if self.bytes[position] == 0xCC && !range.is_known(address) && address > last_case {
+                    break;
+                }
+                address += 1;
+                continue;
+            }
+            let position = (address - range.address) as usize + range.position;
+            let begin = decoder_start(range, start);
+            if decoder.set_position(position - begin).is_err() {
+                break;
+            }
+            decoder.set_ip(self.image_base.wrapping_add(address.into()));
+            let instruction = decoder.decode();
+            let is_end = ends_way(&instruction);
+            if !matches!(
+                instruction.flow_control(),
+                FlowControl::Next | FlowControl::Call | FlowControl::IndirectCall
+            ) {
+                let inside = code.jumps_from(address).filter(|&to| to < next);
+                wanted = wanted.max(inside.max().unwrap_or(0));
+                if instruction.flow_control() == FlowControl::IndirectBranch {
+                    last_case = last_case.max(wanted);
+                }
+            }
+            address += (instruction.len() as u32).max(1);
+            end = address;
+            if !is_end {
+                wanted = wanted.max(address);
+            }
+        }
+        end.min(next).max(start + 1)
     }
 }
 
-/// Followed code can run into the next function. A function that starts in the middle of another
-/// one gets the rest of it.
-fn end_before_the_next(functions: &mut [Function]) {
-    let mut reached = 0;
-    for place in 0..functions.len() {
-        let next = functions.get(place + 1).map_or(u32::MAX, |f| f.start);
-        let function = &mut functions[place];
-        reached = reached.max(function.end);
-        function.end = reached.min(next).max(function.start + 1);
+/// Whether the program never goes on with the next instruction.
+pub(super) fn ends_way(instruction: &Instruction) -> bool {
+    match instruction.flow_control() {
+        FlowControl::UnconditionalBranch
+        | FlowControl::IndirectBranch
+        | FlowControl::Return
+        | FlowControl::Exception => true,
+        // `int3` stands behind calls that never come back, and `int 0x29` ends the program.
+        FlowControl::Interrupt => {
+            instruction.mnemonic() == Mnemonic::Int3
+                || instruction.mnemonic() == Mnemonic::Int && instruction.immediate8() == 0x29
+        }
+        _ => false,
     }
 }
 
 struct Reader<'a> {
     bytes: &'a [u8],
+    layout: &'a Layout,
     kind: Kind,
     image_base: u64,
     ranges: Vec<Range>,
     references: Vec<Reference>,
+    /// The functions of the table, sorted.
+    table: Vec<Function>,
+    /// The other functions.
+    starts: Vec<u32>,
     /// Where functions seem to start, still to be read.
     open: Vec<u32>,
     known: HashSet<u32>,
+    /// Code whose address is taken, but that does not look like a function.
+    pointed: HashSet<u32>,
     table_entries: usize,
 }
 
+/// The cases of a `switch`.
+struct Cases {
+    targets: Vec<u32>,
+    /// The tables that stand between the code: where, and how many bytes.
+    tables: Vec<(u32, usize)>,
+}
+
+/// The last instructions before the current one.
+struct Recent {
+    instructions: [Instruction; KEPT],
+    count: usize,
+}
+
+impl Recent {
+    fn new() -> Recent {
+        Recent {
+            instructions: [Instruction::default(); KEPT],
+            count: 0,
+        }
+    }
+
+    fn add(&mut self, instruction: Instruction) {
+        self.instructions[self.count % KEPT] = instruction;
+        self.count += 1;
+    }
+
+    /// The nearest one first.
+    fn back(&self) -> impl Iterator<Item = &Instruction> + Clone {
+        let places = self.count.saturating_sub(KEPT)..self.count;
+        places.rev().map(|place| &self.instructions[place % KEPT])
+    }
+}
+
 impl<'a> Reader<'a> {
-    fn new(bytes: &'a [u8], header: &Header, sections: &[Section]) -> Self {
+    fn new(bytes: &'a [u8], header: &Header, sections: &[Section], layout: &'a Layout) -> Self {
         let mut ranges = Vec::new();
         // Real sections do not share their bytes. Many that do would mean reading them each time.
         let mut left = bytes.len();
@@ -239,6 +434,7 @@ impl<'a> Reader<'a> {
                 position,
                 size: size as u32,
                 starts: vec![0; size.div_ceil(64)],
+                known: vec![0; size.div_ceil(64)],
             });
         }
         ranges.sort_by_key(|range| range.address);
@@ -251,62 +447,95 @@ impl<'a> Reader<'a> {
 
         Reader {
             bytes,
+            layout,
             kind: header.kind,
             image_base: header.image_base,
             ranges,
             references: Vec::new(),
+            table: Vec::new(),
+            starts: Vec::new(),
             open: Vec::new(),
             known: HashSet::new(),
+            pointed: HashSet::new(),
             table_entries: 0,
         }
     }
 
-    /// Reads one instruction after the other.
+    /// Reads one instruction after the other, without the tables between them.
     fn read_all(&mut self, start: u32, end: u32) {
         let Some(place) = find_range(&self.ranges, start) else {
             return;
         };
-        let mut decoder = decoder_at(
-            self.bytes,
-            self.kind,
-            self.image_base,
-            &self.ranges[place],
-            start,
-        );
+        let mut decoder = self.decoder_at(place, start);
+        let mut recent = Recent::new();
+        let mut tables: Vec<(u32, usize)> = Vec::new();
         let mut address = start;
         while address < end && decoder.can_decode() {
-            let instruction = decoder.decode();
-            if !instruction.is_invalid() && self.ranges[place].mark(address) {
-                self.note(address, &instruction);
+            let table = tables.iter().find(|&&(table, _)| table == address);
+            if let Some(&(_, size)) = table {
+                let Some(next) = address.checked_add(size as u32) else {
+                    break;
+                };
+                if next >= end.min(self.ranges[place].end()) {
+                    break;
+                }
+                address = next;
+                decoder = self.decoder_at(place, address);
+                continue;
             }
-            address += instruction.len() as u32;
+            let instruction = decoder.decode();
+            let size = instruction.len();
+            if !instruction.is_invalid() && self.ranges[place].mark(address, size) {
+                self.note(address, &instruction);
+                if instruction.flow_control() == FlowControl::IndirectBranch
+                    && let Some(cases) = self.read_cases(&instruction, &recent, (start, end))
+                {
+                    self.note_cases(address, &cases);
+                    tables.extend(cases.tables);
+                }
+            }
+            recent.add(instruction);
+            address += size as u32;
         }
     }
 
-    /// Reads a function by following its jumps. Returns the end of the code that was reached.
-    fn follow(&mut self, start: u32) -> u32 {
-        let mut reached = start + 1;
+    /// Reads all functions that are waiting, and those that they lead to.
+    fn follow_open(&mut self) {
+        while let Some(start) = self.open.pop() {
+            let in_table = self.table.partition_point(|f| f.start <= start);
+            let in_table = self.table[..in_table].last();
+            if in_table.is_some_and(|f| start < f.end)
+                || find_range(&self.ranges, start).is_none()
+                || !self.known.insert(start)
+            {
+                continue;
+            }
+            if self.starts.len() + self.table.len() >= MOST_FUNCTIONS {
+                self.open.clear();
+                break;
+            }
+            self.starts.push(start);
+            self.follow(start);
+        }
+    }
+
+    /// Reads a function by following its jumps.
+    fn follow(&mut self, start: u32) {
         let mut branches = vec![start];
         while let Some(branch) = branches.pop() {
             let Some(place) = find_range(&self.ranges, branch) else {
                 continue;
             };
-            let mut decoder = decoder_at(
-                self.bytes,
-                self.kind,
-                self.image_base,
-                &self.ranges[place],
-                branch,
-            );
+            let mut decoder = self.decoder_at(place, branch);
+            let mut recent = Recent::new();
             let mut address = branch;
             while decoder.can_decode() {
                 let instruction = decoder.decode();
-                if instruction.is_invalid() || !self.ranges[place].mark(address) {
+                let size = instruction.len();
+                if instruction.is_invalid() || !self.ranges[place].mark(address, size) {
                     break;
                 }
                 self.note(address, &instruction);
-                address += instruction.len() as u32;
-                reached = reached.max(address);
 
                 let target = near_target(&instruction)
                     .and_then(|target| to_address(target, self.image_base, self.kind));
@@ -315,50 +544,245 @@ impl<'a> Reader<'a> {
                     FlowControl::UnconditionalBranch => {
                         // A jump to another function is a call without a way back.
                         branches.extend(target.filter(|target| !self.known.contains(target)));
-                        break;
                     }
                     FlowControl::IndirectBranch => {
-                        self.read_jump_table(&instruction, &mut branches);
-                        break;
+                        let all = (0, u32::MAX);
+                        if let Some(cases) = self.read_cases(&instruction, &recent, all) {
+                            self.note_cases(address, &cases);
+                            branches.extend(cases.targets);
+                        }
                     }
-                    FlowControl::Return | FlowControl::Exception => break,
-                    FlowControl::Interrupt if instruction.mnemonic() == Mnemonic::Int3 => break,
                     _ => {}
+                }
+                if ends_way(&instruction) {
+                    break;
+                }
+                recent.add(instruction);
+                address += size as u32;
+            }
+        }
+    }
+
+    fn decoder_at(&self, place: usize, address: u32) -> Decoder<'a> {
+        decoder_at(
+            self.bytes,
+            self.kind,
+            self.image_base,
+            &self.ranges[place],
+            address,
+        )
+    }
+
+    fn note_cases(&mut self, from: u32, cases: &Cases) {
+        let references = cases.targets.iter().map(|&to| Reference {
+            to,
+            from,
+            kind: ReferenceKind::Jump,
+        });
+        self.references.extend(references);
+        for &(table, size) in &cases.tables {
+            if let Some(place) = find_range(&self.ranges, table) {
+                self.ranges[place].mark_known(table, size);
+            }
+        }
+    }
+
+    /// Reads the table of a `switch`. Its entries are addresses, or distances from a place that an
+    /// earlier instruction has put into a register. `function` is where the cases must be if it is
+    /// not known how many there are.
+    fn read_cases(
+        &mut self,
+        jump: &Instruction,
+        recent: &Recent,
+        function: (u32, u32),
+    ) -> Option<Cases> {
+        // The instruction that reads the table, and where the distances are counted from.
+        let (load, distance_from) = if jump.op0_kind() == OpKind::Memory {
+            (*jump, None)
+        } else {
+            let target = jump.op0_register().full_register();
+            let writes = |i: &&Instruction| {
+                i.op0_kind() == OpKind::Register && i.op0_register().full_register() == target
+            };
+            let mut writers = recent.back().filter(writes);
+            let last = writers.next()?;
+            if last.mnemonic() == Mnemonic::Add && last.op1_kind() == OpKind::Register {
+                let base = last.op1_register().full_register();
+                let load = writers.next()?;
+                (*load, Some(self.fixed_value(recent, base)))
+            } else {
+                (*last, None)
+            }
+        };
+        let is_load = matches!(
+            load.mnemonic(),
+            Mnemonic::Jmp | Mnemonic::Mov | Mnemonic::Movsxd
+        );
+        let entry_size = match (self.kind, distance_from) {
+            (Kind::Bits64, None) => 8,
+            _ => 4,
+        };
+        if !is_load
+            || load.memory_index() == Register::None
+            || load.memory_index_scale() != entry_size
+        {
+            return None;
+        }
+        let table = self.place_of_table(&load, recent)?;
+        let position = self.layout.position_of(table)?;
+
+        let index = load.memory_index().full_register();
+        // Several values can share a case. Then a table of bytes says which one it is.
+        let numbers = recent.back().find(|i| {
+            i.op0_kind() == OpKind::Register && i.op0_register().full_register() == index
+        });
+        let numbers = numbers.filter(|i| {
+            i.mnemonic() == Mnemonic::Movzx
+                && i.op1_kind() == OpKind::Memory
+                && i.memory_displacement64() != 0
+        });
+        let asked = numbers.map_or(index, |i| {
+            let base = i.memory_base().full_register();
+            let index = i.memory_index().full_register();
+            if index == Register::None { base } else { index }
+        });
+        let count = count_of_cases(recent, asked);
+        let mut tables = Vec::new();
+        if let (Some(numbers), Some(count)) = (numbers, count)
+            && let Some(table) = self.place_of_table(numbers, recent)
+        {
+            tables.push((table, count * numbers.memory_size().size()));
+        }
+
+        let most = match (numbers, count) {
+            (None, Some(count)) => count,
+            _ => LONGEST_JUMP_TABLE,
+        };
+        let is_exact = numbers.is_none() && count.is_some();
+        let mut targets = Vec::new();
+        let mut entries = 0;
+        while entries < most.min(LONGEST_JUMP_TABLE) && self.table_entries < MOST_TABLE_ENTRIES {
+            let place = position + entries * entry_size as usize;
+            let target = match distance_from {
+                None if entry_size == 8 => read_u64(self.bytes, place)
+                    .and_then(|target| to_address(target, self.image_base, self.kind)),
+                None => read_u32(self.bytes, place)
+                    .and_then(|target| to_address(target.into(), self.image_base, self.kind)),
+                Some(from) => {
+                    read_u32(self.bytes, place).map(|distance| from.wrapping_add(distance))
+                }
+            };
+            let target = target.filter(|&target| {
+                find_range(&self.ranges, target).is_some()
+                    && (is_exact || (function.0..function.1).contains(&target))
+            });
+            let Some(target) = target else { break };
+            entries += 1;
+            self.table_entries += 1;
+            targets.push(target);
+        }
+        if targets.is_empty() {
+            return None;
+        }
+        targets.sort_unstable();
+        targets.dedup();
+        tables.push((table, entries * entry_size as usize));
+        Some(Cases { targets, tables })
+    }
+
+    /// Where a table starts that an instruction reads with an index.
+    fn place_of_table(&self, load: &Instruction, recent: &Recent) -> Option<u32> {
+        let fixed = load.memory_displacement64();
+        if self.kind == Kind::Bits32 {
+            return to_address(fixed, self.image_base, self.kind);
+        }
+        if load.memory_base() == Register::None {
+            return to_address(fixed, self.image_base, self.kind);
+        }
+        let base = self.fixed_value(recent, load.memory_base().full_register());
+        Some(base.wrapping_add(fixed as u32))
+    }
+
+    /// The address in a register. Compilers from Microsoft count from the image base, and put it
+    /// into the register long before.
+    fn fixed_value(&self, recent: &Recent, register: Register) -> u32 {
+        let lea = recent.back().find(|i| {
+            i.mnemonic() == Mnemonic::Lea
+                && i.op0_register().full_register() == register
+                && i.is_ip_rel_memory_operand()
+        });
+        lea.and_then(|lea| to_address(lea.memory_displacement64(), self.image_base, self.kind))
+            .unwrap_or(0)
+    }
+
+    /// Looks for functions in the code that nothing led to.
+    fn search_gaps(&mut self) {
+        for place in 0..self.ranges.len() {
+            let (first, end) = (self.ranges[place].address, self.ranges[place].end());
+            let (mut hits, mut misses) = (0, 0);
+            let mut address = first;
+            while address < end && misses < MOST_MISSES.max(hits) {
+                let range = &self.ranges[place];
+                if range.known[(address - first) as usize / 64] == u64::MAX {
+                    address = first + ((address - first) / 64 + 1) * 64;
+                    continue;
+                }
+                let byte = self.bytes[range.position + (address - first) as usize];
+                // Between functions. But some helpers of the compiler start with `nop`.
+                let is_filling =
+                    matches!(byte, 0xCC | 0x90 | 0x00) && !self.pointed.contains(&address);
+                if range.is_known(address) || is_filling {
+                    address += 1;
+                    continue;
+                }
+                let instruction = self.decoder_at(place, address).decode();
+                if instruction.mnemonic() == Mnemonic::Nop && !self.pointed.contains(&address) {
+                    address += instruction.len() as u32;
+                    continue;
+                }
+                match self.looks_like_code(place, address) {
+                    Ok(()) => {
+                        hits += 1;
+                        self.open.push(address);
+                        self.follow_open();
+                        // Also if it was refused: always go on.
+                        address += 1;
+                    }
+                    Err(after) => {
+                        misses += 1;
+                        // Functions often start at round addresses.
+                        address = after.max(address + 1).next_multiple_of(16);
+                    }
                 }
             }
         }
-        reached
     }
 
-    /// `switch` in 32-bit programs: the addresses of its cases stand one after the other.
-    fn read_jump_table(&mut self, instruction: &Instruction, branches: &mut Vec<u32>) {
-        if self.kind != Kind::Bits32
-            || instruction.op0_kind() != OpKind::Memory
-            || instruction.memory_index() == Register::None
-            || instruction.memory_index_scale() != 4
-        {
-            return;
-        }
-        let table = instruction.memory_displacement64();
-        let Some(table) = to_address(table, self.image_base, self.kind) else {
-            return;
-        };
-        let Some(place) = find_range(&self.ranges, table) else {
-            return;
-        };
+    /// Whether these bytes can be a function. If not, where the first wrong one is.
+    fn looks_like_code(&self, place: usize, start: u32) -> Result<(), u32> {
         let range = &self.ranges[place];
-        let position = range.position + (table - range.address) as usize;
-        for entry in 0..LONGEST_JUMP_TABLE {
-            let target = read_u32(self.bytes, position + entry * 4)
-                .and_then(|target| to_address(target.into(), self.image_base, self.kind))
-                .filter(|&target| find_range(&self.ranges, target).is_some());
-            let Some(target) = target else { break };
-            if self.table_entries == MOST_TABLE_ENTRIES {
-                break;
+        let mut decoder = self.decoder_at(place, start);
+        let mut address = start;
+        for _ in 0..ENOUGH_INSTRUCTIONS {
+            // Code does not run into something else that is known.
+            if !decoder.can_decode() || range.is_known(address) {
+                return Err(address);
             }
-            self.table_entries += 1;
-            branches.push(target);
+            let instruction = decoder.decode();
+            let target = near_target(&instruction);
+            let is_outside = target.is_some_and(|target| {
+                let target = to_address(target, self.image_base, self.kind);
+                target.is_none_or(|target| find_range(&self.ranges, target).is_none())
+            });
+            if instruction.is_invalid() || is_outside || is_unusual(&instruction) {
+                return Err(address);
+            }
+            if ends_way(&instruction) {
+                return Ok(());
+            }
+            address += instruction.len() as u32;
         }
+        Ok(())
     }
 
     /// Remembers what an instruction refers to.
@@ -371,6 +795,9 @@ impl<'a> Reader<'a> {
                 ReferenceKind::Address => self.looks_like_a_start(to),
                 ReferenceKind::Jump | ReferenceKind::Data => false,
             };
+            if kind == ReferenceKind::Address && !starts_function {
+                self.pointed.insert(to);
+            }
             if starts_function
                 && !self.known.contains(&to)
                 && find_range(&self.ranges, to).is_some()
@@ -381,11 +808,12 @@ impl<'a> Reader<'a> {
     }
 
     /// A place outside of the code that holds an address, for example in a list of functions.
-    fn note_address_in_data(&mut self, from: u32, layout: &Layout) {
+    fn note_address_in_data(&mut self, from: u32) {
         if find_range(&self.ranges, from).is_some() {
             return;
         }
-        let value = layout
+        let value = self
+            .layout
             .position_of(from)
             .and_then(|position| match self.kind {
                 Kind::Bits32 => read_u32(self.bytes, position).map(u64::from),
@@ -428,9 +856,17 @@ fn decoder_at<'a>(
     range: &Range,
     address: u32,
 ) -> Decoder<'a> {
-    let start = range.position + (address - range.address) as usize;
     let end = range.position + range.size as usize;
-    decoder(&bytes[start..end], kind, image_base, address)
+    decoder(
+        &bytes[decoder_start(range, address)..end],
+        kind,
+        image_base,
+        address,
+    )
+}
+
+fn decoder_start(range: &Range, address: u32) -> usize {
+    range.position + (address - range.address) as usize
 }
 
 pub(super) fn decoder(bytes: &[u8], kind: Kind, image_base: u64, address: u32) -> Decoder<'_> {
@@ -445,6 +881,76 @@ fn to_address(place: u64, image_base: u64, kind: Kind) -> Option<u32> {
         Kind::Bits32 => Some((place as u32).wrapping_sub(image_base as u32)),
         Kind::Bits64 => place.wrapping_sub(image_base).try_into().ok(),
     }
+}
+
+/// How many cases a `switch` has: before it, the program checks that the number is not too big.
+fn count_of_cases(recent: &Recent, number: Register) -> Option<usize> {
+    let mut later = None;
+    for instruction in recent.back() {
+        let is_check = instruction.mnemonic() == Mnemonic::Cmp
+            && instruction.op0_kind() == OpKind::Register
+            && instruction.op0_register().full_register() == number
+            && instruction.op1_kind() != OpKind::Register
+            && instruction.op1_kind() != OpKind::Memory;
+        if is_check {
+            let last = usize::try_from(instruction.immediate(1)).ok()?;
+            return match later {
+                Some(Mnemonic::Ja) => last.checked_add(1),
+                Some(Mnemonic::Jae) => Some(last),
+                _ => None,
+            };
+        }
+        later = Some(instruction.mnemonic());
+    }
+    None
+}
+
+/// Instructions that compilers do not write. Data that is read as code is full of them.
+fn is_unusual(instruction: &Instruction) -> bool {
+    use Mnemonic as M;
+    let is_zeros = instruction.mnemonic() == M::Add
+        && instruction.len() == 2
+        && instruction.op0_kind() == OpKind::Memory
+        && instruction.op1_register() == Register::AL;
+    is_zeros
+        || matches!(
+            instruction.mnemonic(),
+            M::In
+                | M::Out
+                | M::Insb
+                | M::Insd
+                | M::Insw
+                | M::Outsb
+                | M::Outsd
+                | M::Outsw
+                | M::Hlt
+                | M::Cli
+                | M::Sti
+                | M::Arpl
+                | M::Bound
+                | M::Into
+                | M::Les
+                | M::Lds
+                | M::Iret
+                | M::Iretd
+                | M::Iretq
+                | M::Retf
+                | M::Aaa
+                | M::Aas
+                | M::Aad
+                | M::Aam
+                | M::Daa
+                | M::Das
+                | M::Salc
+                | M::Xlatb
+                | M::Enter
+                | M::Popa
+                | M::Popad
+                | M::Pusha
+                | M::Pushad
+                | M::Cmc
+                | M::Lahf
+        )
 }
 
 fn near_target(instruction: &Instruction) -> Option<u64> {
@@ -597,6 +1103,53 @@ mod tests {
         assert!(program.code.is_instruction(0x1120));
         assert!(program.code.is_instruction(0x1121));
         assert_eq!(starts(&program), [(0x1100, 0x1122)]);
+    }
+
+    #[test]
+    fn follows_the_cases_of_a_switch_in_64_bit_programs() {
+        let mut code = vec![
+            0x83, 0xF9, 0x02, // 1100: cmp ecx, 2
+            0x77, 0x13, // 1103: ja 1118
+            0x48, 0x8D, 0x15, 0xF4, 0xEE, 0xFF, 0xFF, // 1105: lea rdx, [image base]
+            0x8B, 0x84, 0x8A, 0x1C, 0x11, 0, 0, // 110C: mov eax, [rdx+rcx*4+111C]
+            0x48, 0x01, 0xD0, // 1113: add rax, rdx
+            0xFF, 0xE0, // 1116: jmp rax
+            0xC3, 0xC3, 0xC3, 0xCC, // 1118
+        ];
+        for target in [0x1119_u32, 0x111A, 0x1119, 0x1118] {
+            code.extend(target.to_le_bytes());
+        }
+        let program = Program::read(code_file(Kind::Bits64, &code)).unwrap();
+
+        // The fourth entry is behind the end of the table.
+        let cases: Vec<u32> = program.code.jumps_from(0x1116).collect();
+        assert_eq!(cases, [0x1119, 0x111A]);
+        assert_eq!(starts(&program), [(0x1100, 0x111B)]);
+    }
+
+    #[test]
+    fn a_jump_to_another_function_does_not_join_them() {
+        let mut code = vec![0xEB, 0x1E]; // 1100: jmp 1120
+        code.resize(0x10, 0xCC);
+        code.push(0xC3); // 1110: nothing leads here
+        code.resize(0x20, 0xCC);
+        code.push(0xC3); // 1120: ret
+        code.resize(0x100, 0xCC);
+        let program = Program::read(code_file(Kind::Bits64, &code)).unwrap();
+        assert_eq!(
+            starts(&program),
+            [(0x1100, 0x1102), (0x1110, 0x1111), (0x1120, 0x1121)]
+        );
+    }
+
+    #[test]
+    fn data_in_the_gaps_is_no_code() {
+        let mut code = vec![0xC3];
+        code.resize(0x10, 0xCC);
+        code.extend(b"\x06\xFF\xFF\xFF\xFF\xFF\xFF\xFF");
+        code.resize(0x100, 0xCC);
+        let program = Program::read(code_file(Kind::Bits64, &code)).unwrap();
+        assert_eq!(starts(&program), [(0x1100, 0x1101)]);
     }
 
     #[test]
