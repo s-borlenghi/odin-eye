@@ -40,7 +40,7 @@ The files are not signed with a paid certificate, so your system may warn you th
 - **Windows:** choose **More info**, then **Run anyway**.
 - **macOS:** try to open the app once. Then open **System Settings > Privacy & Security** and choose **Open Anyway**.
 
-On Windows the app goes to `C:\Program Files\Odin Eye`, or to `AppData\Local\Programs\Odin Eye` if it is only for you. A version before 0.3 is replaced, and your notes stay.
+On Windows the app goes to `C:\Program Files\Odin Eye`, or to `AppData\Local\Programs\Odin Eye` if it is only for you. A version before 1.0 is replaced, and your notes stay.
 
 To check your download first, compare its SHA-256 fingerprint with `SHA256SUMS.txt` from the same release.
 

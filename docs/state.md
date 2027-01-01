@@ -8,7 +8,7 @@ Goal: publish the app for Windows, macOS and Linux.
 | Step | Who | State |
 |---|---|---|
 | QA of `main`: overview, guide, Rust view with decimal numbers, help beside the code | engineer | open |
-| Publish 0.3.0 | engineer | open |
+| Publish 1.0.0 | engineer | open |
 | Look at the app on a real Mac and on Linux | engineer | open |
 | Read the translations: Italian by the engineer, the others by people who speak them | engineer | open |
 | Read and understand the code: `src/pe/`, then `src/analysis/code.rs` | engineer | open |
