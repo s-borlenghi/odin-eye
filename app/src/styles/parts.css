@@ -50,7 +50,6 @@ meter { width: 90px; height: 10px; vertical-align: middle; }
 .search select { flex: 0 0 210px; }
 .copy { display: flex; align-items: center; gap: 10px; }
 .copy small { flex: 1; }
-.answer { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; line-height: 1.6; }
 
 /* Long lists. Each row has a fixed height, as LongList expects. */
 .long-list { flex: 1; min-height: 0; overflow: auto; outline: none; }
