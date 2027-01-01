@@ -875,14 +875,13 @@ impl<'a> Writer<'a> {
                 value,
             } => {
                 let hole = mask(*size) << shift;
-                let value = self.within(value, WHOLE);
-                (
-                    format!(
-                        "({} & !{hole:#x} | {value} << {shift})",
-                        self.within(whole, WHOLE)
-                    ),
-                    WHOLE,
-                )
+                let level = sign_of(Operation::Or).map_or(LOOSE, |(_, level)| level);
+                let value = match shift {
+                    0 => self.within(value, level + 1),
+                    _ => format!("{} << {shift}", self.within(value, WHOLE)),
+                };
+                let text = format!("{} & !{hole:#x} | {value}", self.within(whole, WHOLE));
+                (text, level)
             }
             Value::Choose(parts) => {
                 let [question, yes, no] = &**parts;

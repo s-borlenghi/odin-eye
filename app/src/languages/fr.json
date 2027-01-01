@@ -819,5 +819,6 @@
   "sum_of_differences(a, b): how much the two groups differ in all.": "sum_of_differences(a, b) : de combien les deux groupes diffèrent au total.",
   "about_1_over(x): 1 divided by x, fast but not exact.": "about_1_over(x) : 1 divisé par x, rapide mais pas exact.",
   "join(a, b): one long value, with the bytes of a above those of b.": "join(a, b) : une seule longue valeur, avec les octets de a au-dessus de ceux de b.",
-  "The same bytes, seen as a group of four numbers. Each one is added on its own. Pictures, sound and encryption use this.": "Les mêmes octets, vus comme un groupe de quatre nombres. Chacun est additionné séparément. Les images, le son et le chiffrement s’en servent."
+  "The same bytes, seen as a group of four numbers. Each one is added on its own. Pictures, sound and encryption use this.": "Les mêmes octets, vus comme un groupe de quatre nombres. Chacun est additionné séparément. Les images, le son et le chiffrement s’en servent.",
+  "a & !0xff | b: the value a, but its last bytes become b. Bytes that change here: {count}. The others are often only left over.": "a & !0xff | b : la valeur a, mais ses derniers octets deviennent b. Octets qui changent ici : {count}. Les autres ne sont souvent que des restes."
 }

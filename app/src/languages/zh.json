@@ -818,5 +818,6 @@
   "sum_of_differences(a, b): how much the two groups differ in all.": "sum_of_differences(a, b)：两组数字总共相差多少。",
   "about_1_over(x): 1 divided by x, fast but not exact.": "about_1_over(x)：1 除以 x，快但不精确。",
   "join(a, b): one long value, with the bytes of a above those of b.": "join(a, b)：一个长值，a 的字节在 b 的字节之上。",
-  "The same bytes, seen as a group of four numbers. Each one is added on its own. Pictures, sound and encryption use this.": "同样的字节，看作一组四个数字。每个数字单独相加。图像、声音和加密会用到它。"
+  "The same bytes, seen as a group of four numbers. Each one is added on its own. Pictures, sound and encryption use this.": "同样的字节，看作一组四个数字。每个数字单独相加。图像、声音和加密会用到它。",
+  "a & !0xff | b: the value a, but its last bytes become b. Bytes that change here: {count}. The others are often only left over.": "a & !0xff | b：值 a，但它的最后几个字节变为 b。此处改变的字节数：{count}。其余的往往只是残留。"
 }

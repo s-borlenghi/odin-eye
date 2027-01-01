@@ -86,6 +86,11 @@ test('strange and very long lines are no problem', () => {
   assert.ok(first(`rax = ${'a'.repeat(500)};`)!.length < 100);
 });
 
+test('a part of a register can change alone', () => {
+  assert.ok(explain('return rax & !0xff | bl;').some((line) => line.includes('Bytes that change here: 1.')));
+  assert.ok(!explain('eax = ecx & !0xf0;').some((line) => line.includes('Bytes that change here')));
+});
+
 test('groups of numbers and older decimal numbers', () => {
   const lines = explain('xmm0_2 = pick(f32x4(xmm0), f32x4(xmm1), [0, 1, 4, 5]);');
   assert.equal(lines[0], 'Calculates with several numbers at once, and keeps the result in xmm0_2.');
