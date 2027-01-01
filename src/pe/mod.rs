@@ -3,6 +3,7 @@
 //! The map of the format: <https://learn.microsoft.com/windows/win32/debug/pe-format>
 
 pub(crate) mod bytes;
+mod debug;
 mod error;
 mod exports;
 mod function_table;
@@ -15,6 +16,7 @@ mod relocations;
 mod sections;
 mod signature;
 
+pub use debug::has_real_time;
 pub use error::Error;
 pub use exports::{Export, read_exports};
 pub use function_table::{TableEntry, read_function_table};

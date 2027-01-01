@@ -3,10 +3,11 @@
 use std::collections::HashMap;
 
 use super::code::{Code, is_readable, read_code};
+use super::start::find_main;
 use super::texts::{MOST_TEXTS, Text, find_texts, text_at};
 use crate::pe::{
-    Error, Export, Function, Header, Layout, Library, Section, Signature, read_delayed_imports,
-    read_exports, read_imports, read_sections, read_signature,
+    Error, Export, Function, Header, Layout, Library, Section, Signature, has_real_time,
+    read_delayed_imports, read_exports, read_imports, read_sections, read_signature,
 };
 
 pub struct Program {
@@ -17,10 +18,15 @@ pub struct Program {
     /// Also the libraries that are loaded later; they come last.
     pub imports: Vec<Library>,
     pub exports: Vec<Export>,
+    /// The time in the header can be a time.
+    pub has_real_time: bool,
     /// Only what the file says. Nobody checked it.
     pub signature: Option<Signature>,
     pub texts: Vec<Text>,
     pub code: Code,
+    /// Where the code of the author starts, if that is certain. The start address of the header
+    /// leads to code of the compiler.
+    pub main: Option<u32>,
     /// What could not be read. Malware is often damaged on purpose; the rest is still useful.
     pub problems: Vec<String>,
     /// Names from the file.
@@ -66,6 +72,7 @@ impl Program {
             problems.push(format!("Only the first {MOST_TEXTS} texts are shown."));
         }
         let mut program = Program {
+            has_real_time: has_real_time(&bytes, &header, &layout),
             signature: read_signature(&bytes, &header),
             texts,
             bytes,
@@ -75,11 +82,19 @@ impl Program {
             imports,
             exports,
             code,
+            main: None,
             problems,
             names: HashMap::new(),
             given_names: HashMap::new(),
         };
         program.names = program.find_names();
+        program.main = find_main(&program);
+        if let Some(main) = program.main {
+            program
+                .names
+                .entry(main)
+                .or_insert_with(|| "main".to_string());
+        }
         Ok(program)
     }
 

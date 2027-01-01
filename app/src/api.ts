@@ -9,7 +9,11 @@ export type Section = {
 export type Sign = { level: 'note' | 'look' | 'warning'; title: string; reason: string; found: string[] };
 export type Overview = {
   name: string; path: string; size: number; sha256: string; machine: string; isLibrary: boolean;
-  time: number; imageBase: string; addressSize: number; start: number | null;
+  /** Null if the compiler wrote something else there. */
+  time: number | null;
+  imageBase: string; addressSize: number; start: number | null;
+  /** Where the code of the author starts, if that is certain. */
+  main: number | null;
   functions: number; texts: number; imports: number; libraries: number; exports: number;
   sections: Section[]; signs: Sign[]; problems: string[];
   /** Only what the file says. Nobody checked it. */

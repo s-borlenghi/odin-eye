@@ -199,5 +199,10 @@
   "it is a program for Linux": "这是 Linux 程序",
   "it is a program for macOS": "这是 macOS 程序",
   "it is a PDF document": "这是 PDF 文档",
-  "it is a picture": "这是图片"
+  "it is a picture": "这是图片",
+  "not given: there is only a check number": "未给出：那里只有一个校验数",
+  "Show main": "显示 main",
+  "Main function": "主函数",
+  "not found for certain: the code at the start leads to it": "未能确定：起点处的代码会通向它",
+  "Here the code of the author starts. The compiler added what runs before.": "作者的代码从这里开始。之前运行的部分由编译器添加。"
 }

@@ -30,6 +30,7 @@ const IMPORTS: usize = 1;
 const FUNCTION_TABLE: usize = 3;
 const SIGNATURE: usize = 4;
 const RELOCATIONS: usize = 5;
+const DEBUG: usize = 6;
 const DELAYED_IMPORTS: usize = 13;
 const DOTNET: usize = 14;
 const DIRECTORY_SIZE: usize = 8;
@@ -41,7 +42,7 @@ pub struct Header {
     pub machine: Machine,
     pub kind: Kind,
     pub section_count: u16,
-    /// When it was built, in seconds since 1970. Many compilers write something else here.
+    /// When it was built, in seconds since 1970. Often it is something else: see `has_real_time`.
     pub time: u32,
     pub is_library: bool,
     /// Where the section table is in the file.
@@ -58,6 +59,8 @@ pub struct Header {
     /// Here the address is a position in the file.
     pub signature: Option<Directory>,
     pub relocations: Option<Directory>,
+    /// What the compiler left for its debugger.
+    pub debug: Option<Directory>,
     /// Present if the program is made for .NET; then the machine code is only a small starter.
     pub dotnet: Option<Directory>,
 }
@@ -113,6 +116,7 @@ impl Header {
             function_table: directory(FUNCTION_TABLE)?,
             signature: directory(SIGNATURE)?,
             relocations: directory(RELOCATIONS)?,
+            debug: directory(DEBUG)?,
             dotnet: directory(DOTNET)?,
             kind,
         })

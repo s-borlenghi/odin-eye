@@ -10,16 +10,21 @@ use odin_eye::pe::{
 use crate::options::Options;
 
 pub fn write(bytes: Vec<u8>, options: &Options) -> Result<String, Error> {
+    // Finding `main` and the signs needs the code. The rest is quick.
+    let program = match options.header || options.signs {
+        true => Some(Program::read(bytes.clone())?),
+        false => None,
+    };
     let header = Header::read(&bytes)?;
     let mut parts = Vec::new();
 
-    if options.header {
-        parts.push(header_text(&header, &bytes));
+    if let (true, Some(program)) = (options.header, &program) {
+        parts.push(header_text(program));
     }
     let sections = pe::read_sections(&bytes, &header)?;
     let layout = pe::Layout::new(&sections);
     if options.sections {
-        parts.push(sections_text(&sections));
+        parts.push(sections_text(&sections, &header));
     }
     if options.imports {
         let mut libraries = pe::read_imports(&bytes, &header, &layout)?;
@@ -27,17 +32,30 @@ pub fn write(bytes: Vec<u8>, options: &Options) -> Result<String, Error> {
         parts.push(imports_text(&libraries));
     }
     if options.exports {
-        parts.push(exports_text(&pe::read_exports(&bytes, &header, &layout)?));
+        parts.push(exports_text(
+            &pe::read_exports(&bytes, &header, &layout)?,
+            &header,
+        ));
     }
-    if options.signs {
-        parts.push(signs_text(&Program::read(bytes)?));
+    if let (true, Some(program)) = (options.signs, &program) {
+        parts.push(signs_text(program));
     }
     Ok(parts.join("\n"))
 }
 
 // Writing into a String cannot fail, so the results of `writeln!` are ignored below.
 
-fn header_text(header: &Header, bytes: &[u8]) -> String {
+/// An address as it is in memory, like the app and other tools show it.
+fn full(header: &Header, address: u32) -> u64 {
+    let place = header.image_base.wrapping_add(address.into());
+    match header.kind {
+        Kind::Bits32 => place & 0xFFFF_FFFF,
+        Kind::Bits64 => place,
+    }
+}
+
+fn header_text(program: &Program) -> String {
+    let header = &program.header;
     let machine = machine_name(&header.machine);
     let bits = match header.kind {
         Kind::Bits32 => 32,
@@ -45,12 +63,23 @@ fn header_text(header: &Header, bytes: &[u8]) -> String {
     };
 
     let mut text = String::from("Header\n");
-    let _ = writeln!(text, "  File size      {} bytes", bytes.len());
+    let _ = writeln!(text, "  File size      {} bytes", program.bytes.len());
     let _ = writeln!(text, "  Machine        {machine}, {bits}-bit");
     let _ = writeln!(text, "  PE header at   {:#x}", header.position);
     let _ = writeln!(text, "  Image base     {:#x}", header.image_base);
-    let _ = writeln!(text, "  Start address  {:#x}", header.start_address);
-    let signature = match pe::read_signature(bytes, header) {
+    let start = match header.start_address {
+        0 => "none".to_string(),
+        start => format!("{:#x}", full(header, start)),
+    };
+    let _ = writeln!(text, "  Start address  {start}");
+    if let Some(main) = program.main {
+        let _ = writeln!(
+            text,
+            "  Main function  {:#x} (the start is code of the compiler)",
+            full(header, main)
+        );
+    }
+    let signature = match &program.signature {
         None => "none in the file".to_string(),
         Some(Signature { signer: None }) => "the signer cannot be read".to_string(),
         Some(Signature { signer: Some(name) }) => {
@@ -82,19 +111,21 @@ pub fn rights(section: &Section) -> String {
     .collect()
 }
 
-fn sections_text(sections: &[Section]) -> String {
+fn sections_text(sections: &[Section], header: &Header) -> String {
+    let width = format!("{:08x}", full(header, u32::MAX)).len();
     let mut text = format!("Sections ({})\n", sections.len());
     let _ = writeln!(
         text,
-        "  name      address   in memory  in file   size      rights"
+        "  name      {:width$}  in memory  in file   size      rights",
+        "address"
     );
     for section in sections {
         let rights = rights(section);
         let _ = writeln!(
             text,
-            "  {:<8}  {:08x}  {:08x}   {:08x}  {:08x}  {rights}",
+            "  {:<8}  {:0width$x}  {:08x}   {:08x}  {:08x}  {rights}",
             section.name,
-            section.address,
+            full(header, section.address),
             section.memory_size,
             section.file_position,
             section.file_size
@@ -131,7 +162,7 @@ fn imports_text(libraries: &[Library]) -> String {
     text
 }
 
-fn exports_text(exports: &[Export]) -> String {
+fn exports_text(exports: &[Export], header: &Header) -> String {
     let mut text = format!("Exports ({})\n", exports.len());
     for export in exports {
         let name = export.name.as_deref().unwrap_or("(no name)");
@@ -140,7 +171,8 @@ fn exports_text(exports: &[Export]) -> String {
             None => writeln!(
                 text,
                 "  #{:<5} {name} at {:#x}",
-                export.number, export.address
+                export.number,
+                full(header, export.address)
             ),
         };
     }

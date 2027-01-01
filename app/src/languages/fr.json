@@ -199,5 +199,10 @@
   "it is a program for Linux": "c'est un programme pour Linux",
   "it is a program for macOS": "c'est un programme pour macOS",
   "it is a PDF document": "c'est un document PDF",
-  "it is a picture": "c'est une image"
+  "it is a picture": "c'est une image",
+  "not given: there is only a check number": "non indiquée : il n'y a qu'un numéro de contrôle",
+  "Show main": "Voir main",
+  "Main function": "Fonction main",
+  "not found for certain: the code at the start leads to it": "pas trouvée avec certitude : le code de départ y mène",
+  "Here the code of the author starts. The compiler added what runs before.": "Ici commence le code de l'auteur. Le compilateur a ajouté ce qui s'exécute avant."
 }

@@ -9,6 +9,7 @@ mod program;
 mod pseudocode;
 mod search;
 mod signs;
+mod start;
 mod texts;
 
 pub use code::{Code, Function, Reference, ReferenceKind};

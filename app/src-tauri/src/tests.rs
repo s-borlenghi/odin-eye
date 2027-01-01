@@ -87,6 +87,8 @@ fn the_overview_has_what_the_page_shows() {
         ("addressSize", json!(8)),
         ("imageBase", json!("140000000")),
         ("start", json!(0x1000)),
+        ("main", json!(null)),
+        ("time", json!(0)),
         ("functions", json!(2)),
         ("imports", json!(1)),
         ("libraries", json!(1)),

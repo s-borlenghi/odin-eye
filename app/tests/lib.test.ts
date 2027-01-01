@@ -19,6 +19,7 @@ test('addresses keep all 64 bits', () => {
 test('sizes and dates are readable', () => {
   assert.equal(size(1536), '1.5 KB');
   assert.equal(buildDate(0), 'not given');
+  assert.equal(buildDate(null), 'not given: there is only a check number');
   assert.equal(buildDate(1_700_000_000), '2023-11-14');
   assert.equal(buildDate(0xffff_ffff, 0), 'not a real date');
 });

@@ -20,11 +20,14 @@ pub struct Overview {
     sha256: String,
     machine: String,
     is_library: bool,
-    time: u32,
+    /// Missing if the compiler wrote something else there.
+    time: Option<u32>,
     /// As text: JavaScript cannot hold all 64-bit numbers.
     image_base: String,
     address_size: usize,
     start: Option<u32>,
+    /// Where the code of the author starts, if that is certain.
+    main: Option<u32>,
     functions: usize,
     texts: usize,
     imports: usize,
@@ -87,10 +90,11 @@ impl Overview {
             sha256: session.sha256.clone(),
             machine,
             is_library: header.is_library,
-            time: header.time,
+            time: program.has_real_time.then_some(header.time),
             image_base: format!("{:x}", header.image_base),
             address_size: header.kind.address_size(),
             start: (header.start_address != 0).then_some(header.start_address),
+            main: program.main,
             functions: program.code.functions.len(),
             texts: program.texts.len(),
             imports: session.imports.len(),

@@ -8,14 +8,15 @@ const LEVELS = { warning: 'Warning', look: 'Look closer', note: 'Good to know' }
 
 export function OverviewPage() {
   const { overview, full, goTo, chooseFile } = useProgram();
-  const { signs, sections, problems, start } = overview;
+  const { signs, sections, problems, start, main } = overview;
   return (
     <div className="scroll">
       {problems.map((problem) => <div key={problem} className="notice">{tell(problem)}</div>)}
       <Card title={overview.name} action={
         <div className="buttons">
           <button title="Ctrl+O" onClick={() => void chooseFile()}>{t('Open another')}</button>
-          {start !== null && <button className="main" onClick={() => void goTo(start)}>{t('Show the start')}</button>}
+          {start !== null && <button className={main === null ? 'main' : ''} onClick={() => void goTo(start)}>{t('Show the start')}</button>}
+          {main !== null && <button className="main" onClick={() => void goTo(main)}>{t('Show main')}</button>}
         </div>}>
         <div className="stats">
           <Stat value={overview.machine} label={t(overview.isLibrary ? '{bits}-bit library' : '{bits}-bit program', { bits: overview.addressSize * 8 })} />
@@ -30,6 +31,12 @@ export function OverviewPage() {
           <dt>{t('Built')}</dt><dd>{buildDate(overview.time)}</dd>
           <dt>{t('Image base')}</dt><dd className="mono">{full(0)}</dd>
           <dt>{t('Start address')}</dt><dd className="mono">{start === null ? t('none') : full(start)}</dd>
+          {start !== null && !overview.isLibrary && <>
+            <dt>{t('Main function')}</dt>
+            <dd>{main === null
+              ? t('not found for certain: the code at the start leads to it')
+              : <><span className="mono">{full(main)}</span> <span className="muted">{t('Here the code of the author starts. The compiler added what runs before.')}</span></>}</dd>
+          </>}
         </dl>
       </Card>
       <Card title={t('Signs')}>

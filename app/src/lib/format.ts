@@ -33,8 +33,9 @@ export function kindOfUse(kind: Reference['kind']): string {
   }
 }
 
-/** The build date. Many compilers write a fingerprint there instead, which gives a strange year. */
-export function buildDate(seconds: number, now = Date.now()): string {
+/** The build date. Many compilers write a check number there instead. Some of them say so. */
+export function buildDate(seconds: number | null, now = Date.now()): string {
+  if (seconds === null) return t('not given: there is only a check number');
   const time = seconds * 1000;
   if (seconds === 0) return t('not given');
   if (time < Date.UTC(1993, 0) || time > now) return t('not a real date');

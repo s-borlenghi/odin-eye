@@ -6,7 +6,7 @@
 use std::fmt::Write;
 
 use odin_eye::analysis::{Program, Sign, find_signs};
-use odin_eye::pe::{Error, Export, Function, Header, Library, Section, Signature};
+use odin_eye::pe::{Error, Export, Function, Library, Section, Signature};
 
 use crate::options::Options;
 use crate::report::{machine_name, rights};
@@ -17,7 +17,7 @@ pub fn write(bytes: Vec<u8>, options: &Options) -> Result<String, Error> {
     let program = Program::read(bytes)?;
     let mut parts = Vec::new();
     if options.header {
-        parts.push(("header", header(&program.header, program.bytes.len())));
+        parts.push(("header", header(&program)));
         let signature = program.signature.as_ref();
         parts.push(("signature", signature.map_or("null".to_string(), signer)));
     }
@@ -37,16 +37,23 @@ pub fn write(bytes: Vec<u8>, options: &Options) -> Result<String, Error> {
     Ok(object(&parts) + "\n")
 }
 
-fn header(header: &Header, size: usize) -> String {
+fn header(program: &Program) -> String {
+    let header = &program.header;
+    let main = program.main;
     object(&[
-        ("size", size.to_string()),
+        ("size", program.bytes.len().to_string()),
         ("machine", text(&machine_name(&header.machine))),
         ("bits", (header.kind.address_size() * 8).to_string()),
         ("isLibrary", header.is_library.to_string()),
         ("time", header.time.to_string()),
+        ("hasRealTime", program.has_real_time.to_string()),
         // As text: many programs cannot hold all 64-bit numbers.
         ("imageBase", text(&format!("{:#x}", header.image_base))),
         ("startAddress", header.start_address.to_string()),
+        (
+            "mainAddress",
+            main.map_or("null".to_string(), |main| main.to_string()),
+        ),
     ])
 }
 

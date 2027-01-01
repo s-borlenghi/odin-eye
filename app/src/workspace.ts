@@ -124,7 +124,7 @@ export function useNewWorkspace(): Workspace {
     try {
       const next = await api.openFile(path);
       setOverview(next);
-      setCodeAddress(next.start ?? undefined);
+      setCodeAddress(next.main ?? next.start ?? undefined);
       setHistory(start({ page: 'overview' }));
       setVersion((old) => old + 1);
       setRecent(rememberRecent(path));
