@@ -1,5 +1,6 @@
 //! The command line program: reads the options, asks the library, prints the result.
 
+mod json;
 mod options;
 mod report;
 
@@ -36,7 +37,10 @@ fn main() -> ExitCode {
 /// Reads everything first, so that a damaged file gives an error and not half a report.
 fn inspect(options: &Options) -> Result<String, Box<dyn std::error::Error>> {
     let bytes = std::fs::read(&options.path)?;
-    Ok(report::write(bytes, options)?)
+    Ok(match options.json {
+        true => json::write(bytes, options)?,
+        false => report::write(bytes, options)?,
+    })
 }
 
 fn print(text: &str) -> io::Result<()> {

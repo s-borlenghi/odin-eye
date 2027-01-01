@@ -36,12 +36,7 @@ pub fn write(bytes: Vec<u8>, options: &Options) -> Result<String, Error> {
 // Writing into a String cannot fail, so the results of `writeln!` are ignored below.
 
 fn header_text(header: &Header, size: usize) -> String {
-    let machine = match header.machine {
-        Machine::X86 => "x86".to_string(),
-        Machine::X64 => "x64".to_string(),
-        Machine::Arm64 => "ARM64".to_string(),
-        Machine::Unknown(number) => format!("unknown ({number:#06x})"),
-    };
+    let machine = machine_name(&header.machine);
     let bits = match header.kind {
         Kind::Bits32 => 32,
         Kind::Bits64 => 64,
@@ -56,6 +51,27 @@ fn header_text(header: &Header, size: usize) -> String {
     text
 }
 
+pub fn machine_name(machine: &Machine) -> String {
+    match machine {
+        Machine::X86 => "x86".to_string(),
+        Machine::X64 => "x64".to_string(),
+        Machine::Arm64 => "ARM64".to_string(),
+        Machine::Unknown(number) => format!("unknown ({number:#06x})"),
+    }
+}
+
+/// What the program may do with a section, such as `r-x`.
+pub fn rights(section: &Section) -> String {
+    [
+        (section.can_read(), 'r'),
+        (section.can_write(), 'w'),
+        (section.can_run(), 'x'),
+    ]
+    .iter()
+    .map(|&(allowed, letter)| if allowed { letter } else { '-' })
+    .collect()
+}
+
 fn sections_text(sections: &[Section]) -> String {
     let mut text = format!("Sections ({})\n", sections.len());
     let _ = writeln!(
@@ -63,15 +79,7 @@ fn sections_text(sections: &[Section]) -> String {
         "  name      address   in memory  in file   size      rights"
     );
     for section in sections {
-        let rights: String = [
-            (section.can_read(), 'r'),
-            (section.can_write(), 'w'),
-            (section.can_run(), 'x'),
-        ]
-        .iter()
-        .map(|&(allowed, letter)| if allowed { letter } else { '-' })
-        .collect();
-
+        let rights = rights(section);
         let _ = writeln!(
             text,
             "  {:<8}  {:08x}  {:08x}   {:08x}  {:08x}  {rights}",

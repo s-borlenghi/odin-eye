@@ -14,6 +14,7 @@ Options:
   --imports    show only the libraries and functions the program asks for
   --exports    show only the functions the file offers to others
   --signs      show only what is unusual about the file
+  --json       write the result as JSON, for other programs
   --help       show this text
   --version    show the version
 
@@ -36,11 +37,12 @@ pub struct Options {
     pub imports: bool,
     pub exports: bool,
     pub signs: bool,
+    pub json: bool,
 }
 
 pub fn read(words: impl Iterator<Item = OsString>) -> Result<Command, String> {
     let (mut header, mut sections, mut imports) = (false, false, false);
-    let (mut exports, mut signs) = (false, false);
+    let (mut exports, mut signs, mut json) = (false, false, false);
     let mut path = None;
 
     for word in words {
@@ -52,6 +54,7 @@ pub fn read(words: impl Iterator<Item = OsString>) -> Result<Command, String> {
             Some("--imports") => imports = true,
             Some("--exports") => exports = true,
             Some("--signs") => signs = true,
+            Some("--json") => json = true,
             Some(other) if other.starts_with('-') => {
                 return Err(format!("unknown option {other}"));
             }
@@ -68,6 +71,7 @@ pub fn read(words: impl Iterator<Item = OsString>) -> Result<Command, String> {
         imports: imports || everything,
         exports: exports || everything,
         signs: signs || everything,
+        json,
     }))
 }
 
@@ -88,6 +92,7 @@ mod tests {
             imports: true,
             exports: true,
             signs: true,
+            json: false,
         };
         assert_eq!(read_words(&["a.exe"]), Ok(Command::Inspect(expected)));
     }
@@ -101,8 +106,9 @@ mod tests {
             imports: true,
             exports: false,
             signs: false,
+            json: true,
         };
-        let command = read_words(&["--imports", "a.exe"]);
+        let command = read_words(&["--imports", "--json", "a.exe"]);
         assert_eq!(command, Ok(Command::Inspect(expected)));
     }
 
