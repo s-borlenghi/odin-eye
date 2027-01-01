@@ -451,6 +451,7 @@
   "The notes cannot be saved: {reason}": "Impossible d'enregistrer les notes : {reason}",
   "The browser could not be opened: {reason}.": "Impossible d'ouvrir le navigateur : {reason}.",
   "The import list cannot be read: {reason}.": "Impossible de lire la liste des importations : {reason}.",
+  "The list of libraries that are loaded later cannot be read: {reason}.": "Impossible de lire la liste des bibliothèques chargées plus tard : {reason}.",
   "The export list cannot be read: {reason}.": "Impossible de lire la liste des exportations : {reason}.",
   "Only the first {count} texts are shown.": "Seuls les {count} premiers textes sont affichés.",
   "unknown kind of PE file: {kind}": "type de fichier PE inconnu : {kind}",

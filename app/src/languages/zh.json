@@ -451,6 +451,7 @@
   "The notes cannot be saved: {reason}": "无法保存笔记：{reason}",
   "The browser could not be opened: {reason}.": "无法打开浏览器：{reason}。",
   "The import list cannot be read: {reason}.": "无法读取导入列表：{reason}。",
+  "The list of libraries that are loaded later cannot be read: {reason}.": "无法读取稍后加载的库的列表：{reason}。",
   "The export list cannot be read: {reason}.": "无法读取导出列表：{reason}。",
   "Only the first {count} texts are shown.": "只显示前 {count} 个文本。",
   "unknown kind of PE file: {kind}": "未知的 PE 文件类型：{kind}",

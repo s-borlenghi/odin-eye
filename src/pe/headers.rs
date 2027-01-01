@@ -29,6 +29,7 @@ const EXPORTS: usize = 0;
 const IMPORTS: usize = 1;
 const FUNCTION_TABLE: usize = 3;
 const RELOCATIONS: usize = 5;
+const DELAYED_IMPORTS: usize = 13;
 const DOTNET: usize = 14;
 const DIRECTORY_SIZE: usize = 8;
 
@@ -50,6 +51,8 @@ pub struct Header {
     pub start_address: u32,
     pub exports: Option<Directory>,
     pub imports: Option<Directory>,
+    /// Libraries that are only loaded when one of their functions is used.
+    pub delayed_imports: Option<Directory>,
     pub function_table: Option<Directory>,
     pub relocations: Option<Directory>,
     /// Present if the program is made for .NET; then the machine code is only a small starter.
@@ -103,6 +106,7 @@ impl Header {
             start_address: read_u32(bytes, optional + START_ADDRESS).ok_or(Error::TooShort)?,
             exports: directory(EXPORTS)?,
             imports: directory(IMPORTS)?,
+            delayed_imports: directory(DELAYED_IMPORTS)?,
             function_table: directory(FUNCTION_TABLE)?,
             relocations: directory(RELOCATIONS)?,
             dotnet: directory(DOTNET)?,

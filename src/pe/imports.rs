@@ -3,6 +3,9 @@
 //! It is a table with one entry for each library. Each entry leads to the library's name and to
 //! a second table with one number for each function. That number is either the place of the
 //! function's name or, if its highest bit is set, the function's number in the library.
+//!
+//! A second list has the libraries that are loaded later, when one of their functions is used for
+//! the first time. Its entries look different, but lead to the same tables.
 
 use super::bytes::{read_u32, read_u64};
 use super::names::NameReader;
@@ -14,6 +17,16 @@ const NAME_TABLE: usize = 0;
 const NAME: usize = 12;
 const ADDRESS_TABLE: usize = 16;
 
+// The same for a library that is loaded later.
+const DELAYED_ENTRY_SIZE: usize = 32;
+const DELAYED_FLAGS: usize = 0;
+const DELAYED_NAME: usize = 4;
+const DELAYED_ADDRESS_TABLE: usize = 12;
+const DELAYED_NAME_TABLE: usize = 16;
+
+/// Without this flag the addresses are not counted from the image base. Very old programs do it.
+const COUNTED_FROM_BASE: u32 = 1;
+
 /// Two bytes stand before each function's name: a hint for Windows where to search.
 const HINT_SIZE: u32 = 2;
 
@@ -24,6 +37,8 @@ pub struct Library {
     pub functions: Vec<Function>,
     /// While the program runs, the address of its first function stands here, then the others.
     pub first_slot: u32,
+    /// Loaded only when one of its functions is used.
+    pub is_delayed: bool,
 }
 
 impl Library {
@@ -65,19 +80,60 @@ pub fn read_imports(bytes: &[u8], header: &Header, layout: &Layout) -> Result<Ve
         // Some old programs have only the second table. Both hold the same in a file.
         let functions = if names != 0 { names } else { addresses };
         libraries.push(Library {
-            functions: read_functions(bytes, header.kind, &mut reader, functions)?,
+            functions: read_functions(bytes, header.kind, &mut reader, functions, 0)?,
             name: reader.read(name)?,
             first_slot: addresses,
+            is_delayed: false,
         });
     }
     Ok(libraries)
 }
 
+/// The libraries that are loaded later, in the order of the file.
+pub fn read_delayed_imports(
+    bytes: &[u8],
+    header: &Header,
+    layout: &Layout,
+) -> Result<Vec<Library>, Error> {
+    let Some(directory) = header.delayed_imports else {
+        return Ok(Vec::new());
+    };
+    let mut reader = NameReader::new(bytes, layout);
+    let table = reader.position(directory.address)?;
+
+    let mut libraries = Vec::new();
+    for number in 0.. {
+        let entry = table + number * DELAYED_ENTRY_SIZE;
+        let field = |distance| read_u32(bytes, entry + distance).ok_or(Error::TooShort);
+        let name = field(DELAYED_NAME)?;
+        // The last entry is empty.
+        if name == 0 {
+            break;
+        }
+
+        // Only 32-bit programs can have full addresses here, because the fields have 32 bits.
+        let base = match field(DELAYED_FLAGS)? & COUNTED_FROM_BASE {
+            0 => header.image_base as u32,
+            _ => 0,
+        };
+        let functions = field(DELAYED_NAME_TABLE)?.wrapping_sub(base);
+        libraries.push(Library {
+            functions: read_functions(bytes, header.kind, &mut reader, functions, base)?,
+            name: reader.read(name.wrapping_sub(base))?,
+            first_slot: field(DELAYED_ADDRESS_TABLE)?.wrapping_sub(base),
+            is_delayed: true,
+        });
+    }
+    Ok(libraries)
+}
+
+/// `base` is what the addresses of the names have too much.
 fn read_functions(
     bytes: &[u8],
     kind: Kind,
     reader: &mut NameReader,
     address: u32,
+    base: u32,
 ) -> Result<Vec<Function>, Error> {
     let table = reader.position(address)?;
 
@@ -94,7 +150,8 @@ fn read_functions(
             Function::Number(value as u16)
         } else {
             // Only the lower 31 bits are the address of the name.
-            Function::Name(reader.read((value & 0x7FFF_FFFF) as u32 + HINT_SIZE)?)
+            let name = ((value & 0x7FFF_FFFF) as u32).wrapping_sub(base);
+            Function::Name(reader.read(name.wrapping_add(HINT_SIZE))?)
         });
     }
     Ok(functions)
@@ -132,7 +189,51 @@ mod tests {
             name: "test.dll".to_string(),
             functions: vec![Function::Name("Open".to_string()), Function::Number(7)],
             first_slot: 0x1080,
+            is_delayed: false,
         }]
+    }
+
+    /// The list of libraries that are loaded later stands at 0x1100 and uses the same tables.
+    fn delayed_file(kind: Kind, base: u32) -> Vec<u8> {
+        let mut bytes = small_file(kind);
+        let directories = match kind {
+            Kind::Bits32 => 0x58 + 96,
+            Kind::Bits64 => 0x58 + 112,
+        };
+        put(&mut bytes, directories + 13 * 8, &0x1100_u32.to_le_bytes());
+        put(&mut bytes, 0x300, &u32::from(base == 0).to_le_bytes());
+        for (field, address) in [
+            (DELAYED_NAME, 0x10C0),
+            (DELAYED_ADDRESS_TABLE, 0x1080),
+            (DELAYED_NAME_TABLE, 0x1040),
+        ] {
+            put(&mut bytes, 0x300 + field, &(address + base).to_le_bytes());
+        }
+        if base != 0 {
+            put(&mut bytes, 0x240, &(0x10E0 + base).to_le_bytes());
+        }
+        bytes
+    }
+
+    fn delayed_imports(bytes: &[u8]) -> Result<Vec<Library>, Error> {
+        let header = Header::read(bytes)?;
+        let layout = Layout::new(&read_sections(bytes, &header)?);
+        read_delayed_imports(bytes, &header, &layout)
+    }
+
+    #[test]
+    fn reads_libraries_that_are_loaded_later() {
+        let mut expected = expected();
+        expected[0].is_delayed = true;
+        for (kind, base) in [
+            (Kind::Bits32, 0),
+            (Kind::Bits64, 0),
+            (Kind::Bits32, 0x40_0000),
+        ] {
+            let found = delayed_imports(&delayed_file(kind, base));
+            assert_eq!(found.as_ref(), Ok(&expected), "{kind:?} {base:#x}");
+        }
+        assert_eq!(delayed_imports(&small_file(Kind::Bits64)), Ok(Vec::new()));
     }
 
     #[test]
@@ -235,6 +336,15 @@ mod tests {
                     bytes[place] = value;
                     let _ = imports(&bytes);
                 }
+            }
+            let good = delayed_file(kind, 0);
+            for place in 0..good.len() {
+                for value in [0x00, 0x01, 0x7F, 0x80, 0xFF] {
+                    let mut bytes = good.clone();
+                    bytes[place] = value;
+                    let _ = delayed_imports(&bytes);
+                }
+                let _ = delayed_imports(&good[..place]);
             }
         }
     }

@@ -5,8 +5,8 @@ use std::collections::HashMap;
 use super::code::{Code, is_readable, read_code};
 use super::texts::{MOST_TEXTS, Text, find_texts, text_at};
 use crate::pe::{
-    Error, Export, Function, Header, Layout, Library, Section, read_exports, read_imports,
-    read_sections,
+    Error, Export, Function, Header, Layout, Library, Section, read_delayed_imports, read_exports,
+    read_imports, read_sections,
 };
 
 pub struct Program {
@@ -14,6 +14,7 @@ pub struct Program {
     pub header: Header,
     pub sections: Vec<Section>,
     pub layout: Layout,
+    /// Also the libraries that are loaded later; they come last.
     pub imports: Vec<Library>,
     pub exports: Vec<Export>,
     pub texts: Vec<Text>,
@@ -36,10 +37,16 @@ impl Program {
         let layout = Layout::new(&sections);
 
         let mut problems = Vec::new();
-        let imports = read_imports(&bytes, &header, &layout).unwrap_or_else(|error| {
+        let mut imports = read_imports(&bytes, &header, &layout).unwrap_or_else(|error| {
             problems.push(format!("The import list cannot be read: {error}."));
             Vec::new()
         });
+        match read_delayed_imports(&bytes, &header, &layout) {
+            Ok(delayed) => imports.extend(delayed),
+            Err(error) => problems.push(format!(
+                "The list of libraries that are loaded later cannot be read: {error}."
+            )),
+        }
         let exports = read_exports(&bytes, &header, &layout).unwrap_or_else(|error| {
             problems.push(format!("The export list cannot be read: {error}."));
             Vec::new()

@@ -20,7 +20,9 @@ pub fn write(bytes: Vec<u8>, options: &Options) -> Result<String, Error> {
         parts.push(sections_text(&sections));
     }
     if options.imports {
-        parts.push(imports_text(&pe::read_imports(&bytes, &header, &layout)?));
+        let mut libraries = pe::read_imports(&bytes, &header, &layout)?;
+        libraries.extend(pe::read_delayed_imports(&bytes, &header, &layout)?);
+        parts.push(imports_text(&libraries));
     }
     if options.exports {
         parts.push(exports_text(&pe::read_exports(&bytes, &header, &layout)?));
@@ -94,7 +96,13 @@ fn imports_text(libraries: &[Library]) -> String {
     );
 
     for library in libraries {
-        let _ = writeln!(text, "  {} ({})", library.name, library.functions.len());
+        let later = if library.is_delayed {
+            ", loaded later"
+        } else {
+            ""
+        };
+        let count = library.functions.len();
+        let _ = writeln!(text, "  {} ({count}{later})", library.name);
         for function in &library.functions {
             let _ = match function {
                 Function::Name(name) => writeln!(text, "    {name}"),

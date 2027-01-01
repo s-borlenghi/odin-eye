@@ -308,6 +308,7 @@ mod tests {
                 .map(|n| Function::Name(n.to_string()))
                 .collect(),
             first_slot: 0,
+            is_delayed: false,
         }];
         find_signs(&program)
     }

@@ -60,6 +60,7 @@ export const MESSAGES = [
   'The notes in {path} are damaged: {reason}', 'The notes cannot be read: {reason}',
   'The notes cannot be saved: {reason}', 'The browser could not be opened: {reason}.',
   'The import list cannot be read: {reason}.', 'The export list cannot be read: {reason}.',
+  'The list of libraries that are loaded later cannot be read: {reason}.',
   'Only the first {count} texts are shown.',
   'unknown kind of PE file: {kind}', 'not a Windows program: {reason}', 'the address {address} is outside of the file',
   'at most {count} bytes can be searched', '"{word}" is not a byte; write for example 48 8B ?? 0?',
