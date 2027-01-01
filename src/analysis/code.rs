@@ -9,7 +9,7 @@ use std::collections::HashSet;
 
 use iced_x86::{Decoder, DecoderOptions, FlowControl, Instruction, Mnemonic, OpKind, Register};
 
-use crate::pe::bytes::{read_u32, read_u64};
+use crate::pe::bytes::{read_u16, read_u32, read_u64};
 use crate::pe::{
     Export, Header, Kind, Layout, Machine, Section, read_function_table, read_relocations,
 };
@@ -62,7 +62,20 @@ pub struct Code {
     to_order: Vec<Reference>,
     /// The same, sorted by `from`.
     from_order: Vec<Reference>,
+    /// Sorted by their jump.
+    switches: Vec<Switch>,
     ranges: Vec<Range>,
+}
+
+/// A jump through a table that was understood.
+#[derive(Debug)]
+pub(super) struct Switch {
+    pub jump: u32,
+    /// The instruction that uses the number, and the register that it is in.
+    pub asks: u32,
+    pub number: Register,
+    /// Each number and where it leads. Empty if only the targets are known.
+    pub cases: Vec<(u32, u32)>,
 }
 
 /// A section with code. The maps have one bit for each byte.
@@ -143,6 +156,11 @@ impl Code {
         jumps.map(|reference| reference.to)
     }
 
+    pub(super) fn switch_at(&self, jump: u32) -> Option<&Switch> {
+        let place = self.switches.binary_search_by_key(&jump, |s| s.jump).ok()?;
+        Some(&self.switches[place])
+    }
+
     /// Whether an instruction was found that starts here.
     pub fn is_instruction(&self, address: u32) -> bool {
         find_range(&self.ranges, address).is_some_and(|place| self.ranges[place].is_start(address))
@@ -205,6 +223,7 @@ pub fn read_code(
     reader.follow_open();
     reader.search_gaps();
 
+    reader.switches.sort_by_key(|switch| switch.jump);
     let mut to_order = std::mem::take(&mut reader.references);
     to_order.sort_unstable();
     to_order.dedup();
@@ -214,6 +233,7 @@ pub fn read_code(
         functions: std::mem::take(&mut reader.table),
         to_order,
         from_order,
+        switches: std::mem::take(&mut reader.switches),
         ranges: std::mem::take(&mut reader.ranges),
     };
     let measurer = Measurer {
@@ -379,12 +399,14 @@ struct Reader<'a> {
     known: HashSet<u32>,
     /// Code whose address is taken, but that does not look like a function.
     pointed: HashSet<u32>,
+    switches: Vec<Switch>,
     table_entries: usize,
 }
 
 /// The cases of a `switch`.
 struct Cases {
     targets: Vec<u32>,
+    switch: Switch,
     /// The tables that stand between the code: where, and how many bytes.
     tables: Vec<(u32, usize)>,
 }
@@ -457,6 +479,7 @@ impl<'a> Reader<'a> {
             open: Vec::new(),
             known: HashSet::new(),
             pointed: HashSet::new(),
+            switches: Vec::new(),
             table_entries: 0,
         }
     }
@@ -490,8 +513,7 @@ impl<'a> Reader<'a> {
                 if instruction.flow_control() == FlowControl::IndirectBranch
                     && let Some(cases) = self.read_cases(&instruction, &recent, (start, end))
                 {
-                    self.note_cases(address, &cases);
-                    tables.extend(cases.tables);
+                    tables.extend(self.note_cases(cases).1);
                 }
             }
             recent.add(instruction);
@@ -548,8 +570,7 @@ impl<'a> Reader<'a> {
                     FlowControl::IndirectBranch => {
                         let all = (0, u32::MAX);
                         if let Some(cases) = self.read_cases(&instruction, &recent, all) {
-                            self.note_cases(address, &cases);
-                            branches.extend(cases.targets);
+                            branches.extend(self.note_cases(cases).0);
                         }
                     }
                     _ => {}
@@ -573,10 +594,11 @@ impl<'a> Reader<'a> {
         )
     }
 
-    fn note_cases(&mut self, from: u32, cases: &Cases) {
+    /// Remembers them, and gives back the targets and the tables.
+    fn note_cases(&mut self, cases: Cases) -> (Vec<u32>, Vec<(u32, usize)>) {
         let references = cases.targets.iter().map(|&to| Reference {
             to,
-            from,
+            from: cases.switch.jump,
             kind: ReferenceKind::Jump,
         });
         self.references.extend(references);
@@ -585,6 +607,8 @@ impl<'a> Reader<'a> {
                 self.ranges[place].mark_known(table, size);
             }
         }
+        self.switches.push(cases.switch);
+        (cases.targets, cases.tables)
     }
 
     /// Reads the table of a `switch`. Its entries are addresses, or distances from a place that an
@@ -646,12 +670,28 @@ impl<'a> Reader<'a> {
             let index = i.memory_index().full_register();
             if index == Register::None { base } else { index }
         });
-        let count = count_of_cases(recent, asked);
+        let asks = numbers.unwrap_or(&load).ip();
+        let count = count_of_cases(recent, asks, asked);
         let mut tables = Vec::new();
+        // For each number the entry of the second table, if there are two.
+        let mut entry_of: Option<Vec<usize>> = None;
         if let (Some(numbers), Some(count)) = (numbers, count)
             && let Some(table) = self.place_of_table(numbers, recent)
         {
-            tables.push((table, count * numbers.memory_size().size()));
+            let size = numbers.memory_size().size();
+            tables.push((table, count * size));
+            entry_of = self.layout.position_of(table).and_then(|first| {
+                let count = count.min(LONGEST_JUMP_TABLE);
+                let entry = |number| match size {
+                    1 => self
+                        .bytes
+                        .get(first + number)
+                        .map(|&entry| usize::from(entry)),
+                    2 => read_u16(self.bytes, first + number * 2).map(usize::from),
+                    _ => None,
+                };
+                (0..count).map(entry).collect()
+            });
         }
 
         let most = match (numbers, count) {
@@ -684,10 +724,29 @@ impl<'a> Reader<'a> {
         if targets.is_empty() {
             return None;
         }
+        let case = |(number, target): (usize, Option<&u32>)| Some((number as u32, *target?));
+        let cases = match (&entry_of, numbers) {
+            (Some(entries), _) => {
+                let found = entries.iter().map(|&entry| targets.get(entry)).enumerate();
+                found.map(case).collect::<Option<Vec<_>>>()
+            }
+            (None, None) => targets.iter().map(Some).enumerate().map(case).collect(),
+            (None, Some(_)) => None,
+        };
+        let switch = Switch {
+            jump: to_address(jump.ip(), self.image_base, self.kind)?,
+            asks: to_address(asks, self.image_base, self.kind)?,
+            number: asked,
+            cases: cases.unwrap_or_default(),
+        };
         targets.sort_unstable();
         targets.dedup();
         tables.push((table, entries * entry_size as usize));
-        Some(Cases { targets, tables })
+        Some(Cases {
+            targets,
+            switch,
+            tables,
+        })
     }
 
     /// Where a table starts that an instruction reads with an index.
@@ -883,10 +942,11 @@ fn to_address(place: u64, image_base: u64, kind: Kind) -> Option<u32> {
     }
 }
 
-/// How many cases a `switch` has: before it, the program checks that the number is not too big.
-fn count_of_cases(recent: &Recent, number: Register) -> Option<usize> {
+/// How many cases a `switch` has: before the number is used at `asks`, the program checks that it is
+/// not too big.
+fn count_of_cases(recent: &Recent, asks: u64, mut number: Register) -> Option<usize> {
     let mut later = None;
-    for instruction in recent.back() {
+    for instruction in recent.back().skip_while(|i| i.ip() >= asks) {
         let is_check = instruction.mnemonic() == Mnemonic::Cmp
             && instruction.op0_kind() == OpKind::Register
             && instruction.op0_register().full_register() == number
@@ -899,6 +959,19 @@ fn count_of_cases(recent: &Recent, number: Register) -> Option<usize> {
                 Some(Mnemonic::Jae) => Some(last),
                 _ => None,
             };
+        }
+        let is_written = instruction.op0_kind() == OpKind::Register
+            && instruction.op0_register().full_register() == number;
+        match instruction.mnemonic() {
+            // The number was copied after the check.
+            Mnemonic::Mov | Mnemonic::Movsxd
+                if is_written && instruction.op1_kind() == OpKind::Register =>
+            {
+                number = instruction.op1_register().full_register();
+            }
+            Mnemonic::Test => {}
+            _ if is_written => return None,
+            _ => {}
         }
         later = Some(instruction.mnemonic());
     }
@@ -1125,6 +1198,31 @@ mod tests {
         let cases: Vec<u32> = program.code.jumps_from(0x1116).collect();
         assert_eq!(cases, [0x1119, 0x111A]);
         assert_eq!(starts(&program), [(0x1100, 0x111B)]);
+    }
+
+    #[test]
+    fn several_numbers_can_share_a_case() {
+        let mut code = vec![
+            0x83, 0xF8, 0x03, // 1100: cmp eax, 3
+            0x77, 0x0E, // 1103: ja 1113
+            0x0F, 0xB6, 0x80, 0x28, 0x11, 0x40, 0, // 1105: movzx eax, [eax+401128]
+            0xFF, 0x24, 0x85, 0x20, 0x11, 0x40, 0, // 110C: jmp [eax*4+401120]
+            0xC3, 0xC3, 0xC3, // 1113
+        ];
+        code.resize(0x20, 0xCC);
+        code.extend([0x14, 0x11, 0x40, 0, 0x15, 0x11, 0x40, 0]);
+        code.extend([0, 1, 1, 0]);
+        code.resize(0x100, 0xCC);
+        let program = Program::read(code_file(Kind::Bits32, &code)).unwrap();
+
+        let switch = program.code.switch_at(0x110C).unwrap();
+        assert_eq!(switch.asks, 0x1105);
+        assert_eq!(
+            switch.cases,
+            [(0, 0x1114), (1, 0x1115), (2, 0x1115), (3, 0x1114)]
+        );
+        // The tables are no functions.
+        assert_eq!(starts(&program), [(0x1100, 0x1116)]);
     }
 
     #[test]

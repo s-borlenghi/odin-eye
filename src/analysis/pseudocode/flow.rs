@@ -10,6 +10,9 @@ use super::value::*;
 
 /// The registers for the first arguments in 64-bit programs: rcx, rdx, r8, r9.
 pub const ARGUMENTS: [u8; 4] = [RCX, RDX, 8, 9];
+/// Registers that a 32-bit function must give back as they were: ebx, ebp, esi, edi. Before they are
+/// written, their value is only saved and means nothing.
+const SAVED: [u8; 4] = [3, RBP, 6, 7];
 /// Longer calculations are not put into others.
 const LONGEST_VALUE: usize = 24;
 
@@ -98,6 +101,10 @@ impl Flow<'_> {
                         }
                         _ => {}
                     }
+                }
+                // What a `switch` needs to find its case is no argument.
+                if self.ways[block].len() > 2 {
+                    written = 0;
                 }
                 has_changed |= at_end[block] != written;
                 at_end[block] = written;
@@ -266,10 +273,30 @@ impl Flow<'_> {
         }
     }
 
+    /// The registers that were written on any way to the start of each block.
+    fn find_written(&self, before: &[Vec<usize>]) -> Vec<u64> {
+        let mut at_start = vec![0_u64; self.blocks.len()];
+        let mut at_end = vec![0_u64; self.blocks.len()];
+        let mut has_changed = true;
+        while has_changed {
+            has_changed = false;
+            for &block in self.order {
+                let ways = before[block].iter();
+                at_start[block] = ways.fold(0, |sum, &from| sum | at_end[from]);
+                let steps = self.blocks[block].steps.iter();
+                let written = steps.fold(at_start[block], |sum, s| sum | written_by(&s.action));
+                has_changed |= at_end[block] != written;
+                at_end[block] = written;
+            }
+        }
+        at_start
+    }
+
     /// Puts values into the steps that use them.
     fn move_values(&mut self, before: &[Vec<usize>], known: Vec<Known>) {
         let at_end = self.find_used(true);
         let looked_at = self.find_looked_at();
+        let written = self.find_written(before);
         let mut ends: Vec<Vec<(Variable, Value)>> = vec![Vec::new(); self.blocks.len()];
         for &block in self.order {
             // With only one way to come here, what was known there is still true.
@@ -300,10 +327,19 @@ impl Flow<'_> {
                 removed: vec![false; steps.len()],
             };
             let mut new = Vec::with_capacity(steps.len());
+            let mut written = written[block];
             for (place, step) in steps.iter().enumerate() {
                 let action =
                     self.move_into(&mut mover, step, steps.get(place + 1), can_move[place]);
+                let is_saved = match &step.action {
+                    Action::Push(value) => SAVED
+                        .iter()
+                        .any(|&r| *value == cut(4, register(r)) && written >> r & 1 == 0),
+                    _ => false,
+                };
+                written |= written_by(&step.action);
                 match &action {
+                    Action::Push(_) if is_saved => {}
                     Action::Push(value) => mover.pushed.push((place, value.clone())),
                     Action::Write {
                         place: Value::Stack(slot),
@@ -618,7 +654,7 @@ impl Flow<'_> {
 
     /// The same for 32-bit programs: `push` at the start, `pop` directly before each `return`.
     fn remove_pushed(&mut self, first: usize) {
-        for register_place in [3, RBP, 6, 7] {
+        for register_place in SAVED {
             let whole = cut(4, register(register_place));
             let steps = &self.blocks[first].steps;
             let start = steps
@@ -663,6 +699,15 @@ impl Flow<'_> {
                 }
             }
         }
+    }
+}
+
+/// The registers that an action puts something into. Calls keep those that are of interest here.
+fn written_by(action: &Action) -> u64 {
+    match action {
+        Action::Set(Variable::Register(place), _) | Action::Pop(place) => 1 << place,
+        Action::Raw { writes, .. } => *writes,
+        _ => 0,
     }
 }
 

@@ -503,3 +503,37 @@ fn neg_and_sbb_make_all_ones_unless_the_value_is_zero() {
         ["  ecx = 0 - ecx;", "  return 0 - (ecx != 0) as u32;"]
     );
 }
+
+#[test]
+fn a_switch_shows_its_numbers() {
+    let mut code = vec![
+        0x8B, 0x44, 0x24, 0x04, // 1100: mov eax, [esp+4]
+        0x83, 0xF8, 0x02, // 1104: cmp eax, 2
+        0x77, 0x07, // 1107: ja 1110
+        0xFF, 0x24, 0x85, 0x20, 0x11, 0x40, 0, // 1109: jmp [eax*4+401120]
+        0x31, 0xC0, 0xC3, // 1110: xor eax, eax; ret
+        0xB0, 0x07, 0xC3, // 1113: mov al, 7; ret
+        0x89, 0xC8, 0xC3, // 1116: mov eax, ecx; ret
+    ];
+    code.resize(0x20, 0xCC);
+    for target in [0x40_1113_u32, 0x40_1116, 0x40_1113] {
+        code.extend(target.to_le_bytes());
+    }
+    code.resize(0x100, 0xCC);
+    let lines = rust(Kind::Bits32, &code);
+    let has = |text: &str| assert!(lines.iter().any(|l| l.trim() == text), "{lines:#?}");
+    has("match eax {");
+    has("0 | 2 => {");
+    has("1 => {");
+}
+
+#[test]
+fn a_saved_register_is_no_argument() {
+    // test eax, eax; je 1110; push esi; push 7; call [first import]; pop esi; ret; 1110: ret
+    let code = [
+        0x85, 0xC0, 0x74, 0x0C, 0x56, 0x6A, 0x07, 0xFF, 0x15, 0x80, 0x10, 0x40, 0x00, 0x5E, 0xC3,
+        0xCC, 0xC3,
+    ];
+    let lines = rust(Kind::Bits32, &code);
+    assert!(lines.iter().any(|l| l.contains("Open(7)")), "{lines:#?}");
+}

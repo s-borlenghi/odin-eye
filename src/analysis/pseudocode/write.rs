@@ -31,6 +31,8 @@ pub struct Writer<'a> {
     ways: &'a [Ways],
     /// The full address of each block. It is also its label.
     starts: Vec<u64>,
+    /// The numbers of a `switch` at the end of each block, and where they lead.
+    switches: Vec<&'a [(u32, u32)]>,
     /// How many bytes are used of each place on the stack; 0 if that is not always the same.
     slots: HashMap<i64, u8>,
     /// The stack pointer itself is part of a calculation.
@@ -42,7 +44,12 @@ pub struct Writer<'a> {
 }
 
 impl<'a> Writer<'a> {
-    pub fn new(program: &'a Program, flow: &'a Flow, starts: Vec<u64>) -> Self {
+    pub fn new(
+        program: &'a Program,
+        flow: &'a Flow,
+        starts: Vec<u64>,
+        switches: Vec<&'a [(u32, u32)]>,
+    ) -> Self {
         let mut slots = HashMap::new();
         let mut shows_stack = false;
         let mut note = |place: &Value, size: u8| {
@@ -76,6 +83,7 @@ impl<'a> Writer<'a> {
             blocks: &flow.blocks,
             ways: flow.ways,
             starts,
+            switches,
             slots,
             shows_stack,
             around: Vec::new(),
@@ -188,22 +196,57 @@ impl<'a> Writer<'a> {
                     self.around.pop();
                     self.add("}");
                 }
-                Node::Match { cases, .. } => {
-                    self.add("match target { // chosen by a table; some cases may be missing");
-                    self.depth += 1;
-                    for (to, nodes) in cases {
-                        self.add(format!("{:#x} => {{", self.starts[*to]));
-                        self.write_inner(nodes);
-                        self.add("}");
-                    }
-                    self.depth -= 1;
-                    self.add("}");
-                }
+                Node::Match { block, cases } => self.write_switch(*block, cases),
                 Node::Break(to) => self.add(format!("break 'to_{:x};", self.starts[*to])),
                 Node::Continue(to) => self.add(format!("continue{};", self.label(*to))),
                 Node::Leave(to) => self.add(format!("break{};", self.label(*to))),
             }
         }
+    }
+
+    fn write_switch(&mut self, block: usize, cases: &[(usize, Vec<Node>)]) {
+        let numbers = self.switches[block];
+        if self.blocks[block].question.is_none() {
+            self.add("match target { // chosen by a table; some cases may be missing");
+        } else {
+            self.add(format!("match {} {{", self.question(block, false)));
+        }
+        self.depth += 1;
+        let base = self.program.header.image_base;
+        let mut shown = Vec::new();
+        let leads_to = |place: u64| {
+            let is_this = move |target: u32| base.wrapping_add(target.into()) == place;
+            numbers.iter().filter(move |case| is_this(case.1))
+        };
+        // The gaps between the real cases lead to one place. That is what `_` is for.
+        let gaps = |to: usize| ranges(leads_to(self.starts[to])).len();
+        let rest = cases.iter().map(|case| case.0).max_by_key(|&to| gaps(to));
+        let rest = rest.filter(|&to| gaps(to) > 2);
+        let (last, first): (Vec<_>, Vec<_>) = cases.iter().partition(|case| Some(case.0) == rest);
+        for (to, nodes) in first.into_iter().chain(last) {
+            let place = self.starts[*to];
+            shown.push(place);
+            match patterns(leads_to(place)) {
+                Some(_) if Some(*to) == rest => self.add("_ => {"),
+                Some(pattern) => self.add(format!("{pattern} => {{")),
+                None => self.add(format!("_ => {{ // goes to {place:#x}")),
+            }
+            self.write_inner(nodes);
+            self.add("}");
+        }
+        // Cases in a part of the function that stands somewhere else.
+        let mut others: Vec<u32> = numbers.iter().map(|case| case.1).collect();
+        others.sort_unstable();
+        others.dedup();
+        others.retain(|&to| !shown.contains(&base.wrapping_add(to.into())));
+        for to in others {
+            if let Some(pattern) = patterns(numbers.iter().filter(|case| case.1 == to)) {
+                let target = self.target(&Target::Place(to));
+                self.add(format!("{pattern} => return {target}(),"));
+            }
+        }
+        self.depth -= 1;
+        self.add("}");
     }
 
     fn write_inner(&mut self, nodes: &[Node]) {
@@ -307,7 +350,24 @@ impl<'a> Writer<'a> {
                     self.starts[yes],
                     self.starts[no]
                 )),
-                _ => self.add("next = target; // chosen by a table"),
+                _ if self.switches[block].is_empty() => {
+                    self.add("next = target; // chosen by a table");
+                }
+                _ => {
+                    self.add(format!("next = match {} {{", self.question(block, false)));
+                    self.depth += 1;
+                    let mut targets: Vec<u32> = self.switches[block].iter().map(|c| c.1).collect();
+                    targets.sort_unstable();
+                    targets.dedup();
+                    for to in targets {
+                        let cases = self.switches[block].iter().filter(|case| case.1 == to);
+                        let place = self.program.header.image_base.wrapping_add(to.into());
+                        let pattern = patterns(cases).unwrap_or_default();
+                        self.add(format!("{pattern} => {place:#x},"));
+                    }
+                    self.depth -= 1;
+                    self.add("};");
+                }
             }
             self.depth -= 1;
             self.add("}");
@@ -675,6 +735,31 @@ impl<'a> Writer<'a> {
             text
         }
     }
+}
+
+/// The numbers of one case, such as `1 | 4..=7`. Nothing if there are none.
+fn patterns<'a>(cases: impl Iterator<Item = &'a (u32, u32)>) -> Option<String> {
+    let text = |number: u32| number_text(number.into());
+    let ranges = ranges(cases);
+    let parts = ranges.iter().map(|&(first, last)| match last - first {
+        0 => text(first),
+        1 => format!("{} | {}", text(first), text(last)),
+        _ => format!("{}..={}", text(first), text(last)),
+    });
+    let parts: Vec<String> = parts.collect();
+    (!parts.is_empty()).then(|| parts.join(" | "))
+}
+
+/// Numbers that follow each other, as the first and the last one.
+fn ranges<'a>(cases: impl Iterator<Item = &'a (u32, u32)>) -> Vec<(u32, u32)> {
+    let mut ranges: Vec<(u32, u32)> = Vec::new();
+    for &(number, _) in cases {
+        match ranges.last_mut() {
+            Some((_, last)) if *last + 1 == number => *last = number,
+            _ => ranges.push((number, number)),
+        }
+    }
+    ranges
 }
 
 fn moves_stack(step: &Step) -> bool {

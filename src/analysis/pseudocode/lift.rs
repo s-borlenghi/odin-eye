@@ -11,7 +11,7 @@ use iced_x86::{
 
 use super::value::*;
 use crate::analysis::Program;
-use crate::analysis::code::targets;
+use crate::analysis::code::{Switch, targets};
 use crate::analysis::listing::{Listing, instruction_at};
 use crate::pe::Kind;
 
@@ -104,6 +104,14 @@ pub fn lift(program: &Program, listing: &Listing) -> Vec<Block> {
     let mut questions = find_questions(listing, &instructions);
     let askers = questions.values().flatten();
     lifter.answered = askers.map(|&(asker, _)| asker).collect();
+    // The number of a `switch` is remembered where it is used: the table can overwrite it.
+    let mut numbers: HashMap<u32, Vec<&Switch>> = HashMap::new();
+    for block in listing.blocks.iter().filter(|block| !block.ways.is_empty()) {
+        let jump = listing.lines[block.end - 1].address;
+        if let Some(switch) = program.code.switch_at(jump) {
+            numbers.entry(switch.asks).or_default().push(switch);
+        }
+    }
 
     let mut blocks = Vec::new();
     for block in &listing.blocks {
@@ -118,6 +126,13 @@ pub fn lift(program: &Program, listing: &Listing) -> Vec<Block> {
                 parts.map(|part| part.text.as_str()).collect::<String>()
             };
 
+            for switch in numbers.remove(&lifter.address).unwrap_or_default() {
+                if let Some(number) = lifter.register(switch.number) {
+                    lifter.answered.insert(switch.jump);
+                    let flag = Variable::Flag(switch.jump);
+                    lifter.add(Action::Set(flag, cut(4, number)));
+                }
+            }
             let asked = questions.remove(&place).unwrap_or_default();
             // These answer with what the values are now, the others with their result.
             let is_before = matches!(
@@ -137,6 +152,9 @@ pub fn lift(program: &Program, listing: &Listing) -> Vec<Block> {
                     }
                 }
                 FlowControl::UnconditionalBranch if !block.ways.is_empty() => {}
+                FlowControl::IndirectBranch if lifter.answered.contains(&lifter.address) => {
+                    question = Some(Value::Variable(Variable::Flag(lifter.address)));
+                }
                 FlowControl::UnconditionalBranch | FlowControl::IndirectBranch => {
                     lifter.jump_away(instruction, &text);
                 }

@@ -11,29 +11,30 @@ use crate::options::Options;
 
 pub fn write(bytes: Vec<u8>, options: &Options) -> Result<String, Error> {
     // Finding `main` and the signs needs the code. The rest is quick.
-    let program = match options.header || options.signs {
-        true => Some(Program::read(bytes.clone())?),
-        false => None,
+    let (program, bytes) = match options.header || options.signs {
+        true => (Some(Program::read(bytes)?), Vec::new()),
+        false => (None, bytes),
     };
-    let header = Header::read(&bytes)?;
+    let bytes = program.as_ref().map_or(&bytes, |program| &program.bytes);
+    let header = Header::read(bytes)?;
     let mut parts = Vec::new();
 
     if let (true, Some(program)) = (options.header, &program) {
         parts.push(header_text(program));
     }
-    let sections = pe::read_sections(&bytes, &header)?;
+    let sections = pe::read_sections(bytes, &header)?;
     let layout = pe::Layout::new(&sections);
     if options.sections {
         parts.push(sections_text(&sections, &header));
     }
     if options.imports {
-        let mut libraries = pe::read_imports(&bytes, &header, &layout)?;
-        libraries.extend(pe::read_delayed_imports(&bytes, &header, &layout)?);
+        let mut libraries = pe::read_imports(bytes, &header, &layout)?;
+        libraries.extend(pe::read_delayed_imports(bytes, &header, &layout)?);
         parts.push(imports_text(&libraries));
     }
     if options.exports {
         parts.push(exports_text(
-            &pe::read_exports(&bytes, &header, &layout)?,
+            &pe::read_exports(bytes, &header, &layout)?,
             &header,
         ));
     }

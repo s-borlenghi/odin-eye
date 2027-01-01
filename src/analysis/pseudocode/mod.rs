@@ -44,6 +44,13 @@ pub fn write_rust(program: &Program, function: Function) -> Vec<RustLine> {
         .map(|block| block.ways.iter().map(|way| way.to).collect())
         .collect();
     add_cases(&blocks, &mut ways);
+    for (block, ways) in listing.blocks.iter().zip(&mut ways) {
+        let jump = listing.lines[block.end - 1].address;
+        // Two ways would mean yes and no. The same way twice does no harm.
+        if ways.len() == 2 && program.code.switch_at(jump).is_some() {
+            ways.push(ways[1]);
+        }
+    }
 
     let order = reached(&ways);
     let mut flow = Flow {
@@ -59,7 +66,11 @@ pub fn write_rust(program: &Program, function: Function) -> Vec<RustLine> {
     let starts: Vec<u64> = starts
         .map(|block| place(listing.lines[block.first].address))
         .collect();
-    let mut writer = Writer::new(program, &flow, starts.clone());
+    let switches = listing.blocks.iter().map(|block| {
+        let switch = program.code.switch_at(listing.lines[block.end - 1].address);
+        switch.map_or(&[][..], |switch| &switch.cases)
+    });
+    let mut writer = Writer::new(program, &flow, starts.clone(), switches.collect());
     let name = as_name(&program.name_of(function.start).unwrap_or_default());
     writer.write_head(&name, flow.used_at_start());
     writer.depth = 1;
@@ -97,7 +108,9 @@ fn add_cases(blocks: &[lift::Block], ways: &mut [Ways]) {
         let last = block.steps.last();
         matches!(last, Some(step) if matches!(step.action, Action::Jump(_)))
     };
-    let jumps: Vec<usize> = (0..blocks.len()).filter(|&b| is_jump(&blocks[b])).collect();
+    let jumps: Vec<usize> = (0..blocks.len())
+        .filter(|&b| is_jump(&blocks[b]) && ways[b].is_empty())
+        .collect();
     let [jump] = jumps[..] else { return };
     let mut is_target = vec![false; blocks.len()];
     ways.iter().flatten().for_each(|&to| is_target[to] = true);
