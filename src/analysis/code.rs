@@ -930,19 +930,21 @@ impl<'a> Reader<'a> {
     }
 
     /// Code whose address is only taken, for example to give it to Windows: is it a function?
-    /// Functions start at a round address, or after the filling or end of the one before.
+    /// Functions start at a round address, or after the filling or end of the one before. Some
+    /// programs also have texts and tables between their functions.
     fn looks_like_a_start(&self, address: u32) -> bool {
         let Some(place) = find_range(&self.ranges, address) else {
             return false;
         };
         let range = &self.ranges[place];
         let position = range.position + (address - range.address) as usize;
-        match self.bytes.get(position.saturating_sub(3)..position) {
+        let is_start = match self.bytes.get(position.saturating_sub(3)..position) {
             // Filling, or the end of a function that also removes its arguments.
             Some([_, _, 0xCC | 0x90] | [0xC2, _, _]) => true,
             Some([_, _, 0xC3 | 0x00]) => address % 16 == 0,
             _ => false,
-        }
+        };
+        is_start && (range.is_start(address) || self.looks_like_code(place, address).is_ok())
     }
 }
 
@@ -1276,6 +1278,16 @@ mod tests {
             starts(&program),
             [(0x1100, 0x1102), (0x1110, 0x1111), (0x1120, 0x1121)]
         );
+    }
+
+    #[test]
+    fn a_text_whose_address_is_used_is_no_code() {
+        let mut code = vec![0x48, 0x8D, 0x0D, 0x09, 0, 0, 0, 0xC3]; // lea rcx, [1110]; ret
+        code.resize(0x10, 0xCC);
+        code.extend(*b"outside of it\0");
+        let program = Program::read(code_file(Kind::Bits64, &code)).unwrap();
+
+        assert_eq!(starts(&program), [(0x1100, 0x1108)]);
     }
 
     #[test]
