@@ -23,6 +23,7 @@ test('calls say what is called and what Windows does then', () => {
     'It probably gets: 1, "a), (b".',
   ]);
   assert.equal(explain('rax = CreateFileW(1);')[1], 'Opens or creates a file or a device.');
+  assert.match(explain('// Not shown: the saved rbx, rsi. An address on the stack is calculated and could lead there.')[0]!, /^The saved registers rbx, rsi are not shown/);
   assert.equal(explain('_o_malloc(8);')[1], 'Asks for memory.');
   assert.equal(explain('return sub_1000();')[1], 'Calls the function sub_1000.');
   assert.deepEqual(explain('call(0x1000)(7);'), ['Calls the function 0x1000.', 'It probably gets: 7.']);

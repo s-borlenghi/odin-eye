@@ -24,7 +24,7 @@ mod write;
 use flow::Flow;
 use lift::{Action, has_register_arguments, lift};
 use structure::{Ways, build, reached};
-use write::Writer;
+use write::{Writer, register_name};
 
 use super::{Function, Listing, Program, list_function};
 
@@ -61,6 +61,7 @@ pub fn write_rust(program: &Program, function: Function) -> Vec<RustLine> {
         is_64_bit: has_register_arguments(program),
         shown: Default::default(),
         gives_decimal: false,
+        unsure: 0,
     };
     flow.find_decimal_result();
     flow.simplify();
@@ -79,6 +80,9 @@ pub fn write_rust(program: &Program, function: Function) -> Vec<RustLine> {
     let name = as_name(&program.name_of(function.start).unwrap_or_default());
     writer.write_head(&name, flow.used_at_start());
     writer.depth = 1;
+    if let Some(note) = unsure_note(flow.unsure, flow.is_64_bit) {
+        writer.add(note);
+    }
     let is_empty: Vec<bool> = (0..ways.len()).map(|b| writer.is_empty(b)).collect();
     let tree = (order.len() <= MOST_BLOCKS).then(|| build(&ways, &order, &is_empty));
     match tree.flatten() {
@@ -125,6 +129,20 @@ fn ways_of(program: &Program, listing: &Listing, blocks: &[lift::Block]) -> Vec<
     ways
 }
 
+/// Says which saved registers are left out although the function could still read them.
+fn unsure_note(registers: u64, is_64_bit: bool) -> Option<String> {
+    let names = (0..64).filter(|place| registers >> place & 1 == 1);
+    let names: Vec<String> = names
+        .map(|place| register_name(place, if is_64_bit { 8 } else { 4 }))
+        .collect();
+    (!names.is_empty()).then(|| {
+        let names = names.join(", ");
+        format!(
+            "// Not shown: the saved {names}. An address on the stack is calculated and could lead there."
+        )
+    })
+}
+
 /// How many arguments on the stack a function of a 32-bit program looks at.
 fn count_stack_arguments(program: &Program, address: u32) -> Option<u8> {
     let function = program.code.function_at(address)?;
@@ -143,6 +161,7 @@ fn count_stack_arguments(program: &Program, address: u32) -> Option<u8> {
         is_64_bit: false,
         shown: Default::default(),
         gives_decimal: false,
+        unsure: 0,
     };
     flow.count_stack_arguments()
 }

@@ -5,6 +5,10 @@ Newest first. `/design` adds a line after each decision.
 ## Decided
 | Date | Decision | Reason |
 |---|---|---|
+| 2027-01-01 | An emulator will be added after the Rust view is readable: code from a file is then calculated on an invented processor, when the user asks. It never runs on the real one | The engineer wants to see real values, find the reason of a crash and go through a function step by step. This will replace "never run" in the rules when it is built |
+| 2027-01-01 | 32-bit programs stay. Mistakes in them are fixed, but new work starts with 64-bit | Much malware and old software is 32-bit. Nearly all new programs are 64-bit |
+| 2027-01-01 | The Rust view says when it left out a saved register that the function could still read | It happens in less than 1 of 100 functions. Leaving it out silently could mislead |
+| 2027-01-01 | Each step of the plan is tested, merged and published on its own | The engineer wants to see the history on GitHub |
 | 2027-01-01 | Finished branches are deleted after the merge | The engineer wants fewer branches online. `main` has all their commits, and the tags mark the versions |
 | 2027-01-01 | "Copy for an AI" in the code and the lists. There is no page for it, and the guide says nothing about it | The engineer wants to choose a part of the code or an import and paste it into an AI. The page writes the text itself, from what it already has |
 | 2027-01-01 | The installer for Windows asks: for everybody (`Program Files`) or for one user (`AppData\Local\Programs`). Notes and settings are in `AppData\Local\Odin Eye`, on Linux in `~/.local/share/odin-eye`, on macOS as before | The engineer wants the usual places of each system. This replaces the installer for one user |
@@ -39,6 +43,7 @@ Newest first. `/design` adds a line after each decision.
 ## Refused
 | Date | Idea | Why not |
 |---|---|---|
+| 2027-01-01 | A sandbox of our own that runs programs | One mistake in it, and malware reaches the computer. An emulator is safer. A button for Windows Sandbox can be decided later |
 | 2027-01-01 | Log in with a Claude plan (Free, Pro, Max) inside the app | Anthropic does not allow it in apps of other developers: <https://code.claude.com/docs/en/legal-and-compliance> |
 | 2026-12-31 | Attach to running programs and change their memory | The malware would have to run |
 | 2026-12-31 | Wrap Ghidra, use its code or attach to it | odin-eye stands on its own |

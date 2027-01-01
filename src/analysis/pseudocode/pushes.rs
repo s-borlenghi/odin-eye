@@ -180,6 +180,7 @@ impl Flow<'_> {
         let first = self.order.first().copied();
         let shown = std::mem::take(&mut self.shown);
         let mut written = self.find_written(before);
+        let mut left_out = 0;
         // Short functions push `ecx` only to make room for one variable.
         let mut makes_room = first.is_some_and(|first| before[first].is_empty());
         self.change_steps(|block, top, step| {
@@ -214,10 +215,17 @@ impl Flow<'_> {
                     };
                     vec![write, move_stack(-4)]
                 }
-                _ if means_nothing && !is_open => vec![move_stack(-4)],
+                _ if means_nothing && !is_open => {
+                    if is_saved {
+                        left_out |= registers_in(value);
+                    }
+                    vec![move_stack(-4)]
+                }
                 _ => vec![step.action.clone()],
             }
         });
+
+        self.unsure |= left_out;
 
         // Where the top is known, nobody needs to see how it moves.
         self.change_steps(|_, top, step| match (near_top_of(&step.action), top) {

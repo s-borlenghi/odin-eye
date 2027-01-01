@@ -1147,7 +1147,7 @@ fn part_name(place: u8, shift: u8, size: u8) -> String {
 }
 
 /// The name of the lowest bytes of a register.
-fn register_name(place: u8, size: u8) -> String {
+pub fn register_name(place: u8, size: u8) -> String {
     let Some(name) = NAMES.get(place as usize) else {
         return match place {
             FS | GS => SEGMENTS[(place - FS) as usize].to_string(),

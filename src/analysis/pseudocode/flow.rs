@@ -49,6 +49,8 @@ pub struct Flow<'a> {
     pub shown: HashSet<u32>,
     /// The result of the function is a decimal number, which is shown at `return`.
     pub gives_decimal: bool,
+    /// Saved registers that are left out although something could still read their places.
+    pub unsure: u64,
 }
 
 /// What is known about registers: only numbers and addresses on the stack.
@@ -79,6 +81,9 @@ impl Flow<'_> {
             self.remove_saved(&before);
         } else {
             self.settle_pushes(&before);
+        }
+        if !self.calculates_with_stack() {
+            self.unsure = 0;
         }
     }
 
@@ -596,6 +601,7 @@ impl Flow<'_> {
                 removed: vec![false; steps.len()],
                 own: Vec::new(),
                 shown: Vec::new(),
+                left_out: 0,
             };
             let mut new = Vec::with_capacity(steps.len());
             let mut written = written[block];
@@ -663,6 +669,7 @@ impl Flow<'_> {
             };
             self.shown
                 .extend(mover.shown.iter().map(|&step| steps[step].address));
+            self.unsure |= mover.left_out;
             ends[block] = mover.values;
         }
     }
@@ -1010,10 +1017,39 @@ impl Flow<'_> {
         let looked_at = self.find_looked_at();
         saved.retain(|&(_, slot)| !is_looked_at(&looked_at, slot, 8));
         let mut place = 0;
-        self.blocks[first].steps.retain(|_| {
+        let mut left_out = 0;
+        self.blocks[first].steps.retain(|step| {
             place += 1;
-            !saved.iter().any(|&(saved, _)| saved == place - 1)
+            let is_saved = saved.iter().any(|&(saved, _)| saved == place - 1);
+            if is_saved {
+                left_out |= values_in(&step.action).fold(0, |sum, value| sum | registers_in(value));
+            }
+            !is_saved
         });
+        self.unsure |= left_out;
+    }
+
+    /// Whether the address of a place on the stack is changed by an amount that is not known. It
+    /// could then lead to any other place there.
+    fn calculates_with_stack(&self) -> bool {
+        let is_place = |value: &Value| matches!(value, Value::Stack(_));
+        // The protection of Windows mixes a number with such an address. That leads nowhere.
+        let is_moved = |part: &Value| match part {
+            Value::Pair {
+                operation, a, b, ..
+            } => match operation {
+                Operation::Add => is_place(a) || is_place(b),
+                Operation::Subtract => is_place(a) && !is_place(b),
+                _ => false,
+            },
+            _ => false,
+        };
+        let mut blocks = self.order.iter().map(|&block| &self.blocks[block]);
+        blocks.any(|block| {
+            let mut values = block.steps.iter().flat_map(|step| values_in(&step.action));
+            values.any(|value| value.has(is_moved))
+                || block.question.as_ref().is_some_and(|q| q.has(is_moved))
+        })
     }
 
     /// The places on the stack that something looks at, or whose address is taken. Sorted.
@@ -1069,6 +1105,8 @@ struct Mover<'a> {
     own: Vec<(Variable, usize)>,
     /// The steps whose values are shown as arguments.
     shown: Vec<usize>,
+    /// The registers that were only saved and fetched again.
+    left_out: u64,
 }
 
 impl Mover<'_> {
@@ -1192,6 +1230,7 @@ impl Mover<'_> {
             if pushed.is_used || is_read {
                 self.shown.extend(&pushed.steps);
             } else {
+                self.left_out |= pushed.value.as_ref().map_or(0, registers_in);
                 pushed
                     .steps
                     .iter()

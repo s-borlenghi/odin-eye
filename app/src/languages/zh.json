@@ -214,6 +214,7 @@
   "This function jumps in a way that `if` and loops cannot show. So each round runs one part, and `next` says which one.": "这个函数的跳转方式无法用 `if` 和循环表示。所以每一轮运行一个部分，由 `next` 说明是哪一个。",
   "The lines inside repeat until a line in it leaves the loop.": "重复里面的行，直到其中一行离开循环。",
   "A group of lines. `break` with the name {name} leaves it and goes on behind its end.": "一组行。带有名称 {name} 的 `break` 会离开它，并在它的结尾之后继续。",
+  "The saved registers {names} are not shown. The program calculates an address on the stack, and it could also lead there. If in doubt, look at the list, which shows the exact code.": "已保存的寄存器 {names} 没有显示。程序计算了一个栈上的地址，它也可能指向那里。如有疑问，请查看列表，那里显示确切的代码。",
   "Skips the rest and goes on behind the end of the group {name}.": "跳过其余部分，在组 {name} 的结尾之后继续。",
   "Leaves the loop {name} and goes on behind its end.": "离开循环 {name}，在它的结尾之后继续。",
   "Starts the next round of the loop {name}.": "开始循环 {name} 的下一轮。",

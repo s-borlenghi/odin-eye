@@ -601,6 +601,7 @@ fn simple_code_does_the_same_as_before() {
             is_64_bit: true,
             shown: HashSet::new(),
             gives_decimal: false,
+            unsure: 0,
         };
         flow.simplify();
         let count = |blocks: &[Block]| order.iter().map(|&b| blocks[b].steps.len()).sum::<usize>();
@@ -882,6 +883,7 @@ fn simple_32_bit_code_does_the_same_as_before() {
             is_64_bit: false,
             shown: HashSet::new(),
             gives_decimal: false,
+            unsure: 0,
         };
         flow.simplify();
 
@@ -1225,4 +1227,33 @@ fn a_place_that_is_read_through_another_register_is_kept() {
         lines.iter().any(|line| line.contains("= rdx;")),
         "{lines:#?}"
     );
+}
+
+#[test]
+fn a_calculated_address_on_the_stack_makes_hidden_registers_unsure() {
+    let code = [
+        0x48, 0x89, 0x5C, 0x24, 0x10, // mov [rsp+10], rbx
+        0x48, 0x8D, 0x44, 0x24, 0xE0, // lea rax, [rsp-20]
+        0x0F, 0xB6, 0x04, 0x08, // movzx eax, byte [rax+rcx]
+        0xC3,
+    ];
+    let note = |registers: &str| {
+        format!(
+            "  // Not shown: the saved {registers}. An address on the stack is calculated and could lead there."
+        )
+    };
+    let lines = rust(Kind::Bits64, &code);
+    assert_eq!(lines[1], note("rbx"), "{lines:#?}");
+    // push esi; push edi; lea eax, [esp-20]; movzx eax, byte [eax+ecx]; pop edi; pop esi; ret
+    let code = [
+        0x56, 0x57, 0x8D, 0x44, 0x24, 0xE0, 0x0F, 0xB6, 0x04, 0x08, 0x5F, 0x5E, 0xC3,
+    ];
+    let lines = rust(Kind::Bits32, &code);
+    assert_eq!(lines[1], note("esi, edi"), "{lines:#?}");
+    // A number that is mixed with the address leads nowhere: mov [rsp+10], rbx; xor rcx, rsp
+    let code = [
+        0x48, 0x89, 0x5C, 0x24, 0x10, 0x48, 0x33, 0xCC, 0x48, 0x8B, 0xC1, 0xC3,
+    ];
+    let lines = rust(Kind::Bits64, &code);
+    assert!(!lines.iter().any(|line| line.contains("//")), "{lines:#?}");
 }

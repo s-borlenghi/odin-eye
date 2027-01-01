@@ -12,6 +12,21 @@ Version 1.0.0 is published for Windows, macOS and Linux. Goal: see that it works
 | Read the translations: Italian by the engineer, the others by people who speak them | engineer | open |
 | Read and understand the code: `src/pe/`, then `src/analysis/code.rs` | engineer | open |
 
+## Plan
+Each step ends with tests, a hunt for bugs, a merge and a version on GitHub.
+
+| Step | What | State |
+|---|---|---|
+| 1 | Use 1.0.0 on real programs, a real Mac and a real Linux desktop | open, engineer |
+| 2 | Rust view: every difference in random programs is fixed or explained, and unsure places are marked | done |
+| 3 | Rust view: better names and types, and the user can change them | next |
+| 4 | Emulator: calculate one function step by step, with real values, and show why it would crash | |
+| 5 | Recognise functions of known libraries | |
+| 6 | Recognise packed programs, and try the signs with more files | |
+| 7 | Compare two versions of a program. Export and import names and comments | |
+| 8 | Instructions that work on many numbers at once, and old 32-bit decimal ones | |
+| 9 | ARM code, then Linux programs | |
+
 ## Checked on 2027-01-01
 - Going back, choosing lines and copying were tried in the real app with 40 checks, in all three views. The dialog fits into the smallest window in five languages.
 - The update from 0.2.0 to 1.0.0 was tried on GitHub's computers: on Windows the old program goes away and the notes stay, on Linux the notes move to the new folder. Not tried on a Mac, where nothing has moved.
@@ -21,7 +36,8 @@ Version 1.0.0 is published for Windows, macOS and Linux. Goal: see that it works
 - Decimal numbers: 826,499 random pieces of code gave the same results as the processor of this computer, before and after simplifying.
 - Lines that are still machine code: 0.4% in a sample of 64-bit Windows files, before 3.4%; 0.3% in 32-bit ones, before 0.9%.
 - `main` was found in all 247 Cygwin programs of Git for Windows, and in 50 of 51 made with MinGW. The other one is written in Go.
-- 100,000 random programs were run before and after simplifying. 8 did not do the same: 3 of 40,000 for 64-bit, 5 of 60,000 for 32-bit. Those that were looked at change an address by an unknown amount until it meets another variable, or read a place that nothing has filled.
+- 2,380,000 random programs, half 64-bit and half 32-bit, did the same before and after simplifying. Not counted are those that read a hidden saved register through a calculated address (about 7 of 100,000), and 32-bit ones that read a place on the stack which nothing has filled (about 1 of 100,000).
+- The note about hidden saved registers is in 0.73% of 769,744 functions of 64-bit Windows files, and in 0.53% of 473,375 of 32-bit ones. The slowest function took 0.2 s.
 - Functions found in a sample of 32-bit Windows files: 138,876, before 62,930. Nearly all false ones, such as texts, are gone.
 - The Rust view knows where the stack is at the end of about 89% of the 32-bit functions in a sample, before 39%.
 - 122,481 more damaged copies did not crash the tool, also of Cygwin and MinGW programs.
@@ -54,6 +70,6 @@ Version 1.0.0 is published for Windows, macOS and Linux. Goal: see that it works
 ## Known problems
 - Rust view: instructions that work on many numbers at once, and the old decimal instructions of 32-bit programs (`fld`), are still machine code. Decimal arguments and results of calls are not shown at the call.
 - Rust view: arguments of calls to functions of the program itself are guesses. In 32-bit programs, those in registers are missing.
-- Rust view: a saved register is hidden. If an address that was changed by an unknown amount leads to its place, a line is missing.
+- Rust view: saved registers are hidden. If a calculated address could lead to them, a note says so, but not if the address was changed in another way than adding or subtracting.
 - 32-bit programs: functions that are only reached in unusual ways can be missing.
 - Not tried: packed programs.

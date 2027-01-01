@@ -214,6 +214,7 @@
   "This function jumps in a way that `if` and loops cannot show. So each round runs one part, and `next` says which one.": "Esta función salta de una manera que `if` y los bucles no pueden mostrar. Por eso cada vuelta ejecuta una parte, y `next` dice cuál.",
   "The lines inside repeat until a line in it leaves the loop.": "Las líneas de dentro se repiten hasta que una de ellas sale del bucle.",
   "A group of lines. `break` with the name {name} leaves it and goes on behind its end.": "Un grupo de líneas. `break` con el nombre {name} sale de él y sigue después de su final.",
+  "The saved registers {names} are not shown. The program calculates an address on the stack, and it could also lead there. If in doubt, look at the list, which shows the exact code.": "Los registros guardados {names} no se muestran. El programa calcula una dirección en la pila, que también podría llevar allí. En caso de duda, mira la lista, que muestra el código exacto.",
   "Skips the rest and goes on behind the end of the group {name}.": "Se salta el resto y sigue después del final del grupo {name}.",
   "Leaves the loop {name} and goes on behind its end.": "Sale del bucle {name} y sigue después de su final.",
   "Starts the next round of the loop {name}.": "Empieza la siguiente vuelta del bucle {name}.",

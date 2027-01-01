@@ -13,6 +13,8 @@ const LONGEST_LINE = 4000;
 /** What the line does, and then what the words in it mean. O(n) steps for n letters, for each of a few signs. */
 export function explain(text: string, isTable = false): string[] {
   if (text.length > LONGEST_LINE) return [];
+  const unsure = text.match(/^\/\/ Not shown: the saved ([\w, ]+)\./);
+  if (unsure) return [t('The saved registers {names} are not shown. The program calculates an address on the stack, and it could also lead there. If in doubt, look at the list, which shows the exact code.', { names: unsure[1]! })];
   const code = text.replace(/ \/\/ [^"]*$/, '').trim();
   return [...action(code, isTable), ...words(code)];
 }
