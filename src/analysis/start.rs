@@ -36,6 +36,9 @@ pub fn find_main(program: &Program) -> Option<u32> {
         if let Some(main) = called_as_main(program, &instructions) {
             return Some(rust_main(program, main).unwrap_or(main));
         }
+        if let Some(main) = given_to_cygwin(program, &instructions) {
+            return Some(main);
+        }
         // Only the first two levels: deeper down, others call something like `exit` too.
         if function != first {
             continue;
@@ -117,6 +120,33 @@ fn called_as_main(program: &Program, instructions: &[Instruction]) -> Option<u32
         }
     }
     None
+}
+
+/// Programs for Cygwin and MSYS give the address of `main` to a small function. It hands over to
+/// the library of Cygwin, which calls `main`.
+fn given_to_cygwin(program: &Program, instructions: &[Instruction]) -> Option<u32> {
+    let place = instructions.iter().position(is_call)?;
+    let starter = program
+        .code
+        .function_at(target(program, &instructions[place])?)?;
+    let calls = program.code.references_from(starter.start, starter.end);
+    let mut calls = calls.iter().filter(|r| r.kind == ReferenceKind::Call);
+    // `_dll_crt0`, or `dll_crt0__FP11per_process` in older programs.
+    let is_cygwin = calls.any(|call| {
+        let name = program.name_of(call.to);
+        name.is_some_and(|name| name.contains("dll_crt0"))
+    });
+    if !is_cygwin {
+        return None;
+    }
+    let first = program.code.function_at(program.header.start_address)?;
+    let references = program.code.references_from(first.start, first.end);
+    let mut given = references.iter().filter(|reference| {
+        let function = program.code.function_at(reference.to);
+        reference.kind == ReferenceKind::Address
+            && function.is_some_and(|function| function.start == reference.to)
+    });
+    given.next().map(|reference| reference.to)
 }
 
 fn is_exit(program: &Program, instruction: &Instruction) -> bool {
@@ -221,6 +251,24 @@ mod tests {
         assert_eq!(find_main(&program), None);
         program.set_name(0x1080, Some("GetModuleHandleW".to_string()));
         assert_eq!(find_main(&program), Some(0x1110));
+    }
+
+    #[test]
+    fn main_is_given_to_the_library_of_cygwin() {
+        let mut code = vec![
+            0x48, 0x8D, 0x0D, 0x19, 0, 0, 0, // 1100: lea rcx, [1120]
+            0xE8, 0x04, 0, 0, 0, // 1107: call 1110
+            0xC3, 0xCC, 0xCC, 0xCC, // 110C: ret
+            0xFF, 0x15, 0x6A, 0xFF, 0xFF, 0xFF, // 1110: call [first import]
+            0xC3,
+        ];
+        code.resize(0x20, 0xCC);
+        code.extend([0x53, 0x5B, 0xC3]); // 1120: push rbx; pop rbx; ret
+        code.resize(0x100, 0xCC);
+        let mut program = Program::read(code_file(Kind::Bits64, &code)).unwrap();
+        assert_eq!(find_main(&program), None);
+        program.set_name(0x1080, Some("_dll_crt0".to_string()));
+        assert_eq!(find_main(&program), Some(0x1120));
     }
 
     #[test]
