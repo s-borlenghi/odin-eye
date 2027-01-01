@@ -5,6 +5,7 @@ Newest first. `/design` adds a line after each decision.
 ## Decided
 | Date | Decision | Reason |
 |---|---|---|
+| 2027-01-01 | Finished branches are deleted after the merge | The engineer wants fewer branches online. `main` has all their commits, and the tags mark the versions |
 | 2027-01-01 | "Copy for an AI" in the code and the lists. There is no page for it, and the guide says nothing about it | The engineer wants to choose a part of the code or an import and paste it into an AI. The page writes the text itself, from what it already has |
 | 2027-01-01 | The installer for Windows asks: for everybody (`Program Files`) or for one user (`AppData\Local\Programs`). Notes and settings are in `AppData\Local\Odin Eye`, on Linux in `~/.local/share/odin-eye`, on macOS as before | The engineer wants the usual places of each system. This replaces the installer for one user |
 | 2027-01-01 | The Rust view explains the chosen line in simple words, by fixed rules and in all six languages | The engineer finds the Rust view hard to read. Fixed rules need no AI, send nothing, and always say the same about the same line |
