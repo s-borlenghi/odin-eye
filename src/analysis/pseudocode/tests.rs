@@ -349,7 +349,7 @@ impl Machine {
 
     /// Changes registers like a function would that is not known.
     fn disturb(&mut self, places: u64, seed: u64) {
-        for place in (0..34).filter(|place| places >> place & 1 == 1) {
+        for place in (0..64).filter(|place| places >> place & 1 == 1) {
             self.registers[place] = u128::from(mix(seed + place as u64) % 50);
         }
     }
@@ -412,7 +412,8 @@ impl Machine {
                             };
                             self.seen.push((address, values));
                             self.calls += 1;
-                            self.disturb(0x07, self.calls * 1000);
+                            // eax, ecx, edx, xmm0 to xmm7, mm0 to mm7
+                            self.disturb(0xFF_0007 | 0xFF << MM0, self.calls * 1000);
                             self.registers[RSP as usize] += u128::from(*size);
                             self.lose_below_top(top);
                             self.fill_variables(Some(key));
@@ -451,6 +452,26 @@ impl Machine {
                         self.seen.push((address, values));
                         self.calls += u64::from(*changes_memory);
                         self.disturb(*writes, address.into());
+                    }
+                    Action::Say {
+                        values,
+                        size,
+                        result,
+                        changes_memory,
+                        ..
+                    } => {
+                        let all: Vec<u128> = values.iter().map(|value| self.ask(value)).collect();
+                        // Any answer will do, as long as the same values always lead to it.
+                        let sum = all.iter().fold(u64::from(address), |sum, value| {
+                            mix(sum ^ *value as u64 ^ (*value >> 64) as u64)
+                        });
+                        if *changes_memory {
+                            self.seen.push((address, all));
+                            self.calls += 1;
+                        }
+                        if let Some(place) = result {
+                            self.registers[*place as usize] = (sum & mask(*size)).into();
+                        }
                     }
                     Action::Do { values, size, .. } => {
                         let all = values.iter().map(|value| self.ask(value)).collect();
@@ -503,6 +524,110 @@ impl Machine {
     }
 }
 
+/// A few instructions with the older decimal numbers. They leave nothing in the pile. `place`: the
+/// register with the address of the numbers.
+fn invent_floats(numbers: &mut Numbers, place: u8) -> Vec<u8> {
+    let mut code = Vec::new();
+    let mut near = || numbers.below(6) as u8 * 8;
+    let places = [near(), near(), near(), near()];
+    let mut height = 0;
+    for near in places {
+        // fld qword, fld dword, fild dword, fild qword
+        let load: [u8; 2] =
+            *numbers.pick(&[[0xDD, 0x40], [0xD9, 0x40], [0xDB, 0x40], [0xDF, 0x68]]);
+        code.extend([load[0], load[1] | place, near]);
+        height += 1;
+        match numbers.below(8) {
+            // Calculates with a number in memory.
+            0 | 1 => {
+                let operation = *numbers.pick(&[0, 8, 0x20, 0x28, 0x30, 0x38]);
+                let start = *numbers.pick(&[0xD8, 0xDC, 0xDA]);
+                code.extend([start, 0x40 | operation | place, near]);
+            }
+            // Calculates with the one below, and takes one away.
+            2 if height > 1 => {
+                let operation = *numbers.pick(&[0xC1, 0xC9, 0xE1, 0xE9, 0xF1, 0xF9]);
+                code.extend([0xDE, operation]);
+                height -= 1;
+            }
+            // fxch, fadd st(1), st, fsub st, st(1), fst st(1), fld st(1)
+            3 if height > 1 && height < 7 => {
+                let two: [u8; 2] = *numbers.pick(&[
+                    [0xD9, 0xC9],
+                    [0xDC, 0xC1],
+                    [0xD8, 0xE1],
+                    [0xDD, 0xD1],
+                    [0xD9, 0xC1],
+                ]);
+                code.extend(two);
+                height += u8::from(two == [0xD9, 0xC1]);
+            }
+            // fchs, fabs, fsqrt, fld1, fldz
+            4 => {
+                let second = *numbers.pick(&[0xE0, 0xE1, 0xFA, 0xE8, 0xEE]);
+                code.extend([0xD9, second]);
+                height += u8::from(matches!(second, 0xE8 | 0xEE));
+            }
+            // fcom qword; fnstsw ax; test ah, number; jump over fchs
+            5 | 6 => {
+                let bits = *numbers.pick(&[1, 4, 5, 0x40, 0x41, 0x44, 0x45]);
+                let jump = 0x74 + numbers.below(2) as u8 + numbers.below(2) as u8 * 6;
+                code.extend([0xDC, 0x50 | place, near, 0xDF, 0xE0, 0xF6, 0xC4, bits]);
+                code.extend([jump, 2, 0xD9, 0xE0]);
+            }
+            // fucomi st, st(1); jump over fabs
+            7 if height > 1 => {
+                let jump = 0x72 + numbers.below(10) as u8;
+                if !matches!(jump, 0x78 | 0x79) {
+                    code.extend([0xDB, 0xE9, jump, 2, 0xD9, 0xE1]);
+                }
+            }
+            _ => {}
+        }
+    }
+    for number in 0..height {
+        // fstp qword, fstp dword, fistp dword
+        let store: [u8; 2] = *numbers.pick(&[[0xDD, 0x58], [0xD9, 0x58], [0xDB, 0x58]]);
+        code.extend([store[0], store[1] | place, 0x40 + number * 8]);
+    }
+    code
+}
+
+/// An instruction that calculates with several numbers at once in `xmm0` and `xmm1`, or in
+/// `mm0` and `mm1`. `place`: a register with an address.
+fn invent_wide(numbers: &mut Numbers, place: u8) -> Vec<u8> {
+    let registers = 0xC0 | numbers.below(2) as u8 | (numbers.below(2) as u8) << 3;
+    let operands = match numbers.below(3) {
+        0 => vec![registers & 8 | 0x40 | place, numbers.below(4) as u8 * 0x10],
+        _ => vec![registers],
+    };
+    let with_number = [&[0x66, 0x0F, 0x70][..], &[0x0F, 0xC6], &[0x66, 0x0F, 0xC4]];
+    let simple = [
+        &[0x0F, 0x58][..],
+        &[0x0F, 0x59],
+        &[0x0F, 0x14],
+        &[0x0F, 0x54],
+        &[0x0F, 0x57],
+        &[0x0F, 0x6F],
+        &[0x0F, 0xFE],
+        &[0x66, 0x0F, 0xFE],
+        &[0x66, 0x0F, 0xFA],
+        &[0x66, 0x0F, 0x62],
+        &[0x66, 0x0F, 0xEB],
+        &[0x66, 0x0F, 0x6F],
+        &[0x66, 0x0F, 0xD6],
+    ];
+    match numbers.below(6) {
+        0 => vec![0x66, 0x0F, 0x73, 0xD0 | registers & 1, 32], // psrlq xmm, 32
+        1 => vec![0x66, 0x0F, 0xD7, registers & 0xC1 | (place & 3) << 3], // pmovmskb
+        2 => {
+            let last = numbers.below(256) as u8;
+            [numbers.pick(&with_number), &operands[..], &[last]].concat()
+        }
+        _ => [numbers.pick(&simple), &operands[..]].concat(),
+    }
+}
+
 /// Invented code from common instructions, with jumps to near places.
 fn invent_code(numbers: &mut Numbers) -> Vec<u8> {
     let mut code = Vec::new();
@@ -519,8 +644,11 @@ fn invent_code(numbers: &mut Numbers) -> Vec<u8> {
         let short = numbers.below(16) as u8;
         // The stack pointer only changes in ways that compilers use.
         let is_stack = operands & 7 == 4 || operands >> 3 & 7 == 4;
-        match numbers.below(20) {
+        let pointer = *numbers.pick(&[0, 1, 2, 3, 6, 7]);
+        match numbers.below(23) {
             _ if is_stack => {}
+            20 if code.len() < 0x90 => code.extend(invent_floats(numbers, pointer)),
+            21 | 22 => code.extend(invent_wide(numbers, pointer)),
             // Calculates with decimal numbers, or copies and compares them.
             18 => {
                 let start: &[u8] = numbers.pick(&[&[0xF3][..], &[0xF2], &[]]);
@@ -875,7 +1003,9 @@ fn invent_code_32(numbers: &mut Numbers) -> Vec<u8> {
             code.push(0xE8);
             code.extend(distance.to_le_bytes());
         };
-        match numbers.below(20) {
+        match numbers.below(22) {
+            20 if code.len() < 0x88 => code.extend(invent_floats(numbers, place)),
+            21 => code.extend(invent_wide(numbers, place)),
             0..4 => code.push(0x50 + place),
             4..6 => code.extend([0x6A, near]),
             6..8 => code.push(0x58 + place),
@@ -1382,4 +1512,223 @@ fn variables_get_names_from_windows_and_from_the_user() {
     );
     // No variable has this any more, so it changes nothing.
     assert_eq!(written(&heap, &[("9@77", "old")]).lines, first.lines);
+}
+
+#[test]
+fn older_decimal_numbers_are_calculated() {
+    let code = [
+        0xDD, 0x44, 0x24, 0x04, // fld qword [esp+4]
+        0xDC, 0x0D, 0x80, 0x11, 0x40, 0, // fmul qword [401180], which is 2.5
+        0xD9, 0xFA, // fsqrt
+        0xDC, 0x64, 0x24, 0x0C, // fsub qword [esp+0C]
+        0xC3,
+    ];
+    assert_eq!(
+        rust(Kind::Bits32, &with_number(&code)),
+        [
+            "fn start(arg_4, arg_c) {",
+            "  return (arg_4 * 2.5).sqrt() - arg_c;",
+            "}"
+        ]
+    );
+}
+
+#[test]
+fn the_order_of_older_decimal_numbers_counts() {
+    // fld [ecx]; fld [edx]; an operation that takes one away; fstp [ecx]
+    let rest_of = |operation: u8| {
+        let code = [0xDD, 0x01, 0xDD, 0x02, 0xDE, operation, 0xDD, 0x19, 0xC3];
+        rust(Kind::Bits32, &code)[1].clone()
+    };
+    let line =
+        |a, sign, b| format!("  write::<f64>(ecx, read::<f64>({a}) {sign} read::<f64>({b}));");
+    assert_eq!(rest_of(0xE9), line("ecx", "-", "edx")); // fsubp
+    assert_eq!(rest_of(0xE1), line("edx", "-", "ecx")); // fsubrp
+    assert_eq!(rest_of(0xF9), line("ecx", "/", "edx")); // fdivp
+    assert_eq!(rest_of(0xF1), line("edx", "/", "ecx")); // fdivrp
+}
+
+#[test]
+fn a_comparison_over_a_detour_is_one_question() {
+    let question = |bits: u8, jump: u8| {
+        let code = [
+            0xDD, 0x01, // fld qword [ecx]
+            0xDC, 0x1A, // fcomp qword [edx]
+            0xDF, 0xE0, // fnstsw ax
+            0xF6, 0xC4, bits, // test ah, bits
+            jump, 0x02, // over the next one
+            0x89, 0x11, // mov [ecx], edx
+            0x31, 0xC0, 0xC3, // xor eax, eax; ret
+        ];
+        let lines = rust(Kind::Bits32, &code);
+        let found = lines.iter().find(|line| line.contains("if "));
+        found.cloned().unwrap_or_default()
+    };
+    let (a, b) = ("read::<f64>(ecx)", "read::<f64>(edx)");
+    // The line inside runs if the jump is not taken.
+    assert_eq!(question(0x05, 0x7A), format!("  if {a} < {b} {{")); // jp
+    assert_eq!(question(0x44, 0x7A), format!("  if {a} == {b} {{"));
+    assert_eq!(question(0x41, 0x75), format!("  if {a} > {b} {{")); // jne
+    assert_eq!(question(0x01, 0x75), format!("  if {a} >= {b} {{"));
+    assert_eq!(question(0x41, 0x74), format!("  if !({a} > {b}) {{")); // je
+}
+
+#[test]
+fn a_called_function_can_give_back_an_older_decimal_number() {
+    let code = [
+        0xFF, 0x15, 0x80, 0x10, 0x40, 0, // call [401080]
+        0xDC, 0x0D, 0x80, 0x11, 0x40, 0, // fmul qword [401180]
+        0xDD, 0x1D, 0, 0x20, 0x40, 0, // fstp qword [402000]
+        0xC3,
+    ];
+    let lines = rust_with(Kind::Bits32, &with_number(&code), "rand_number");
+    assert_eq!(
+        lines[1..3],
+        [
+            "  float_1 = rand_number();",
+            "  write::<f64>(0x402000, float_1 * 2.5);"
+        ]
+    );
+}
+
+#[test]
+fn a_pile_that_is_not_certain_stays_as_it_is() {
+    // One way puts a number there and the other one does not.
+    let code = [
+        0x85, 0xC9, // test ecx, ecx
+        0x74, 0x02, // je over the next one
+        0xD9, 0xE8, // fld1
+        0xFF, 0xC1, // inc ecx
+        0xC3,
+    ];
+    let lines = rust(Kind::Bits32, &code);
+    assert!(
+        lines.contains(&"    asm!(\"fld1\");".to_string()),
+        "{lines:#?}"
+    );
+}
+
+/// The first line of 64-bit code, and after it `movups [rcx], xmm0`.
+fn first_line(code: &[u8]) -> String {
+    let code = [code, &[0x0F, 0x11, 0x01, 0xC3]].concat();
+    rust(Kind::Bits64, &code)[1].clone()
+}
+
+#[test]
+fn calculations_with_several_numbers_are_described() {
+    let lines: [(&[u8], &str); 20] = [
+        (&[0x0F, 0x58, 0xC1], "f32x4(xmm0) + f32x4(xmm1)"),
+        (&[0x66, 0x0F, 0x59, 0xC1], "f64x2(xmm0) * f64x2(xmm1)"),
+        (&[0x0F, 0x5E, 0x02], "f32x4(xmm0) / read::<f32x4>(rdx)"),
+        (&[0x66, 0x0F, 0xFA, 0xC1], "i32x4(xmm0) - i32x4(xmm1)"),
+        (&[0x66, 0x0F, 0xEF, 0xC1], "xmm0 ^ xmm1"),
+        (&[0x66, 0x0F, 0xDF, 0xC1], "!xmm0 & xmm1"),
+        (
+            &[0x66, 0x0F, 0x74, 0xC1],
+            "mask(i8x16(xmm0) == i8x16(xmm1))",
+        ),
+        (&[0x66, 0x0F, 0x76, 0xC0], "u128::MAX"),
+        (&[0x66, 0x0F, 0x72, 0xE0, 5], "i32x4(xmm0) >> 5"),
+        (&[0x66, 0x0F, 0x73, 0xD8, 8], "xmm0 >> 64"),
+        (
+            &[0x66, 0x0F, 0x70, 0xC1, 0x1B],
+            "pick(u32x4(xmm1), [3, 2, 1, 0])",
+        ),
+        (
+            &[0x0F, 0xC6, 0xC1, 0x44],
+            "pick(f32x4(xmm0), f32x4(xmm1), [0, 1, 4, 5])",
+        ),
+        (&[0x0F, 0xC6, 0xC0, 0x55], "pick(f32x4(xmm0), [1, 1, 1, 1])"),
+        (
+            &[0x0F, 0x12, 0xC1],
+            "pick(f32x4(xmm0), f32x4(xmm1), [6, 7, 2, 3])",
+        ),
+        (
+            &[0x66, 0x0F, 0x60, 0xC1],
+            "interleave_low(u8x16(xmm0), u8x16(xmm1))",
+        ),
+        (
+            &[0x66, 0x0F, 0x67, 0xC1],
+            "narrow(i16x8(xmm0), i16x8(xmm1)) as u8x16",
+        ),
+        (&[0x0F, 0x5B, 0xC1], "i32x4(xmm1) as f32x4"),
+        (
+            &[0x0F, 0x16, 0x02],
+            "with_number(u64x2(xmm0), 1, read::<u64>(rdx))",
+        ),
+        (
+            &[0x66, 0x0F, 0xC4, 0xC2, 3],
+            "with_number(u16x8(xmm0), 3, dx)",
+        ),
+        (&[0x66, 0x0F, 0x38, 0xDC, 0xC1], "cpu::aesenc(xmm0, xmm1)"),
+    ];
+    for (code, expected) in lines {
+        let line = first_line(code);
+        let value = line.split_once(" = ").map_or("", |(_, value)| value);
+        assert_eq!(value, format!("{expected};"), "{line}");
+    }
+}
+
+#[test]
+fn newer_instructions_with_three_operands_are_described() {
+    // vaddps xmm0, xmm1, xmm2
+    assert_eq!(
+        first_line(&[0xC5, 0xF0, 0x58, 0xC2]),
+        "  xmm0 = f32x4(xmm1) + f32x4(xmm2);"
+    );
+    // vmulsd xmm0, xmm1, xmm2; movsd [rcx], xmm0
+    let code = [0xC5, 0xF3, 0x59, 0xC2, 0xF2, 0x0F, 0x11, 0x01, 0xC3];
+    assert_eq!(rust(Kind::Bits64, &code)[1], "  xmm0 = xmm1 * xmm2;");
+    // vmovups ymm0, [rcx]; vmovups [rdx], ymm0; vzeroupper
+    let code = [
+        0xC5, 0xFC, 0x10, 0x01, 0xC5, 0xFC, 0x11, 0x02, 0xC5, 0xF8, 0x77, 0xC3,
+    ];
+    assert_eq!(
+        rust(Kind::Bits64, &code)[1..3],
+        ["  ymm0 = read::<u256>(rcx);", "  write::<u256>(rdx, ymm0);"]
+    );
+}
+
+#[test]
+fn a_constant_shows_its_numbers() {
+    let code = [
+        0x0F, 0x59, 0x05, 0x79, 0, 0, 0, // 1100: mulps xmm0, [1180]
+        0x0F, 0x11, 0x01, 0xC3, // movups [rcx], xmm0
+    ];
+    let mut code = code.to_vec();
+    code.resize(0x80, 0xCC);
+    for _ in 0..4 {
+        code.extend(1.5_f32.to_le_bytes());
+    }
+    assert_eq!(
+        rust(Kind::Bits64, &code)[1],
+        "  xmm0_2 = f32x4(xmm0) * f32x4::splat(1.5);"
+    );
+}
+
+#[test]
+fn a_description_that_nobody_needs_is_left_out() {
+    // addps xmm0, xmm1; xorps xmm0, xmm0; movups [rcx], xmm0
+    let code = [0x0F, 0x58, 0xC1, 0x0F, 0x57, 0xC0, 0x0F, 0x11, 0x01, 0xC3];
+    let lines = rust(Kind::Bits64, &code);
+    assert_eq!(lines[1..3], ["  write::<u128>(rcx, 0);", "  return 0;"]);
+}
+
+#[test]
+fn words_for_bits_are_those_of_rust() {
+    let lines: [(&[u8], &str); 5] = [
+        (&[0x0F, 0xC8], "  return eax.swap_bytes();"),
+        (&[0xF3, 0x0F, 0xB8, 0xC1], "  return ecx.count_ones();"),
+        (&[0x0F, 0xBC, 0xC1], "  return ecx.trailing_zeros();"),
+        (&[0x0F, 0xA4, 0xC8, 4], "  return eax << 4 | ecx >> 0x1c;"),
+        (&[0xC4, 0xE2, 0x70, 0xF2, 0xC2], "  return !ecx & edx;"),
+    ];
+    for (code, expected) in lines {
+        let lines = rust(Kind::Bits64, &[code, &[0xC3]].concat());
+        // A described value has a name before it is given back.
+        let text = lines[1..lines.len() - 1].join("\n");
+        let text = text.replace("  eax_2 = ", "  return ");
+        let text = text.replace("  eax = ", "  return ");
+        assert!(text.starts_with(expected), "{text}");
+    }
 }

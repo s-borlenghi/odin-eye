@@ -15,8 +15,8 @@ use super::value::*;
 use super::windows::names_of;
 use super::write::register_name;
 
-/// The registers before this one are followed, but not the top of the stack.
-const FOLLOWED: usize = FS as usize;
+/// The registers before this one are followed, but not the top of the stack, `fs` and `gs`.
+const FOLLOWED: usize = PLACES as usize;
 /// Stands for the question behind the steps of a block.
 pub const QUESTION: usize = usize::MAX;
 
@@ -128,7 +128,7 @@ impl Groups {
 
 impl Variables {
     pub fn find(flow: &Flow) -> Variables {
-        let is_followed = |place: usize| place < FOLLOWED && place != RSP as usize;
+        let is_followed = |place: usize| ![RSP, FS, GS].contains(&(place as u8));
         let followed = || (0..FOLLOWED).filter(|&place| is_followed(place));
         let count = flow.blocks.len();
         let mut groups = Groups((0..(count * FOLLOWED) as u32).collect());

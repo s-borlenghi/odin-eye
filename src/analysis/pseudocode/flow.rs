@@ -34,11 +34,12 @@ const fn bits(places: &[u8]) -> u64 {
 /// Registers that a called function may change.
 const CHANGED_64: u64 = bits(&[RAX, RCX, RDX, 8, 9, 10, 11, 16, 17, 18, 19, 20, 21]);
 /// 32-bit functions often also remove their arguments from the stack.
-const CHANGED_32: u64 = bits(&[RAX, RCX, RDX, RSP, 16, 17, 18, 19, 20, 21, 22, 23]);
+const CHANGED_32: u64 = bits(&[RAX, RCX, RDX, RSP, 16, 17, 18, 19, 20, 21, 22, 23]) | 0xFF << MM0;
 const ARGUMENT_BITS: u64 = bits(&[RCX, RDX, 8, 9, 16, 17, 18, 19]);
 /// Large results are not shown at `return`.
 const RESULT_BITS: u64 = bits(&[XMM0]);
-const ALL: u64 = u64::MAX;
+/// Everything that another function could look at. The older decimal numbers are followed exactly.
+const ALL: u64 = (1 << FLOAT) - 1;
 
 pub struct Flow<'a> {
     pub blocks: Vec<Block>,
@@ -171,7 +172,7 @@ impl Flow<'_> {
                             resolve(value, known);
                         }
                     }
-                    Action::Do { values, .. } => {
+                    Action::Do { values, .. } | Action::Say { values, .. } => {
                         values.iter_mut().for_each(|value| resolve(value, known));
                     }
                     Action::Pop(_) | Action::Raw { .. } => {}
@@ -341,7 +342,9 @@ impl Flow<'_> {
                     known[RBP as usize] = base;
                 }
             }
-            Action::Do { .. } | Action::Raw { .. } => forget(written_by(action)),
+            Action::Do { .. } | Action::Say { .. } | Action::Raw { .. } => {
+                forget(written_by(action));
+            }
             Action::Pop(place) => {
                 forget(1 << place);
                 known[RSP as usize] = known[RSP as usize].take().map(|top| moved(top, 4));
@@ -431,7 +434,7 @@ impl Flow<'_> {
                 let rest = if is_careful { ALL } else { 0 };
                 used | registers_in(value) | rest
             }
-            Action::Do { values, .. } => {
+            Action::Do { values, .. } | Action::Say { values, .. } => {
                 let read = values
                     .iter()
                     .fold(0, |sum, value| sum | registers_in(value));
@@ -832,6 +835,29 @@ impl Flow<'_> {
                     result: *result,
                 }
             }
+            Action::Say {
+                text,
+                size,
+                values,
+                result,
+                changes_memory,
+            } => {
+                let values = values.iter().cloned();
+                let values = values
+                    .map(|value| mover.put_simple(value, text.contains("{y")))
+                    .collect();
+                mover.forget_registers(written_by(&step.action));
+                if *changes_memory {
+                    mover.forget(reads_memory, &[]);
+                }
+                Action::Say {
+                    text: text.clone(),
+                    size: *size,
+                    values,
+                    result: *result,
+                    changes_memory: *changes_memory,
+                }
+            }
             Action::Raw {
                 writes,
                 changes_memory,
@@ -897,7 +923,7 @@ impl Flow<'_> {
                     }
                 }
                 Action::Push(value) | Action::Jump(value) => count(&mut uses, value),
-                Action::Do { values, result, .. } => {
+                Action::Do { values, result, .. } | Action::Say { values, result, .. } => {
                     if let Some(result) = result {
                         uses[*result as usize] = 0;
                     }
@@ -982,6 +1008,14 @@ impl Flow<'_> {
                     Action::Do { result, .. } => {
                         *result = result.filter(|&place| used >> place & 1 == 1);
                         true
+                    }
+                    Action::Say {
+                        result,
+                        changes_memory,
+                        ..
+                    } => {
+                        *result = result.filter(|&place| used >> place & 1 == 1);
+                        result.is_some() || *changes_memory
                     }
                     _ => true,
                 };
@@ -1093,7 +1127,9 @@ impl Flow<'_> {
 pub fn written_by(action: &Action) -> u64 {
     match action {
         Action::Set(Variable::Register(place), _) | Action::Pop(place) => 1 << place,
-        Action::Do { result, .. } => result.map_or(0, |place| 1 << place),
+        Action::Do { result, .. } | Action::Say { result, .. } => {
+            result.map_or(0, |place| 1 << place)
+        }
         Action::Raw { writes, .. } => *writes,
         _ => 0,
     }
@@ -1135,6 +1171,26 @@ impl Mover<'_> {
             }
         }
         value
+    }
+
+    /// The same for an instruction that is only described. A register with several numbers is not
+    /// replaced by a calculation: the line says what its bytes mean. `is_long`: it uses more of
+    /// them than are followed here.
+    fn put_simple(&mut self, value: Value, is_long: bool) -> Value {
+        let Value::Variable(Variable::Register(place)) = value else {
+            return self.put(value);
+        };
+        if (XMM0..FS).contains(&place) {
+            let next = self.look_up(value.clone());
+            let is_simple = matches!(
+                next,
+                Value::Read { size: 16, .. } | Value::Variable(_) | Value::Number(_)
+            );
+            if is_long || !is_simple {
+                return value;
+            }
+        }
+        self.put(value)
     }
 
     /// What `put` would make of it.
@@ -1377,7 +1433,7 @@ pub fn values_in(action: &Action) -> impl Iterator<Item = &Value> {
             Target::Place(_) => (None, None, arguments),
             Target::Value(value) => (Some(value), None, arguments),
         },
-        Action::Do { values, .. } => (None, None, values),
+        Action::Do { values, .. } | Action::Say { values, .. } => (None, None, values),
         Action::Pop(_) | Action::Raw { .. } => (None, None, &[]),
     };
     one.into_iter().chain(two).chain(more)

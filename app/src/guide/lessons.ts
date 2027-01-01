@@ -242,6 +242,7 @@ export const LESSONS: Lesson[] = [
         ['read::<u32>(rcx + 8)', 'Read 4 bytes from memory. Often this is one field of a structure.'],
         ['xmm0 * 2.5', 'A calculation with decimal numbers. They stand in the registers xmm0 to xmm15.'],
         ["break 'to_…", 'Leave the block with this name. The code goes on after it.'],
+        ['f32x4(xmm0) + f32x4(xmm1)', 'The same bytes, seen as a group of four numbers. Each one is added on its own. Pictures, sound and encryption use this.'],
         ['asm!("…")', 'An instruction that the rules do not know. It is shown as it is.'],
       ] },
       { kind: 'warning', text: 'This is a help for reading, not the original source, and it cannot be compiled. Arguments of calls are guesses. If something important depends on a line, select it and check it in the list.' },

@@ -13,6 +13,7 @@ use std::collections::HashMap;
 
 mod arguments;
 mod decimals;
+mod floats;
 mod flow;
 mod lift;
 mod pushes;
@@ -20,6 +21,7 @@ mod stack;
 mod structure;
 mod value;
 mod variables;
+mod wide;
 mod windows;
 mod write;
 

@@ -10,6 +10,9 @@ const LONGEST_PART = 70;
 /** Nobody can read a longer line, and brackets inside of brackets would take long. */
 const LONGEST_LINE = 4000;
 
+/** Bytes that are seen as several numbers: `f32x4(xmm0)`. */
+const SEVERAL = /\b[fiu]\d+x\d+\b/;
+
 /** What the line does, and then what the words in it mean. O(n) steps for n letters, for each of a few signs. */
 export function explain(text: string, isTable = false): string[] {
   if (text.length > LONGEST_LINE) return [];
@@ -77,6 +80,17 @@ function action(code: string, isTable: boolean): string[] {
     ...(found[2] ? leave(found[2]) : [])];
   }
   if ((found = code.match(/^return (.*);$/))) return leave(found[1]!);
+  if ((found = code.match(/^cpu::prefetch\((.*)\);$/))) {
+    return [t('Fetches the memory at {place} early, so that it is there when the program needs it. This changes nothing.', { place: short(found[1]!) })];
+  }
+  if (/^cpu::(?:v?ldmxcsr|fldcw)\(/.test(code)) return [t('Sets how the processor calculates with decimal numbers, for example how it rounds.')];
+  if (code.startsWith('cpu::')) return [t('An instruction that has no simpler words in Rust.')];
+  if ((found = code.match(/^float_argument\((.*)\);$/))) {
+    return [t('The next call gets this decimal number: {value}.', { value: short(found[1]!) })];
+  }
+  if ((found = code.match(/^(\w+) = (.*);$/)) && SEVERAL.test(found[2]!)) {
+    return [t('Calculates with several numbers at once, and keeps the result in {name}.', { name: found[1]! })];
+  }
   if ((found = code.match(/^write::<[uf]\d+>\((.*)\);$/))) {
     const [place, value] = split(found[1]!, ', ');
     return [t('Writes {value} into memory. The address is {place}.', { value: short(value ?? ''), place: short(place!) })];
@@ -114,6 +128,8 @@ function atOnce(code: string): string[] {
     case 'fast_fail': return [t('Ends the program at once, because something is badly wrong. The number says what: {value}.', { value: first })];
     case 'atomic_add': return [t('Adds {value} to the number in memory at {place}. No other thread can come between.', { value: second, place: first }), ...before];
     case 'atomic_subtract': return [t('Takes {value} away from the number in memory at {place}. No other thread can come between.', { value: second, place: first }), ...before];
+    case 'atomic_set_bit': return [t('Sets bit {value} of the number in memory at {place} to 1. No other thread can come between.', { value: second, place: first })];
+    case 'atomic_clear_bit': return [t('Sets bit {value} of the number in memory at {place} to 0. No other thread can come between.', { value: second, place: first })];
     case 'atomic_exchange': return [t('Writes {value} into memory at {place}. No other thread can come between.', { value: second, place: first }), ...before];
     case 'atomic_compare_exchange': return [t('If the number in memory at {place} is {old}, it becomes {value}. No other thread can come between.', { place: first, old: second, value: third }), ...before];
     default: return [t('Changes bits of the number in memory at {place} with {value}. No other thread can come between.', { value: second, place: first }), ...before];
@@ -153,7 +169,7 @@ function change(name: string, sign: string, value: string): string {
 }
 
 /** Ways to write a calculation that look like calls. */
-const NO_CALLS = /^(?:read::|f\d+::|pop$|flags$|jumps$|unknown$|signed_multiply_high$|multiply_high$)/;
+const NO_CALLS = /^(?:read::|cpu::|f\d+::|round_to_i\d+$|pop$|flags$|jumps$|unknown$|signed_multiply_high$|multiply_high$)/;
 
 /** What a call does, or nothing if the code is no call. */
 function call(code: string): string[] {
@@ -238,7 +254,7 @@ function words(text: string): string[] {
   const own = all(/(?<!&)\blocal_[0-9a-f]+\b/g);
   const given = all(/\barg_[0-9a-f]+\b/g);
   const outer = all(/\bstack_[0-9a-f]+\b/g);
-  const registers = all(/\b(?:[re](?:ax|bx|cx|dx|si|di|sp|bp)|[abcd][xlh]|[sd]il?|[sb]pl?|r(?:8|9|1[0-5])[dwb]?|xmm\d+)(?:_\d+)?\b/g);
+  const registers = all(/\b(?:[re](?:ax|bx|cx|dx|si|di|sp|bp)|[abcd][xlh]|[sd]il?|[sb]pl?|r(?:8|9|1[0-5])[dwb]?|[xy]?mm\d+)(?:_\d+)?\b/g);
   const places = all(/&(?:local|arg|stack)_[0-9a-f]+\b/g);
   if (registers) notes.push(t('Registers, where the processor keeps values while it works: {names}.', { names: registers }));
   if (own) notes.push(t('Variables of this function: {names}.', { names: own }));
@@ -247,10 +263,21 @@ function words(text: string): string[] {
   const answers = code.startsWith('let is_') ? '' : all(/\bis_[0-9a-f]+\b/g);
   if (answers) notes.push(t('Answers to questions that were asked further up: {names}.', { names: answers }));
   if (places) notes.push(t('Not the value, but the address where it is: {names}.', { names: places }));
+  const floats = all(/\bfloat_(?!argument\b|flags\b)\d+(?:_\d+)?\b/g);
+  if (floats) notes.push(t('Decimal numbers in the older part of the processor: {names}. There it calculates with a few more digits than f64.', { names: floats }));
+  if (/\bfloat_flags/.test(code)) notes.push(t('float_flags: what a comparison of decimal numbers found out.'));
+  const group = code.match(/\b([fiu]\d+)x(\d+)\b/);
+  if (group) notes.push(t('{type}: the same bytes, seen as a group of {count} numbers of the kind {kind}. Each one is calculated on its own.', { type: group[0], count: group[2]!, kind: group[1]! }));
+  for (const [word, note] of groupWords(code)) if (word.test(code)) notes.push(note);
   const size = code.match(/\bread::<([uf](\d+))>/);
   if (size) notes.push(t('read::<{type}>(…): the number that is in memory at this address. Its size in bytes: {count}.', { type: size[1]!, count: Number(size[2]) / 8 }));
   if (/\bf(?:32|64)\b|\d\.\d/.test(code)) notes.push(t('f32, f64, 2.5: numbers that can have something behind the point. f64 is more exact.'));
   if (/(?:to|from)_bits\(/.test(code)) notes.push(t('to_bits, from_bits: the same bytes, once as a whole number and once as a decimal number.'));
+  if (/\bcpu::(?!prefetch|fldcw|v?ldmxcsr)/.test(code)) notes.push(t('cpu::…: an instruction of the processor, by its own name.'));
+  if (/\bround_to_i\d+\(/.test(code)) notes.push(t('round_to_i32(…): the nearest whole number, unless the program has set another way to round.'));
+  if (/\.swap_bytes\(\)/.test(code)) notes.push(t('.swap_bytes(): the same bytes in the opposite order. Files and networks often store numbers like this.'));
+  if (/\.count_ones\(\)/.test(code)) notes.push(t('.count_ones(): how many bits are 1.'));
+  if (/\.(?:trailing|leading)_zeros\(\)/.test(code)) notes.push(t('.trailing_zeros(), .leading_zeros(): how many bits are 0 at the lower or the upper end.'));
   if (/\.sqrt\(\)/.test(code)) notes.push(t('.sqrt(): the square root.'));
   if (/\.abs\(\)/.test(code)) notes.push(t('.abs(): the number without its minus sign.'));
   if (/\b[fg]s\b/.test(code)) notes.push(t('fs, gs: here Windows keeps information about the running program and thread.'));
@@ -258,6 +285,30 @@ function words(text: string): string[] {
   if (/ as u(?:8|16)\b/.test(code)) notes.push(t('as u8, as u16: only the last 1 or 2 bytes of the number.'));
   if (/\.rotate_|multiply_high|\bflags\(|\bjumps\(/.test(code)) notes.push(t('This line has a step of the processor that Rust has no sign for. The list shows the exact instructions.'));
   return notes;
+}
+
+/** Words that only stand in lines with groups of numbers. */
+function groupWords(code: string): [RegExp, string][] {
+  if (!SEVERAL.test(code) && !/\bjoin\(/.test(code)) return [];
+  return [
+    [/\bpick\(/, t('pick(a, b, […]): a new group with numbers from a and b. 0 is the first number of a; those of b are counted on behind them.')],
+    [/\bpick_by\(/, t('pick_by(a, b): the numbers in b say which numbers of a are taken.')],
+    [/\bmask\(/, t('mask(…): for each number all bits are 1 if the comparison is true, or else 0.')],
+    [/\btop_bits\(/, t('top_bits(…): the first bit of each number, put together. Programs use this to see where a comparison was true.')],
+    [/\bchoose\(/, t('choose(question, a, b): for each place the number from a if its bit in the question is 1, or else the one from b.')],
+    [/\binterleave_/, t('interleave_low, interleave_high: takes the lower or the upper half of both groups and puts their numbers in turn.')],
+    [/\bnarrow\(/, t('narrow(a, b): puts both groups into one with shorter numbers. What does not fit becomes the nearest number that does.')],
+    [/\bsaturating_/, t('saturating_add, saturating_sub: a result that does not fit becomes the nearest number that does.')],
+    [/::splat\(/, t('splat(x): a group with x in every place.')],
+    [/\bwith_number\(/, t('with_number(a, place, x): the group a, but with x in this place.')],
+    [/(?<!interleave_)\blow\(/, t('low(…): only the lower part of the group.')],
+    [/\badd_pairs\(|\bmultiply_add_pairs\(/, t('add_pairs: adds the numbers that stand side by side. multiply_add_pairs multiplies both groups first.')],
+    [/\bmultiply_even\(/, t('multiply_even(a, b): multiplies only every second number. The results are twice as long.')],
+    [/\bmultiply_high\(/, t('multiply_high(a, b): multiplies, and keeps the upper half of each result.')],
+    [/\bsum_of_differences\(/, t('sum_of_differences(a, b): how much the two groups differ in all.')],
+    [/\babout_1_over\(/, t('about_1_over(x): 1 divided by x, fast but not exact.')],
+    [/\bjoin\(/, t('join(a, b): one long value, with the bytes of a above those of b.')],
+  ];
 }
 
 /** Cuts code at a sign, but not inside of brackets and texts. */

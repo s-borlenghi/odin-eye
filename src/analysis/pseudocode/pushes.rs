@@ -1,6 +1,7 @@
 //! What 32-bit programs push on the stack: arguments for calls, registers that are only saved, and
 //! values that are fetched again with `pop`.
 
+use super::floats::FLOAT_RESULT;
 use super::flow::{Flow, SAVED, is_looked_at, registers_in, values_in, written_by};
 use super::lift::{Action, Step};
 use super::value::*;
@@ -315,7 +316,11 @@ pub fn move_stack(by: i64) -> Action {
 
 /// How many arguments the program removes after a call, with `add esp, 8` or `pop ecx`.
 pub fn cleaned_after(after: &[Step]) -> Option<usize> {
-    let moves = after.iter().map_while(|step| near_top_of(&step.action));
+    // The result of the call can stand between them.
+    let is_result =
+        |step: &&Step| matches!(&step.action, Action::Say { text, .. } if text == FLOAT_RESULT);
+    let after = after.iter().filter(|step| !is_result(step));
+    let moves = after.map_while(|step| near_top_of(&step.action));
     let sum: i64 = moves.take_while(|&by| by > 0).sum();
     (sum > 0).then_some((sum / 4) as usize)
 }

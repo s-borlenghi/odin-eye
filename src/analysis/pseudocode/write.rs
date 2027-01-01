@@ -3,6 +3,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 
+use super::floats::FLOAT_RESULT;
 use super::flow::{Flow, values_in};
 use super::lift::{Action, Block, Step, Target};
 use super::structure::{Node, Test, Ways, has};
@@ -246,9 +247,29 @@ impl<'a> Writer<'a> {
             if self.is_hidden(step) {
                 continue;
             }
-            let mut rest = steps[place..].iter();
-            let next = rest.find(|step| !self.is_hidden(step));
-            let text = match (&step.action, next.map(|step| &step.action)) {
+            let mut rest = steps[place..].iter().enumerate();
+            let mut next = || rest.find(|(_, step)| !self.is_hidden(step));
+            let next_step = next();
+            let text = match (&step.action, next_step.map(|(_, step)| &step.action)) {
+                // The decimal number that a call gives back.
+                (Action::Call { .. }, Some(Action::Say { text, result, .. }))
+                    if text == FLOAT_RESULT =>
+                {
+                    let call = self.call(&step.action);
+                    let result = result.unwrap_or(FLOAT);
+                    place += next_step.map_or(0, |(distance, _)| distance);
+                    match next().map(|(_, step)| &step.action) {
+                        Some(Action::Return(value)) if *value == register(result) => {
+                            place = steps.len();
+                            format!("return {call};")
+                        }
+                        _ => {
+                            self.now.set((block, place));
+                            place += 1;
+                            format!("{} = {call};", self.variable(result, 8, true).0)
+                        }
+                    }
+                }
                 (Action::Call { .. }, Some(Action::Return(value)))
                     if [register(RAX), cut(4, register(RAX))].contains(value) =>
                 {
@@ -511,7 +532,7 @@ impl<'a> Writer<'a> {
                 },
             ) if **whole == register(*place) => {
                 let name = self.written_part(*place, *shift, *size);
-                if *place >= XMM0 && !is_decimal(value) {
+                if holds_decimals(*place) && !is_decimal(value) {
                     return format!("{name} = {};", self.show_decimal(value, *size).0);
                 }
                 self.set(&name, *size, value, &part_of(*place, *shift, *size))
@@ -519,7 +540,7 @@ impl<'a> Writer<'a> {
             Action::Set(Variable::Register(place), value) => {
                 let mut size = value.size().max(4);
                 let is_zero = *value == Value::Number(0);
-                if *place >= XMM0 && size < 16 && !is_zero && !is_decimal(value) {
+                if holds_decimals(*place) && size < 16 && !is_zero && !is_decimal(value) {
                     let name = self.variable(*place, size, true).0;
                     return format!("{name} = {};", self.show_decimal(value, size).0);
                 }
@@ -595,8 +616,69 @@ impl<'a> Writer<'a> {
                 let result = result.unwrap_or_default();
                 format!("{result}{name}{kind}({});", values.join(", "))
             }
+            Action::Say {
+                text,
+                size,
+                values,
+                result,
+                ..
+            } => {
+                let text = self.fill(text, values);
+                match result {
+                    Some(place) => {
+                        format!("{} = {text};", self.variable(*place, *size, true).0)
+                    }
+                    None => format!("{text};"),
+                }
+            }
             Action::Raw { text, .. } => format!("asm!({text:?});"),
         }
+    }
+
+    /// Writes the values into the places of a text, such as `{0}`.
+    fn fill(&self, text: &str, values: &[Value]) -> String {
+        let mut filled = String::new();
+        let mut rest = text;
+        while let Some((before, after)) = rest.split_once('{') {
+            let Some((place, after)) = after.split_once('}') else {
+                break;
+            };
+            filled.push_str(before);
+            rest = after;
+            let number = place.trim_start_matches(|letter: char| letter.is_ascii_alphabetic());
+            let kind = &place[..place.len() - number.len()];
+            let Some(value) = number.parse().ok().and_then(|n: usize| values.get(n)) else {
+                continue;
+            };
+            // `f32x4(read::<u128>(place))` is shorter as `read::<f32x4>(place)`.
+            let is_inside = filled.ends_with(['(', ',']) || filled.ends_with(", ");
+            let is_end = after.starts_with([')', ',']);
+            if let Value::Read { size, place } = value
+                && kind.is_empty()
+                && before.ends_with('(')
+                && after.starts_with(')')
+                && self.slot(place, *size).is_none()
+            {
+                let word = before[..before.len() - 1].rfind(|l: char| !l.is_ascii_alphanumeric());
+                let word = &before[word.map_or(0, |place| place + 1)..before.len() - 1];
+                if word.contains('x') && word.starts_with(['f', 'i', 'u']) {
+                    filled.truncate(filled.len() - word.len() - 1);
+                    filled.push_str(&format!("read::<{word}>({}", self.text(place)));
+                    continue;
+                }
+            }
+            let level = if is_inside && is_end { LOOSE } else { UNARY };
+            filled.push_str(&match (kind, value) {
+                ("y", Value::Variable(Variable::Register(place))) => {
+                    self.variable(*place, 32, false).0
+                }
+                ("f", _) => self.decimal_within(value, 8, level),
+                ("s", _) => self.decimal_within(value, 4, level),
+                _ => self.within(value, level),
+            });
+        }
+        filled.push_str(rest);
+        filled
     }
 
     /// `name = value;`, or `name += value;` if the old value is part of it.
@@ -734,6 +816,16 @@ impl<'a> Writer<'a> {
             }
             Value::Variable(Variable::Flag(asker)) => (format!("is_{asker:x}"), WHOLE),
             Value::Convert {
+                how: Conversion::ToNearest,
+                from,
+                to,
+                value,
+            } => {
+                let value = self.decimal_within(value, *from, LOOSE);
+                let text = format!("round_to_i{}({value}) as {}", bits(*to), unsigned(*to));
+                (text, CAST)
+            }
+            Value::Convert {
                 how: Conversion::ToWhole,
                 from,
                 to,
@@ -818,7 +910,7 @@ impl<'a> Writer<'a> {
     fn show_decimal(&self, value: &Value, size: u8) -> (String, u8) {
         match value {
             Value::Number(bits) | Value::Decimal { bits, .. } => decimal_text(*bits, size),
-            Value::Variable(Variable::Register(place)) if (XMM0..FS).contains(place) => {
+            Value::Variable(Variable::Register(place)) if holds_decimals(*place) => {
                 self.variable(*place, size, false)
             }
             Value::Cut { value: inner, .. } if is_large(inner) => self.show_decimal(inner, size),
@@ -844,7 +936,7 @@ impl<'a> Writer<'a> {
                     let value = self.decimal_within(value, *from, WHOLE);
                     (format!("{value}.sqrt()"), WHOLE)
                 }
-                Conversion::ToWhole => self.show_bits(value, size),
+                Conversion::ToWhole | Conversion::ToNearest => self.show_bits(value, size),
             },
             Value::Pair {
                 operation, a, b, ..
@@ -1143,7 +1235,8 @@ fn is_large(value: &Value) -> bool {
 fn is_decimal(value: &Value) -> bool {
     match value {
         Value::Decimal { .. } => true,
-        Value::Convert { how, .. } => *how != Conversion::ToWhole,
+        Value::Convert { how, .. } => !matches!(how, Conversion::ToWhole | Conversion::ToNearest),
+        Value::Variable(Variable::Register(place)) => is_float_place(*place),
         Value::Pair {
             operation,
             a,
@@ -1248,6 +1341,11 @@ pub fn register_name(place: u8, size: u8) -> String {
     let Some(name) = NAMES.get(place as usize) else {
         return match place {
             FS | GS => SEGMENTS[(place - FS) as usize].to_string(),
+            FLOAT..SPARE => format!("float_{}", place - FLOAT + 1),
+            SPARE => "float_0".to_string(),
+            MM0..FLOAT_FLAGS => format!("mm{}", place - MM0),
+            FLOAT_FLAGS => "float_flags".to_string(),
+            _ if size == 32 => format!("ymm{}", place.saturating_sub(XMM0)),
             _ => format!("xmm{}", place.saturating_sub(XMM0)),
         };
     };

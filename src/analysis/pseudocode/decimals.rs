@@ -146,13 +146,35 @@ fn before(
         Mnemonic::Addss | Mnemonic::Subss | Mnemonic::Mulss | Mnemonic::Divss => {}
         Mnemonic::Minss | Mnemonic::Maxss | Mnemonic::Sqrtss => {}
         Mnemonic::Comiss | Mnemonic::Ucomiss | Mnemonic::Cvtsi2ss | Mnemonic::Cvttss2si => {}
+        Mnemonic::Cvtss2si => {}
         Mnemonic::Addsd | Mnemonic::Subsd | Mnemonic::Mulsd | Mnemonic::Divsd => {
             now.after_4 |= to | from;
         }
         Mnemonic::Minsd | Mnemonic::Maxsd | Mnemonic::Comisd | Mnemonic::Ucomisd => {
             now.after_4 |= to | from;
         }
-        Mnemonic::Cvttsd2si | Mnemonic::Cvtsd2ss => now.after_4 |= from,
+        Mnemonic::Cvttsd2si | Mnemonic::Cvtsd2si | Mnemonic::Cvtsd2ss => now.after_4 |= from,
+        Mnemonic::Vcvttss2si | Mnemonic::Vcvtss2si => {}
+        Mnemonic::Vcvttsd2si | Mnemonic::Vcvtsd2si => now.after_4 |= from,
+        Mnemonic::Vcomiss | Mnemonic::Vucomiss => {}
+        Mnemonic::Vcomisd | Mnemonic::Vucomisd => now.after_4 |= to | from,
+        Mnemonic::Vmovss | Mnemonic::Vmovsd if instruction.op_count() == 2 => {
+            now.forget(to);
+            if mnemonic_of(instruction) == Mnemonic::Movsd {
+                now.after_4 |= from;
+            }
+        }
+        // These take what they do not calculate from their second operand.
+        _ if newer(instruction).is_some() => {
+            let other = bit(2);
+            let size = newer(instruction).map_or(8, |(_, size)| size);
+            let is_rest = now.after_4 & to != 0 && size == 4;
+            let is_second = now.after_8 & to != 0;
+            now.forget(to);
+            now.after_8 |= if is_second { from } else { 0 };
+            now.after_4 |= if is_rest { from } else { 0 };
+            now.after_4 |= reads_long(instruction, from, other);
+        }
         Mnemonic::Cvtsi2sd | Mnemonic::Cvtss2sd => now.after_4 &= !to,
         Mnemonic::Sqrtsd => now.after_4 = now.after_4 & !to | from,
         Mnemonic::Movss | Mnemonic::Movsd if to != 0 && from == 0 => now.forget(to),
@@ -229,6 +251,56 @@ fn before(
     now
 }
 
+/// The older instruction that does the same as a newer one with three operands.
+fn mnemonic_of(instruction: &Instruction) -> Mnemonic {
+    match instruction.mnemonic() {
+        Mnemonic::Vaddss => Mnemonic::Addss,
+        Mnemonic::Vsubss => Mnemonic::Subss,
+        Mnemonic::Vmulss => Mnemonic::Mulss,
+        Mnemonic::Vdivss => Mnemonic::Divss,
+        Mnemonic::Vminss => Mnemonic::Minss,
+        Mnemonic::Vmaxss => Mnemonic::Maxss,
+        Mnemonic::Vsqrtss => Mnemonic::Sqrtss,
+        Mnemonic::Vaddsd => Mnemonic::Addsd,
+        Mnemonic::Vsubsd => Mnemonic::Subsd,
+        Mnemonic::Vmulsd => Mnemonic::Mulsd,
+        Mnemonic::Vdivsd => Mnemonic::Divsd,
+        Mnemonic::Vminsd => Mnemonic::Minsd,
+        Mnemonic::Vmaxsd => Mnemonic::Maxsd,
+        Mnemonic::Vsqrtsd => Mnemonic::Sqrtsd,
+        Mnemonic::Vcvtss2sd => Mnemonic::Cvtss2sd,
+        Mnemonic::Vcvtsd2ss => Mnemonic::Cvtsd2ss,
+        Mnemonic::Vcvtsi2ss => Mnemonic::Cvtsi2ss,
+        Mnemonic::Vcvtsi2sd => Mnemonic::Cvtsi2sd,
+        Mnemonic::Vmovss => Mnemonic::Movss,
+        Mnemonic::Vmovsd => Mnemonic::Movsd,
+        other => other,
+    }
+}
+
+/// A newer instruction with three operands, and how long its result is.
+fn newer(instruction: &Instruction) -> Option<(Mnemonic, u8)> {
+    let old = mnemonic_of(instruction);
+    if old == instruction.mnemonic() || instruction.op_count() != 3 {
+        return None;
+    }
+    let size = match old {
+        Mnemonic::Sqrtss | Mnemonic::Cvtsd2ss | Mnemonic::Cvtsi2ss | Mnemonic::Movss => 4,
+        Mnemonic::Sqrtsd | Mnemonic::Cvtss2sd | Mnemonic::Cvtsi2sd | Mnemonic::Movsd => 8,
+        _ => calculation(old)?.1,
+    };
+    Some((old, size))
+}
+
+/// The registers from which such an instruction reads 8 bytes.
+fn reads_long(instruction: &Instruction, first: u16, second: u16) -> u16 {
+    match newer(instruction).map(|(old, _)| old) {
+        Some(Mnemonic::Sqrtsd | Mnemonic::Cvtsd2ss | Mnemonic::Movsd) => second,
+        Some(old) if calculation(old).is_some_and(|(_, size)| size == 8) => first | second,
+        _ => 0,
+    }
+}
+
 fn bitwise(mnemonic: Mnemonic) -> Option<Operation> {
     Some(match mnemonic {
         Mnemonic::Xorps | Mnemonic::Xorpd | Mnemonic::Pxor => Operation::Xor,
@@ -265,6 +337,9 @@ impl Lifter<'_> {
         if instruction.is_string_instruction() {
             return None;
         }
+        if let Some((old, size)) = newer(instruction) {
+            return self.translate_newer(instruction, old, size);
+        }
         let mnemonic = instruction.mnemonic();
         let first = |size| self.decimal(instruction, 0, size);
         let second = |size| self.decimal(instruction, 1, size);
@@ -279,7 +354,14 @@ impl Lifter<'_> {
             return self.set_first(instruction, size, value);
         }
         let (size, value) = match mnemonic {
-            Mnemonic::Comiss | Mnemonic::Ucomiss | Mnemonic::Comisd | Mnemonic::Ucomisd => {
+            _ if self.compared(instruction).is_some() => return Some(()),
+            Mnemonic::Vmovss | Mnemonic::Vmovsd => {
+                let size = if mnemonic == Mnemonic::Vmovss { 4 } else { 8 };
+                let value = second(size)?;
+                if instruction.op0_kind() == OpKind::Memory {
+                    return self.store(instruction, value);
+                }
+                self.set(large(instruction, 0)?, value);
                 return Some(());
             }
             Mnemonic::Movss | Mnemonic::Movsd | Mnemonic::Movlps | Mnemonic::Movlpd => {
@@ -297,8 +379,9 @@ impl Lifter<'_> {
                 }
                 (size, value)
             }
-            Mnemonic::Movd | Mnemonic::Movq => {
-                let size = if mnemonic == Mnemonic::Movd { 4 } else { 8 };
+            Mnemonic::Movd | Mnemonic::Movq | Mnemonic::Vmovd | Mnemonic::Vmovq => {
+                let is_short = matches!(mnemonic, Mnemonic::Movd | Mnemonic::Vmovd);
+                let size = if is_short { 4 } else { 8 };
                 let value = cut(size, self.value(instruction, 1)?);
                 if let Some(to) = large(instruction, 0) {
                     self.set(to, value);
@@ -336,14 +419,22 @@ impl Lifter<'_> {
                 let value = second(4)?;
                 (size, convert(Conversion::FromWhole, 4, size, value))
             }
-            Mnemonic::Cvttss2si | Mnemonic::Cvttsd2si => {
-                let from = if mnemonic == Mnemonic::Cvttss2si {
-                    4
-                } else {
-                    8
+            Mnemonic::Cvttss2si
+            | Mnemonic::Cvttsd2si
+            | Mnemonic::Cvtss2si
+            | Mnemonic::Cvtsd2si
+            | Mnemonic::Vcvttss2si
+            | Mnemonic::Vcvttsd2si
+            | Mnemonic::Vcvtss2si
+            | Mnemonic::Vcvtsd2si => {
+                let (how, from) = match mnemonic {
+                    Mnemonic::Cvttss2si | Mnemonic::Vcvttss2si => (Conversion::ToWhole, 4),
+                    Mnemonic::Cvttsd2si | Mnemonic::Vcvttsd2si => (Conversion::ToWhole, 8),
+                    Mnemonic::Cvtss2si | Mnemonic::Vcvtss2si => (Conversion::ToNearest, 4),
+                    _ => (Conversion::ToNearest, 8),
                 };
                 let to = instruction.op0_register().size() as u8;
-                let value = convert(Conversion::ToWhole, from, to, second(from)?);
+                let value = convert(how, from, to, second(from)?);
                 return self.store(instruction, value);
             }
             // The first number stays where it is.
@@ -381,11 +472,57 @@ impl Lifter<'_> {
         self.set_first(instruction, size, value)
     }
 
+    /// An instruction with three operands. `old`: the one that calculates the same with two.
+    fn translate_newer(
+        &mut self,
+        instruction: &Instruction,
+        old: Mnemonic,
+        size: u8,
+    ) -> Option<()> {
+        let to = large(instruction, 0)?;
+        let source = |size| self.decimal(instruction, 2, size);
+        let value = match old {
+            Mnemonic::Movss | Mnemonic::Movsd => source(size)?,
+            Mnemonic::Sqrtss | Mnemonic::Sqrtsd => {
+                convert(Conversion::Root, size, size, source(size)?)
+            }
+            Mnemonic::Cvtss2sd => convert(Conversion::Length, 4, 8, source(4)?),
+            Mnemonic::Cvtsd2ss => convert(Conversion::Length, 8, 4, source(8)?),
+            Mnemonic::Cvtsi2ss | Mnemonic::Cvtsi2sd => {
+                let from = match instruction.op2_kind() {
+                    OpKind::Memory => memory_size(instruction)?,
+                    _ => instruction.op2_register().size() as u8,
+                };
+                let value = self.value(instruction, 2)?;
+                convert(Conversion::FromWhole, from, size, value)
+            }
+            _ => {
+                let (operation, _) = calculation(old)?;
+                let (a, b) = (self.decimal(instruction, 1, size)?, source(size)?);
+                let value = pair(operation, size, a.clone(), b.clone());
+                match operation.is_question() {
+                    true => choose(value, a, b),
+                    false => value,
+                }
+            }
+        };
+        let value = match self.needed.is_behind(to, size) {
+            true => insert(0, size, register(large(instruction, 1)?), value),
+            false => value,
+        };
+        self.set(to, value);
+        Some(())
+    }
+
     /// Two decimal numbers that an instruction compares.
     pub fn compared(&self, instruction: &Instruction) -> Option<(u8, Value, Value)> {
         let size = match instruction.mnemonic() {
-            Mnemonic::Comiss | Mnemonic::Ucomiss => 4,
-            Mnemonic::Comisd | Mnemonic::Ucomisd => 8,
+            Mnemonic::Comiss | Mnemonic::Ucomiss | Mnemonic::Vcomiss | Mnemonic::Vucomiss => 4,
+            Mnemonic::Comisd | Mnemonic::Ucomisd | Mnemonic::Vcomisd | Mnemonic::Vucomisd => 8,
+            Mnemonic::Fcomi | Mnemonic::Fcomip | Mnemonic::Fucomi | Mnemonic::Fucomip => {
+                let (a, b) = self.floats_compared(instruction)?;
+                return Some((8, a, b));
+            }
             _ => return None,
         };
         let first = self.decimal(instruction, 0, size)?;
@@ -404,7 +541,7 @@ impl Lifter<'_> {
     }
 
     /// The decimal number in an operand.
-    fn decimal(&self, instruction: &Instruction, operand: u32, size: u8) -> Option<Value> {
+    pub fn decimal(&self, instruction: &Instruction, operand: u32, size: u8) -> Option<Value> {
         if instruction.op_kind(operand) != OpKind::Memory {
             return large(instruction, operand).map(|place| cut(size, register(place)));
         }

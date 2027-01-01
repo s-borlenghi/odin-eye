@@ -55,7 +55,7 @@ A desktop app, command line tool and Rust library that show what is inside Windo
 | `src/analysis/code.rs` | Finds functions, and who refers to what |
 | `src/analysis/start.rs` | Finds `main` |
 | `src/analysis/listing.rs` | The lines of one function, and the ways through it |
-| `src/analysis/pseudocode/` | Writes a function as Rust: `lift.rs` translates instructions, `decimals.rs` those for decimal numbers, `value.rs` calculates, `flow.rs` simplifies, `stack.rs`, `pushes.rs` and `arguments.rs` follow the stack and the arguments, `structure.rs` finds `if` and loops, `variables.rs` separates and names the variables, `windows.rs` and `windows.txt` know the arguments of Windows functions, `write.rs` makes the text |
+| `src/analysis/pseudocode/` | Writes a function as Rust: `lift.rs` translates instructions, `decimals.rs` those for decimal numbers, `floats.rs` the older ones of 32-bit programs, `wide.rs` describes those for several numbers at once, `value.rs` calculates, `flow.rs` simplifies, `stack.rs`, `pushes.rs` and `arguments.rs` follow the stack and the arguments, `structure.rs` finds `if` and loops, `variables.rs` separates and names the variables, `windows.rs` and `windows.txt` know the arguments of Windows functions, `write.rs` makes the text |
 | `src/analysis/compare.rs`, `difference.rs` | Finds the same functions in two versions of a program, and shows line by line what changed in one |
 | `src/analysis/texts.rs` | Finds readable texts |
 | `src/analysis/known.rs`, `known.txt` | Recognises functions of the C and C++ libraries that are built into a program |

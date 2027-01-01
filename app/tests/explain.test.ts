@@ -85,3 +85,16 @@ test('strange and very long lines are no problem', () => {
   assert.deepEqual(explain(`if ${'('.repeat(1_000_000)} {`), []);
   assert.ok(first(`rax = ${'a'.repeat(500)};`)!.length < 100);
 });
+
+test('groups of numbers and older decimal numbers', () => {
+  const lines = explain('xmm0_2 = pick(f32x4(xmm0), f32x4(xmm1), [0, 1, 4, 5]);');
+  assert.equal(lines[0], 'Calculates with several numbers at once, and keeps the result in xmm0_2.');
+  assert.ok(lines.some((line) => line.startsWith('f32x4: the same bytes, seen as a group of 4 numbers of the kind f32.')));
+  assert.ok(lines.some((line) => line.startsWith('pick(a, b, […])')));
+  assert.ok(!explain('xmm0 = interleave_low(u8x16(xmm0), u8x16(xmm1));').some((line) => line.startsWith('low(')));
+  assert.ok(explain('float_1 = read::<f64>(ecx) * 2.5;').some((line) => line.includes('older part of the processor: float_1.')));
+  // A function with such a name is still a function.
+  assert.equal(first('eax = pick(ecx, 2);'), 'Calls the function pick.');
+  assert.equal(first('float_1 = cpu::sin(float_1);'), 'Keeps cpu::sin(float_1) in float_1.');
+  assert.equal(first('atomic_set_bit::<u32>(rcx, 3);'), 'Sets bit 3 of the number in memory at rcx to 1. No other thread can come between.');
+});

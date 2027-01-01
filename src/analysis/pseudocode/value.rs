@@ -15,6 +15,16 @@ pub const RDI: u8 = 7;
 pub const XMM0: u8 = 16;
 pub const FS: u8 = 32;
 pub const GS: u8 = 33;
+/// The first of the 8 places for the older decimal numbers. `float_1` lies at the bottom.
+pub const FLOAT: u8 = 34;
+/// Only used to exchange two of them.
+pub const SPARE: u8 = 42;
+/// The first of the 8 older registers for several numbers, such as `mm0`.
+pub const MM0: u8 = 43;
+/// The answer of a comparison of older decimal numbers.
+pub const FLOAT_FLAGS: u8 = 51;
+/// So many places there are.
+pub const PLACES: u8 = 52;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Variable {
@@ -76,6 +86,8 @@ pub enum Conversion {
     FromWhole,
     /// Cuts off what is behind the point.
     ToWhole,
+    /// The nearest whole number, as long as the program sets nothing else.
+    ToNearest,
     /// From `f32` to `f64` or back.
     Length,
     /// The square root.
@@ -93,7 +105,11 @@ impl Conversion {
         match (self, to) {
             (Conversion::FromWhole, 4) => (signed(from, number) as f32).to_bits().into(),
             (Conversion::FromWhole, _) => (signed(from, number) as f64).to_bits(),
-            (Conversion::ToWhole, _) => {
+            (Conversion::ToWhole | Conversion::ToNearest, _) => {
+                let decimal = match self {
+                    Conversion::ToNearest => decimal.round_ties_even(),
+                    _ => decimal,
+                };
                 // What does not fit becomes the lowest number.
                 let lowest = signed(to, 1 << (u32::from(to) * 8 - 1));
                 let is_inside = decimal.trunc() >= lowest as f64 && decimal < -(lowest as f64);
@@ -320,6 +336,16 @@ pub fn signed(size: u8, number: u64) -> i64 {
     (number << shift) as i64 >> shift
 }
 
+/// Whether a place holds decimal numbers, or several numbers at once.
+pub fn holds_decimals(place: u8) -> bool {
+    (XMM0..FS).contains(&place) || is_float_place(place)
+}
+
+/// One of the places for the older decimal numbers. They always count as `f64`.
+pub fn is_float_place(place: u8) -> bool {
+    (FLOAT..=SPARE).contains(&place)
+}
+
 pub fn register(place: u8) -> Value {
     Value::Variable(Variable::Register(place))
 }
@@ -389,7 +415,16 @@ pub fn extend(from: u8, to: u8, value: Value) -> Value {
 
 /// `value` must fit into `from` bytes.
 pub fn convert(how: Conversion, from: u8, to: u8, value: Value) -> Value {
-    let value = Box::new(value);
+    // Every `f32` is also an `f64`, so there and back changes nothing.
+    let value = match value {
+        Value::Convert {
+            how: Conversion::Length,
+            from: 4,
+            value,
+            ..
+        } if how == Conversion::Length && from == 8 && to == 4 => return *value,
+        value => Box::new(value),
+    };
     Value::Convert {
         how,
         from,

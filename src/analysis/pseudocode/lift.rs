@@ -11,6 +11,7 @@ use iced_x86::{
 
 use super::arguments::count_arguments;
 use super::decimals::{Needed, find_needed, is_large};
+use super::floats::Floats;
 use super::stack::{Stack, behind_jumps, stack_after};
 use super::value::*;
 use crate::analysis::Program;
@@ -65,6 +66,18 @@ pub enum Action {
         values: Vec<Value>,
         /// The register that gets the answer, if that is used.
         result: Option<u8>,
+    },
+    /// An instruction without a calculation here, whose meaning is written in words. The places
+    /// `{0}`, `{1}` and so on in the text stand for the values.
+    Say {
+        text: String,
+        /// How many bytes the result has.
+        size: u8,
+        values: Vec<Value>,
+        /// The register that gets the result. If nobody uses it, the step is left out, unless it
+        /// changes memory.
+        result: Option<u8>,
+        changes_memory: bool,
     },
     /// An instruction that is not translated. Registers are bits: the first one is `rax`.
     Raw {
@@ -125,12 +138,14 @@ pub fn lift(program: &Program, listing: &Listing, count: &dyn Fn(u32) -> Option<
         habits: HashMap::new(),
         count,
         needed: Needed::ALL,
+        height: None,
     };
     let lines = listing.lines.iter();
     let instructions: Vec<Option<Instruction>> = lines
         .map(|line| instruction_at(program, line.address))
         .collect();
     let needed = find_needed(listing, &instructions, lifter.word == 8);
+    let floats: Floats = lifter.find_floats(listing, &instructions);
     let mut questions = find_questions(listing, &instructions);
     let askers = questions.values().flatten();
     lifter.answered = askers.map(|&(asker, _)| asker).collect();
@@ -152,6 +167,7 @@ pub fn lift(program: &Program, listing: &Listing, count: &dyn Fn(u32) -> Option<
             };
             lifter.address = listing.lines[place].address;
             lifter.needed = needed.get(place).copied().unwrap_or(Needed::ALL);
+            lifter.height = floats.height(place);
             let text = || {
                 let parts = listing.lines[place].parts.iter();
                 parts.map(|part| part.text.as_str()).collect::<String>()
@@ -164,11 +180,23 @@ pub fn lift(program: &Program, listing: &Listing, count: &dyn Fn(u32) -> Option<
                     lifter.add(Action::Set(flag, cut(4, number)));
                 }
             }
+            for known in lifter.answer_floats(place, &instructions[place..block.end], &questions) {
+                questions.remove(&known);
+            }
             let asked = questions.remove(&place).unwrap_or_default();
             // These answer with what the values are now, the others with their result.
             let is_before = matches!(
                 instruction.mnemonic(),
-                Mnemonic::Cmp | Mnemonic::Sub | Mnemonic::Test | Mnemonic::Bt | Mnemonic::Cmpxchg
+                Mnemonic::Cmp
+                    | Mnemonic::Sub
+                    | Mnemonic::Test
+                    | Mnemonic::Bt
+                    | Mnemonic::Bts
+                    | Mnemonic::Btr
+                    | Mnemonic::Btc
+                    | Mnemonic::Bsf
+                    | Mnemonic::Bsr
+                    | Mnemonic::Cmpxchg
             );
             if is_before {
                 lifter.answer(instruction, &asked);
@@ -192,7 +220,11 @@ pub fn lift(program: &Program, listing: &Listing, count: &dyn Fn(u32) -> Option<
                 FlowControl::Return => lifter.add(Action::Return(lifter.result())),
                 FlowControl::Call | FlowControl::IndirectCall => {
                     let next = instructions.get(place + 1).copied().flatten();
-                    lifter.call(instruction, next.as_ref(), &text);
+                    let effect = floats.effect(place);
+                    if !lifter.take_floats(instruction, effect) {
+                        lifter.call(instruction, next.as_ref(), &text);
+                        lifter.give_float(effect);
+                    }
                 }
                 // Compilers put this behind a call that never comes back. The end of the block
                 // says the same.
@@ -207,7 +239,10 @@ pub fn lift(program: &Program, listing: &Listing, count: &dyn Fn(u32) -> Option<
                     let known = lifter.steps.len();
                     if lifter.translate(instruction, before).is_none() {
                         lifter.steps.truncate(known);
-                        lifter.raw(instruction, text());
+                        if lifter.describe(instruction).is_none() {
+                            lifter.steps.truncate(known);
+                            lifter.raw(instruction, text());
+                        }
                     }
                 }
             }
@@ -299,11 +334,19 @@ fn asked_code(instruction: &Instruction) -> Option<ConditionCode> {
     match instruction.mnemonic() {
         Mnemonic::Adc | Mnemonic::Sbb => Some(ConditionCode::b),
         Mnemonic::Loope | Mnemonic::Loopne => None,
+        Mnemonic::Fcmovb => Some(ConditionCode::b),
+        Mnemonic::Fcmovnb => Some(ConditionCode::ae),
+        Mnemonic::Fcmove => Some(ConditionCode::e),
+        Mnemonic::Fcmovne => Some(ConditionCode::ne),
+        Mnemonic::Fcmovbe => Some(ConditionCode::be),
+        Mnemonic::Fcmovnbe => Some(ConditionCode::a),
+        Mnemonic::Fcmovu => Some(ConditionCode::p),
+        Mnemonic::Fcmovnu => Some(ConditionCode::np),
         _ => Some(instruction.condition_code()).filter(|&code| code != ConditionCode::None),
     }
 }
 
-fn is_call(instruction: &Instruction) -> bool {
+pub fn is_call(instruction: &Instruction) -> bool {
     matches!(
         instruction.flow_control(),
         FlowControl::Call | FlowControl::IndirectCall
@@ -430,10 +473,12 @@ pub struct Lifter<'a> {
     count: &'a dyn Fn(u32) -> Option<u8>,
     /// Which parts of the large registers are needed after this instruction.
     pub needed: Needed,
+    /// How many of the older decimal numbers there are before this instruction.
+    pub height: Option<u8>,
 }
 
 impl Lifter<'_> {
-    fn add(&mut self, action: Action) {
+    pub fn add(&mut self, action: Action) {
         self.steps.push(Step {
             address: self.address,
             action,
@@ -453,9 +498,35 @@ impl Lifter<'_> {
         cut(self.word, register(place))
     }
 
-    /// The register with the result of a function.
+    /// Whether an address has 8 bytes.
+    pub fn is_long(&self) -> bool {
+        self.word == 8
+    }
+
+    /// The register with the result of a function. A decimal number that is left over is one.
     fn result(&self) -> Value {
-        self.word(RAX)
+        match self.height {
+            Some(1) => register(FLOAT),
+            _ => self.word(RAX),
+        }
+    }
+
+    /// The answer about two decimal numbers.
+    pub fn ask_decimal(
+        &self,
+        a: &Value,
+        b: &Value,
+        asker: u32,
+        code: ConditionCode,
+        asked: &[(u32, ConditionCode)],
+    ) -> Option<Value> {
+        let decider = Decider::Decimal {
+            size: 8,
+            a: a.clone(),
+            b: b.clone(),
+            is_checked: self.is_checked(asker, asked),
+        };
+        decider.ask(code)
     }
 
     fn sum(&self, a: Value, b: Value) -> Value {
@@ -506,7 +577,7 @@ impl Lifter<'_> {
     }
 
     /// The answer that an earlier instruction has prepared for this one.
-    fn question(&self, instruction: &Instruction) -> Value {
+    pub fn question(&self, instruction: &Instruction) -> Value {
         if !self.answered.contains(&self.address) {
             let code = asked_code(instruction).unwrap_or(ConditionCode::None);
             return Value::Unknown(flags_text(code));
@@ -536,7 +607,7 @@ impl Lifter<'_> {
     }
 
     /// Where a jump or call leads, if that is written in the instruction.
-    fn near_targets(&self, instruction: &Instruction) -> Option<(u32, bool)> {
+    pub fn near_targets(&self, instruction: &Instruction) -> Option<(u32, bool)> {
         let header = &self.program.header;
         let (address, _) = targets(instruction, header.image_base, header.kind).next()?;
         let is_table = instruction.memory_index() != Register::None;
@@ -686,7 +757,7 @@ impl Lifter<'_> {
     }
 
     /// The registers that an instruction reads and writes, as bits.
-    fn used(&mut self, instruction: &Instruction) -> (u64, u64) {
+    pub fn used(&mut self, instruction: &Instruction) -> (u64, u64) {
         let (mut reads, mut writes) = (0, 0);
         for used in self.infos.info(instruction).used_registers() {
             let Some((place, _)) = place_of(used.register()) else {
@@ -712,7 +783,7 @@ impl Lifter<'_> {
 
     fn register(&self, name: Register) -> Option<Value> {
         let (place, shift) = place_of(name)?;
-        let size = if place >= FS {
+        let size = if matches!(place, FS | GS) {
             self.word
         } else {
             name.size() as u8
@@ -784,7 +855,7 @@ impl Lifter<'_> {
             return Some(());
         }
         let name = instruction.op0_register();
-        let (place, shift) = place_of(name).filter(|&(place, _)| place < FS)?;
+        let (place, shift) = place_of(name).filter(|(place, _)| ![FS, GS].contains(place))?;
         let size = name.size() as u8;
         let value = cut(size, value);
         match size {
@@ -829,11 +900,16 @@ impl Lifter<'_> {
             Mnemonic::Xadd if instruction.op0_kind() == OpKind::Memory => result(first, false),
             Mnemonic::Cmpxchg => Decider::Compare(size, cut(size, register(RAX)), first),
             Mnemonic::Neg => Decider::Negative(size, first),
+            // These only say whether there was any bit to find.
+            Mnemonic::Bsf | Mnemonic::Bsr => result(second()?, false),
             // A shift by 0 decides nothing.
             Mnemonic::Shl | Mnemonic::Sal | Mnemonic::Shr | Mnemonic::Sar if matches!(second()?, Value::Number(steps) if steps & 0x1F != 0) => {
                 result(first, false)
             }
-            Mnemonic::Bt if instruction.op0_kind() == OpKind::Register => {
+            Mnemonic::Bt | Mnemonic::Bts | Mnemonic::Btr | Mnemonic::Btc
+                if instruction.op0_kind() == OpKind::Register
+                    || instruction.op1_kind() != OpKind::Register =>
+            {
                 Decider::Bit(size, first, second()?)
             }
             _ => return None,
@@ -847,13 +923,31 @@ impl Lifter<'_> {
         before: &[Option<Instruction>],
     ) -> Option<()> {
         use Operation as Op;
-        if is_large(instruction.op0_register()) || is_large(instruction.op1_register()) {
+        let mnemonic = instruction.mnemonic();
+        if self.translate_float(instruction).is_some() {
+            return Some(());
+        }
+        // These can read from memory and write into another register.
+        let is_rounding = matches!(
+            mnemonic,
+            Mnemonic::Cvttss2si
+                | Mnemonic::Cvttsd2si
+                | Mnemonic::Cvtss2si
+                | Mnemonic::Cvtsd2si
+                | Mnemonic::Vcvttss2si
+                | Mnemonic::Vcvttsd2si
+                | Mnemonic::Vcvtss2si
+                | Mnemonic::Vcvtsd2si
+        );
+        if is_rounding
+            || is_large(instruction.op0_register())
+            || is_large(instruction.op1_register())
+        {
             let known = self.translate_decimal(instruction);
             if known.is_some() {
                 return known;
             }
         }
-        let mnemonic = instruction.mnemonic();
         match mnemonic {
             Mnemonic::Nop
             | Mnemonic::Endbr64
@@ -965,7 +1059,8 @@ impl Lifter<'_> {
         let bit = |source: &Value| {
             let last = Value::Number(u64::from(size) * 8 - 1);
             let place = pair(Op::And, size, cut(size, source.clone()), last);
-            let is_near = instruction.op0_kind() == OpKind::Register;
+            let is_near = instruction.op0_kind() == OpKind::Register
+                || instruction.op1_kind() != OpKind::Register;
             is_near.then(|| pair(Op::ShiftLeft, size, Value::Number(1), place))
         };
         let all = Value::Number(mask(size));
@@ -1086,12 +1181,17 @@ impl Lifter<'_> {
             values.push(cut(size, self.value(instruction, 1)?));
         }
         let mut result = None;
+        // A number in a register can lead to a bit far away from the address.
+        let is_fixed = instruction.op_count() == 2 && instruction.op1_kind() != OpKind::Register;
         let name = match instruction.mnemonic() {
             Mnemonic::Add => "atomic_add",
             Mnemonic::Sub => "atomic_subtract",
             Mnemonic::And => "atomic_and",
             Mnemonic::Or => "atomic_or",
             Mnemonic::Xor => "atomic_xor",
+            Mnemonic::Bts if is_fixed => "atomic_set_bit",
+            Mnemonic::Btr if is_fixed => "atomic_clear_bit",
+            Mnemonic::Btc if is_fixed => "atomic_flip_bit",
             Mnemonic::Inc | Mnemonic::Dec => {
                 values.push(Value::Number(1));
                 match instruction.mnemonic() {
@@ -1251,6 +1351,7 @@ pub fn place_of(name: Register) -> Option<(u8, u8)> {
             Some((name.full_register().number() as u8, 8))
         }
         _ if name.is_gpr() => Some((name.full_register().number() as u8, 0)),
+        _ if name.is_mm() => Some((MM0 + name.number() as u8, 0)),
         _ if name.is_vector_register() && name.number() < 16 => {
             Some((XMM0 + name.number() as u8, 0))
         }
