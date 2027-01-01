@@ -88,8 +88,10 @@ function checkInstaller(setup) {
   for (const [mode, folder] of Object.entries(places)) {
     run(setup, ['/S', mode]);
     if (!existsSync(join(folder, 'odin-eye-app.exe'))) throw new Error(`${mode} did not install to ${folder}.`);
-    // With _? it does not copy itself first, so that this waits for its end.
-    run(join(folder, 'uninstall.exe'), ['/S', mode, `_?=${folder}`]);
+    // With _? it does not copy itself first, so that this waits for its end. It only understands that
+    // without quotes, which Node adds because of the space in the folder.
+    const remove = join(folder, 'uninstall.exe');
+    execFileSync(remove, ['/S', mode, `_?=${folder}`], { argv0: `"${remove}"`, windowsVerbatimArguments: true, stdio: 'inherit' });
     if (existsSync(join(folder, 'odin-eye-app.exe'))) throw new Error(`${folder} was not removed.`);
     rmSync(folder, { recursive: true, force: true });
     console.log(`Installed to ${folder}, and removed again.`);
