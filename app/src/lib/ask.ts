@@ -51,7 +51,14 @@ export function lineText(line: CodeLine, full: Full): string {
   return `${full(line.address)}  ${line.parts.map(([, text]) => text).join('')}${notes.join('')}`;
 }
 
-export const rustText = ({ depth, text }: RustLine) => '    '.repeat(depth) + text;
+/** With the comments of the user, as the Rust view shows them. */
+export function rustTexts(rust: RustLine[], code: FunctionView): string[] {
+  const comments = new Map(code.lines.map(({ address, comment }) => [address, comment]));
+  return rust.map(({ depth, text, address }) => {
+    const comment = address === null ? null : comments.get(address);
+    return `${'    '.repeat(depth)}${text}${comment ? `  // ${comment}` : ''}`;
+  });
+}
 
 /** At most so many lines, and a note if there were more. */
 function limited(lines: string[], isCut = false): string {
@@ -73,7 +80,7 @@ export function functionFacts(machine: string, code: FunctionView, rust: RustLin
   return [
     `Processor: ${machine}`, `Function: ${code.name}`, ...names('Called by', code.callers), ...names('Calls', code.callees),
     '', 'Code:', limited(code.lines.map((line) => lineText(line, full)), code.isCut),
-    ...(rust ? ['', RUST_NOTE, limited(rust.map(rustText))] : []),
+    ...(rust ? ['', RUST_NOTE, limited(rustTexts(rust, code))] : []),
   ].join('\n');
 }
 

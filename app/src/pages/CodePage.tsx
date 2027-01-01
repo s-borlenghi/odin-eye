@@ -9,7 +9,7 @@ import { Listing } from '../components/Listing.tsx';
 import { RowList } from '../components/RowList.tsx';
 import { RustCode } from '../components/RustCode.tsx';
 import { t } from '../languages/index.ts';
-import { functionFacts, lineText, partFacts, type Question, rustText } from '../lib/ask.ts';
+import { functionFacts, lineText, partFacts, type Question, rustTexts } from '../lib/ask.ts';
 import { count, hex } from '../lib/format.ts';
 import { rangeOf } from '../lib/range.ts';
 import { copyText, isShortcut } from '../lib/system.ts';
@@ -98,8 +98,8 @@ export function CodePage() {
 
   const range = rangeOf(anchor, rust ? rustPlace : selected);
   const [first, last] = range;
-  const chosenLines = () => (rust
-    ? rust.slice(first, last + 1).map(rustText)
+  const chosenLines = () => (rust && code
+    ? rustTexts(rust.slice(first, last + 1), code)
     : (code?.lines.slice(first, last + 1) ?? []).map((line) => lineText(line, full)));
   const copyLines = async () => {
     try {
