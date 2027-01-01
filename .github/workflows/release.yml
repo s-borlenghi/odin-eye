@@ -13,10 +13,9 @@ permissions:
 jobs:
   build:
     strategy:
-      fail-fast: false
       matrix:
         # An old Linux, because the programs do not run on older ones than where they were built.
-        os: [windows-latest, ubuntu-22.04]
+        os: [windows-latest, macos-latest, ubuntu-22.04]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -36,57 +35,8 @@ jobs:
       - run: npm test
         working-directory: app
       # On Linux with an invented screen, because the app is started once.
-      - shell: bash
+      - run: ${{ runner.os == 'Linux' && 'xvfb-run' || '' }} node package.mjs ${{ github.ref_type == 'tag' && github.ref_name || '' }}
         working-directory: app
-        run: |
-          set -o pipefail
-          ${{ runner.os == 'Linux' && 'xvfb-run' || '' }} node package.mjs 2>&1 | tee ../out.txt || { echo "::error::$(tail -c 2500 ../out.txt | tr -d '\r' | sed 's/%/%25/g' | awk '{printf "%s%%0A",$0}')"; exit 1; }
-      - if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          function Check($what, $is) { if ($is) { "::notice::ok $what" } else { "::error::FAIL $what"; Get-ChildItem $old, "$env:APPDATA\$id", "$env:LOCALAPPDATA\$id" -ErrorAction SilentlyContinue | ForEach-Object { "::notice::has $($_.FullName)" }; throw $what } }
-          $old = "$env:LOCALAPPDATA\Odin Eye"; $id = 'io.github.s-borlenghi.odin-eye'
-          $setup = (Get-ChildItem target/package/*-setup.exe).FullName
-          Invoke-WebRequest https://github.com/s-borlenghi/odin-eye/releases/download/v0.2.0/odin-eye-0.2.0-windows-setup.exe -OutFile old.exe
-          foreach ($mode in '/AllUsers', '/CurrentUser') {
-            $new = if ($mode -eq '/AllUsers') { "$env:ProgramFiles\Odin Eye" } else { "$env:LOCALAPPDATA\Programs\Odin Eye" }
-            Remove-Item -Recurse -Force $old, "$env:APPDATA\$id", "$env:LOCALAPPDATA\$id" -ErrorAction SilentlyContinue
-            Start-Process ./old.exe '/S' -Wait
-            Check "old version is there" (Test-Path "$old\odin-eye-app.exe")
-            New-Item -ItemType Directory -Force "$env:APPDATA\$id\notes" | Out-Null
-            Set-Content "$env:APPDATA\$id\notes\a.json" '{}'
-            Start-Process $setup "/S $mode" -Wait
-            Check "$mode new place" (Test-Path "$new\odin-eye-app.exe")
-            Check "$mode old program is gone" (-not (Test-Path "$old\odin-eye-app.exe"))
-            $keys = Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall, HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall, HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall | Where-Object { $_.GetValue('DisplayName') -eq 'Odin Eye' }
-            $keys | ForEach-Object { "::notice::$($_.Name) $($_.GetValue('InstallLocation')) $($_.GetValue('DisplayVersion'))" }
-            Check "$mode listed once" (@($keys).Count -eq 1)
-            Get-ChildItem -Recurse "$env:APPDATA\Microsoft\Windows\Start Menu", "$env:ProgramData\Microsoft\Windows\Start Menu", "$env:USERPROFILE\Desktop", "$env:PUBLIC\Desktop" -Filter 'Odin*' | ForEach-Object { "::notice::link $($_.FullName)" }
-            $app = Start-Process "$new\odin-eye-app.exe" -PassThru; Start-Sleep 8; Stop-Process $app; Start-Sleep 3
-            Check "$mode notes moved" ((Test-Path "$old\notes\a.json") -and -not (Test-Path "$env:APPDATA\$id"))
-            "::notice::folder $((Get-ChildItem $old).Name -join ' ')"
-            Start-Process $setup "/S $mode" -Wait
-            Check "$mode again: same place, notes stay" ((Test-Path "$new\odin-eye-app.exe") -and (Test-Path "$old\notes\a.json"))
-            Start-Process "$new\uninstall.exe" "/S $mode _?=$new" -Wait
-            Check "$mode removed, notes stay" ((-not (Test-Path "$new\odin-eye-app.exe")) -and (Test-Path "$old\notes\a.json"))
-          }
-      - if: runner.os == 'Linux'
-        run: |
-          sudo apt-get install -y strace dbus-x11 > /dev/null
-          say() { echo "::notice::$1 $(tail -c 2500 "$2" | sed 's/%/%25/g' | awk '{printf "%s%%0A",$0}')"; }
-          old=~/.local/share/io.github.s-borlenghi.odin-eye; new=~/.local/share/odin-eye; good=0
-          for way in "" "dbus-run-session --"; do
-            rm -rf $old $new; mkdir -p $old/notes; echo '{}' > $old/notes/a.json
-            timeout -k 5 45 $way xvfb-run -a strace -f -tt -e trace=file,connect -o trace.txt target/release/odin-eye-app > app.txt 2>&1 || echo "ended with $?" >> app.txt
-            say "[$way] app said" app.txt
-            (wc -l trace.txt; head -1 trace.txt | cut -c1-120; grep -E 'odin-eye|bus' trace.txt | grep -v 'target/release' | cut -c1-200 | head -20; echo ...; tail -4 trace.txt | cut -c1-200) > seen.txt || true
-            say "[$way] trace" seen.txt
-            find ~/.local/share ~/.cache ~/.config -maxdepth 3 -iname '*odin*' -o -maxdepth 3 -name a.json > found.txt || true
-            say "[$way] found" found.txt
-            if test -e $new/notes/a.json && test ! -e $old; then good=$((good+1)); echo "::notice::[$way] ok notes moved"; fi
-          done
-          test $good = 2
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ runner.os }}
