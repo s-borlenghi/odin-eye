@@ -32,7 +32,7 @@ export function Graph(props: Props) {
 }
 
 function Picture({ code, selected, range, onSelect, onFollow }: Props) {
-  const { full } = useWorkspace();
+  const { full, view } = useWorkspace();
   const area = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(1);
   const layout = useMemo(() => layOut(code.blocks.map(({ first, end, ways }) => ({
@@ -48,14 +48,14 @@ function Picture({ code, selected, range, onSelect, onFollow }: Props) {
     element.scrollTo(first ? first.x + 100 - element.clientWidth / 2 : 0, 0);
   }, [layout]);
 
-  // With the keys, the chosen line can leave the picture.
+  // With the keys, the chosen line can leave the picture. Going to the same place again shows it once more.
   useEffect(() => {
     const line = area.current!.querySelector('.line.selected');
     if (!line) return;
     const [box, seen] = [line.getBoundingClientRect(), area.current!.getBoundingClientRect()];
     const isSeen = box.top >= seen.top && box.bottom <= seen.bottom && box.right > seen.left && box.left < seen.right;
     if (!isSeen) line.scrollIntoView({ block: 'center', inline: 'center' });
-  }, [selected, layout]);
+  }, [selected, layout, view]);
 
   useEffect(() => {
     const element = area.current!;
