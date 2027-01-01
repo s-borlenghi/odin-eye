@@ -1,6 +1,6 @@
 //! What the page can ask for. All of it runs beside the window, so the window never stands still.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use odin_eye::analysis::{Pattern, ReferenceKind};
 use serde::{Deserialize, Serialize};
@@ -8,7 +8,9 @@ use tauri::{AppHandle, Manager};
 
 use crate::lists::{self, List, Order, Row};
 use crate::machine::{self, MachineView, MemoryRow, Move};
+use crate::notes::Added;
 use crate::session::{Session, State};
+use crate::versions::{self, ComparisonView, Differences, DifferentLine, Kind};
 use crate::views::{FunctionView, Overview, RustView, hex, name_at};
 
 const MOST_REFERENCES: usize = 2000;
@@ -21,14 +23,15 @@ pub fn open_file(
     state: tauri::State<State>,
     path: &str,
 ) -> Result<Overview, String> {
-    let folder = app
-        .path()
-        .app_data_dir()
-        .map_err(|error| error.to_string())?;
-    let session = Session::open(Path::new(path), &folder.join("notes"))?;
+    let session = Session::open(Path::new(path), &notes_folder(&app)?)?;
     let overview = Overview::new(&session);
     state.replace(session);
     Ok(overview)
+}
+
+fn notes_folder(app: &AppHandle) -> Result<PathBuf, String> {
+    let folder = app.path().app_data_dir();
+    Ok(folder.map_err(|error| error.to_string())?.join("notes"))
 }
 
 #[tauri::command(async)]
@@ -272,8 +275,72 @@ pub fn set_name(state: tauri::State<State>, address: u32, name: &str) -> Result<
     state.change(|session| {
         let name = session.notes.set_name(address, name)?;
         session.program.set_name(address, name);
+        if let Some(older) = &mut session.older {
+            older.rename(&session.program, address);
+        }
         Ok(())
     })
+}
+
+/// Writes all names and comments into a file that the user chose.
+#[tauri::command(async)]
+pub fn export_notes(state: tauri::State<State>, path: &str) -> Result<(), String> {
+    state.read(|session| session.notes.export(Path::new(path), &session.sha256))
+}
+
+/// Adds the names and comments of such a file.
+#[tauri::command(async)]
+pub fn import_notes(state: tauri::State<State>, path: &str) -> Result<Added, String> {
+    state.change(|session| {
+        let added = session.notes.import(Path::new(path), &session.sha256)?;
+        session.show_names();
+        Ok(added)
+    })
+}
+
+/// Compares the open file with an older version of it.
+#[tauri::command(async)]
+pub fn open_older(
+    app: AppHandle,
+    state: tauri::State<State>,
+    path: &str,
+) -> Result<Option<ComparisonView>, String> {
+    let folder = notes_folder(&app)?;
+    // Under one lock: another file could be opened while this one is read.
+    state.change(|session| {
+        session.older = Some(versions::open(session, Path::new(path), &folder)?);
+        Ok(versions::view(session))
+    })
+}
+
+/// How the two versions compare, or nothing if there is no older one.
+#[tauri::command(async)]
+pub fn read_comparison(state: tauri::State<State>) -> Result<Option<ComparisonView>, String> {
+    state.read(|session| Ok(versions::view(session)))
+}
+
+#[tauri::command(async)]
+pub fn find_differences(
+    state: tauri::State<State>,
+    kind: Kind,
+    query: &str,
+) -> Result<Differences, String> {
+    state.read(|session| versions::find(session, kind, query))
+}
+
+#[tauri::command(async)]
+pub fn read_difference(
+    state: tauri::State<State>,
+    old: Option<u32>,
+    new: Option<u32>,
+) -> Result<Vec<DifferentLine>, String> {
+    state.read(|session| versions::read(session, old, new))
+}
+
+/// Brings the names and comments of the older version to the open file.
+#[tauri::command(async)]
+pub fn take_notes(state: tauri::State<State>) -> Result<Added, String> {
+    state.change(versions::take_notes)
 }
 
 #[tauri::command(async)]

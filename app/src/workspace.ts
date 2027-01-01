@@ -1,8 +1,8 @@
 /** What all parts of the window share: the open file, where the user is, and problems. */
 import { getCurrentWebview } from '@tauri-apps/api/webview';
-import { open } from '@tauri-apps/plugin-dialog';
+import { open, save } from '@tauri-apps/plugin-dialog';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { api, type Overview } from './api.ts';
+import { api, type AddedNotes, type Overview } from './api.ts';
 import { forgetKept } from './kept.ts';
 import { currentLanguage, type Language, loadLanguage, storeLanguage, t } from './languages/index.ts';
 import { fullAddress } from './lib/format.ts';
@@ -10,7 +10,7 @@ import { back, forward, type History, start, visit } from './lib/history.ts';
 import { readRecent, rememberRecent } from './recent.ts';
 
 export type PageName =
-  'home' | 'overview' | 'code' | 'emulator' | 'texts' | 'imports' | 'exports' | 'search' | 'bytes' | 'guide';
+  'home' | 'overview' | 'code' | 'emulator' | 'compare' | 'texts' | 'imports' | 'exports' | 'search' | 'bytes' | 'guide';
 /** How the code of a function is shown. */
 export type CodeStyle = 'list' | 'graph' | 'rust';
 /** `address` belongs to the code, `position` to the bytes of the file. */
@@ -50,6 +50,13 @@ export type Workspace = {
   setComment(address: number, comment: string): Promise<void>;
   /** Names a variable in the Rust view of a function. */
   setVariable(start: number, id: string, name: string): Promise<void>;
+  /** Asks for an older version of the open file. Nothing if the user changed their mind. */
+  chooseOlder(): Promise<string | undefined>;
+  /** Names and comments in a file, to keep them or to give them to others. */
+  exportNotes(): Promise<void>;
+  importNotes(): Promise<void>;
+  /** Uses names and comments that were added at once, and says what happened. */
+  addNotes(work: Promise<AddedNotes>): Promise<void>;
   report(problem: unknown): void;
   /** A short message in the bar below. It goes away by itself. */
   message: string;
@@ -62,6 +69,8 @@ export type Workspace = {
 const PROGRAMS = [
   'exe', 'dll', 'sys', 'scr', 'cpl', 'ocx', 'drv', 'efi', 'mui', 'ax', 'acm', 'tsp', 'xll', 'node', 'pyd', 'winmd',
 ];
+
+const NOTES = { name: 'JSON', extensions: ['json'] };
 
 const Context = createContext<Workspace | undefined>(undefined);
 export const WorkspaceProvider = Context.Provider;
@@ -113,7 +122,8 @@ export function useNewWorkspace(): Workspace {
 
   useEffect(() => {
     if (!message) return undefined;
-    const timer = setTimeout(() => say(''), 2500);
+    // Longer messages need more time.
+    const timer = setTimeout(() => say(''), 2000 + message.length * 50);
     return () => clearTimeout(timer);
   }, [message]);
 
@@ -173,13 +183,7 @@ export function useNewWorkspace(): Workspace {
   }, [report]);
 
   const chooseFile = useCallback(async (page?: PageName) => {
-    const path = await open({
-      title: t('Open a program'),
-      filters: [
-        { name: t('Windows programs'), extensions: PROGRAMS },
-        { name: t('All files'), extensions: ['*'] },
-      ],
-    });
+    const path = await pickProgram(t('Open a program'));
     if (path) await openPath(path, page);
   }, [openPath]);
 
@@ -198,7 +202,34 @@ export function useNewWorkspace(): Workspace {
     } catch (reason) { report(reason); }
   }, [report]);
 
+  const addNotes = useCallback(async (work: Promise<AddedNotes>) => {
+    try {
+      const { added, kept, lost } = await work;
+      setProblem('');
+      setVersion((old) => old + 1);
+      say([
+        t('{count} names and comments added', { count: added }),
+        ...(kept ? [t('{count} kept as they were', { count: kept })] : []),
+        ...(lost ? [t('{count} have no place here', { count: lost })] : []),
+      ].join(' · '));
+    } catch (reason) { report(reason); }
+  }, [report]);
+  const exportNotes = useCallback(async () => {
+    try {
+      const path = await save({ title: t('Export names and comments'), defaultPath: 'odin-eye-notes.json', filters: [NOTES] });
+      if (!path) return;
+      await api.exportNotes(path);
+      say(t('Exported'));
+    } catch (reason) { report(reason); }
+  }, [report]);
+  const importNotes = useCallback(async () => {
+    const path = await open({ title: t('Import names and comments'), filters: [NOTES] });
+    if (path) await addNotes(api.importNotes(path));
+  }, [addNotes]);
+
   return useMemo(() => ({
+    chooseOlder: async () => await pickProgram(t('Open an older version')) ?? undefined,
+    exportNotes, importNotes, addNotes,
     overview, view, codeAddress, codeStyle, setCodeStyle, busy, problem, recent, version, report,
     language, setLanguage, show, markPlace, goToText, full,
     openPath, chooseFile, message, say,
@@ -211,5 +242,13 @@ export function useNewWorkspace(): Workspace {
     setComment: (address, comment) => change(api.setComment(address, comment)),
     setVariable: (start, id, name) => change(api.setVariable(start, id, name)),
   }), [overview, view, history, codeAddress, codeStyle, busy, problem, recent, version, report, language, setLanguage, show, goToText,
-    full, openPath, chooseFile, change, message, markPlace, move]);
+    full, openPath, chooseFile, change, message, markPlace, move, exportNotes, importNotes, addNotes]);
 }
+
+const pickProgram = (title: string) => open({
+  title,
+  filters: [
+    { name: t('Windows programs'), extensions: PROGRAMS },
+    { name: t('All files'), extensions: ['*'] },
+  ],
+});

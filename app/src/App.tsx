@@ -6,6 +6,7 @@ import { t, tell } from './languages/index.ts';
 import { isShortcut } from './lib/system.ts';
 import { BytesPage } from './pages/BytesPage.tsx';
 import { CodePage } from './pages/CodePage.tsx';
+import { ComparePage } from './pages/ComparePage.tsx';
 import { EmulatorPage } from './pages/EmulatorPage.tsx';
 import { GuidePage } from './pages/GuidePage.tsx';
 import { ListPage } from './pages/ListPage.tsx';
@@ -65,6 +66,7 @@ function Page({ page }: { page: Exclude<PageName, 'guide' | 'home'> }) {
   switch (page) {
     case 'overview': return <OverviewPage />;
     case 'code': return <CodePage />;
+    case 'compare': return <ComparePage />;
     case 'emulator': return <EmulatorPage />;
     case 'texts': case 'imports': case 'exports': return <ListPage key={page} list={page} />;
     case 'search': return <SearchPage />;

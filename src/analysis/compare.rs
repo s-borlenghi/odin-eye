@@ -36,6 +36,8 @@ pub struct Pair {
     pub new: u32,
     /// In percent. 100 means that the code does the same with the same things.
     pub likeness: u8,
+    /// The code is the same, but it may use other functions, texts or numbers.
+    pub is_same_code: bool,
 }
 
 /// What is only in one of the two versions, sorted.
@@ -614,6 +616,7 @@ impl Matcher<'_> {
                 old: before[partner].start,
                 new: after[place].start,
                 likeness,
+                is_same_code: self.old.bodies[partner].code == self.new.bodies[place].code,
             });
         }
         let mut by_old: Vec<_> = pairs.iter().map(|pair| (pair.old, pair.new)).collect();
@@ -694,6 +697,23 @@ impl Comparison {
         }
         for pair in &self.pairs {
             old.set_name(pair.old, new.name_of(pair.new));
+        }
+        for (&before, &after) in &self.data {
+            if let Some(name) = new.name_of(after) {
+                old.set_name(before, Some(name));
+            }
+        }
+    }
+
+    /// The same for one place of the new version that got another name. O(n) steps for data.
+    pub fn rename_like_new(&self, old: &mut Program, new: &Program, address: u32) {
+        let name = new.name_of(address);
+        if let Some(pair) = self.pair_of_new(address) {
+            old.set_name(pair.old, name);
+            return;
+        }
+        for (&before, _) in self.data.iter().filter(|(_, after)| **after == address) {
+            old.set_name(before, name.clone());
         }
     }
 

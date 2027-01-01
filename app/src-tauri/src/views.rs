@@ -1,6 +1,7 @@
 //! What the page gets, as JSON. Addresses are counted from the image base; the page adds it.
 
 use std::collections::HashMap;
+use std::path::Path;
 
 use odin_eye::analysis::{
     Block, Function, Level, Line, Part, PartKind, ReferenceKind, RustLine, WayKind, find_signs,
@@ -64,6 +65,12 @@ struct SignView {
     found: Vec<String>,
 }
 
+/// The name of a file without its folder.
+pub fn file_name(path: &Path) -> String {
+    let name = path.file_name().unwrap_or_default();
+    name.to_string_lossy().into_owned()
+}
+
 impl Overview {
     pub fn new(session: &Session) -> Overview {
         let program = &session.program;
@@ -84,9 +91,8 @@ impl Overview {
             reason: sign.reason,
             found: sign.found,
         });
-        let name = session.path.file_name().unwrap_or_default();
         Overview {
-            name: name.to_string_lossy().into_owned(),
+            name: file_name(&session.path),
             path: session.path.display().to_string(),
             size: program.bytes.len(),
             sha256: session.sha256.clone(),

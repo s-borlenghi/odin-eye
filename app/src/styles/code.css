@@ -106,3 +106,27 @@ marker.no path { fill: var(--bad); }
   .emulator .code-head { flex-wrap: wrap; }
   .emulator .code-head .buttons { flex-wrap: wrap; }
 }
+
+/* Two versions: the list of differences at the left, the lines of one function at the right. */
+.compare { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--gap); }
+.compare > .card > header { align-items: center; flex-wrap: wrap; }
+.compare > .card > header > h2 { flex: 1 1 240px; }
+.compare .switcher { flex-wrap: wrap; justify-self: start; }
+.compare .switcher button { gap: 6px; }
+.compare .both { flex: 1; min-height: 0; display: flex; gap: var(--gap); }
+.compare .functions .row { grid-template-columns: minmax(0, 1fr) 50px; }
+.compare .only { flex: 1; }
+.compare .only .row { font-family: var(--mono); font-size: 12.5px; user-select: text; }
+.compare .code-head button { height: 28px; padding: 0 10px; font-size: .86rem; }
+.row.added, .line.added { background: #79d9a024; }
+.row.removed, .line.removed { background: #ff7a9024; }
+.line.selected.added, .line.selected.removed { box-shadow: inset 3px 0 var(--yellow); }
+.line .sign { flex: none; width: 10px; color: var(--soft-text); }
+.line.fold { width: 100%; justify-content: flex-start; padding-left: 38px; border: 0; border-radius: 0; background: #ffffff08; color: #a78bbb; font-weight: 400; }
+@media (max-width: 1000px) {
+  .compare { overflow-y: auto; }
+  .compare .both { flex: none; flex-direction: column; }
+  .compare .both > * { flex: none; height: 320px; }
+  .compare .code-head { flex-wrap: wrap; }
+  .compare .code-head .buttons { flex-wrap: nowrap; }
+}

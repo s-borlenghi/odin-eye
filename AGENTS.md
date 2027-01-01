@@ -56,6 +56,7 @@ A desktop app, command line tool and Rust library that show what is inside Windo
 | `src/analysis/start.rs` | Finds `main` |
 | `src/analysis/listing.rs` | The lines of one function, and the ways through it |
 | `src/analysis/pseudocode/` | Writes a function as Rust: `lift.rs` translates instructions, `decimals.rs` those for decimal numbers, `value.rs` calculates, `flow.rs` simplifies, `stack.rs`, `pushes.rs` and `arguments.rs` follow the stack and the arguments, `structure.rs` finds `if` and loops, `variables.rs` separates and names the variables, `windows.rs` and `windows.txt` know the arguments of Windows functions, `write.rs` makes the text |
+| `src/analysis/compare.rs`, `difference.rs` | Finds the same functions in two versions of a program, and shows line by line what changed in one |
 | `src/analysis/texts.rs` | Finds readable texts |
 | `src/analysis/known.rs`, `known.txt` | Recognises functions of the C and C++ libraries that are built into a program |
 | `src/analysis/search.rs` | Searches for bytes, texts and numbers |
@@ -69,7 +70,7 @@ A desktop app, command line tool and Rust library that show what is inside Windo
 | `tests/program.rs` | Runs the finished program |
 | `examples/learn.rs` | Makes `known.txt` from the libraries of a compiler |
 | `examples/damage.rs` | Reads damaged copies of real files, to find crashes |
-| `app/src-tauri/src/` | The app behind the window: `commands.rs` answers the page, `lists.rs` the long lists, `machine.rs` moves the emulator, `notes.rs` stores names and comments, `folders.rs` brings notes of old versions to their new folder. `installer.nsh` adds to the installer for Windows |
+| `app/src-tauri/src/` | The app behind the window: `commands.rs` answers the page, `lists.rs` the long lists, `machine.rs` moves the emulator, `notes.rs` stores names and comments, `versions.rs` compares with an older file, `folders.rs` brings notes of old versions to their new folder. `installer.nsh` adds to the installer for Windows |
 | `app/src/` | The page: `workspace.ts` is what all parts share, `api.ts` all questions to the app, `kept.ts` what a page remembers, `lib/` logic without a window, `guide/` the lessons, `languages/` the translations (a new text needs one in each file; a test finds missing ones), then `components/`, `pages/` and `styles/` |
 
 ## Commands

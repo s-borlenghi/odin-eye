@@ -11,6 +11,7 @@ mod notes;
 mod session;
 #[cfg(test)]
 mod tests;
+mod versions;
 mod views;
 
 fn main() {
@@ -32,6 +33,13 @@ fn main() {
             commands::set_name,
             commands::set_comment,
             commands::set_variable,
+            commands::export_notes,
+            commands::import_notes,
+            commands::open_older,
+            commands::read_comparison,
+            commands::find_differences,
+            commands::read_difference,
+            commands::take_notes,
             commands::start_machine,
             commands::read_machine,
             commands::move_machine,

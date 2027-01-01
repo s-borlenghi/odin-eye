@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { foldSame, nextChange } from '../src/lib/difference.ts';
 import { buildDate, fullAddress, size } from '../src/lib/format.ts';
 import { type Box, layOut, toPath } from '../src/lib/graph.ts';
 import { LESSONS } from '../src/guide/lessons.ts';
@@ -174,6 +175,27 @@ test('each system is known by its web view', () => {
   assert.equal(systemOf('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'), 'windows');
   assert.equal(systemOf('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15'), 'mac');
   assert.equal(systemOf('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15'), 'linux');
+});
+
+test('only changes and the lines around them are shown', () => {
+  const line = (change: 'same' | 'removed' | 'added') => ({ change });
+  const same = (count: number) => Array.from({ length: count }, () => line('same'));
+  const lines = [...same(20), line('removed'), line('added'), ...same(9), line('added'), ...same(20)];
+  const rows = foldSame(lines, false);
+  const shown = rows.map((row) => (row.kind === 'fold' ? row.count : row.line.change[0]));
+  assert.deepEqual(shown, ['s', 15, 's', 's', 's', 's', 'r', 'a', ...Array(9).fill('s'), 'a', 's', 's', 's', 's', 16]);
+  // Nothing is lost, and without a change nothing is hidden.
+  assert.equal(rows.reduce((sum, row) => sum + (row.kind === 'fold' ? row.count : 1), 0), lines.length);
+  assert.equal(foldSame(lines, true).length, lines.length);
+  assert.equal(foldSame(same(30), false).length, 30);
+  assert.deepEqual(foldSame([], false), []);
+
+  assert.equal(nextChange(rows, -1, 1), 6);
+  assert.equal(nextChange(rows, 6, 1), 17);
+  assert.equal(nextChange(rows, 17, 1), 6);
+  assert.equal(nextChange(rows, 17, -1), 6);
+  assert.equal(nextChange(rows, 6, -1), 17);
+  assert.equal(nextChange(foldSame(same(5), false), -1, 1), undefined);
 });
 
 test('a variable of a line is found once, also if it is written in two widths', () => {

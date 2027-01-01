@@ -3,7 +3,7 @@
 At most one page. `/check` keeps it up to date.
 
 ## Now
-Version 1.5.0 is published for Windows, macOS and Linux. Goal: see that it works for people on all three.
+Version 1.6.0 is published for Windows, macOS and Linux. Goal: see that it works for people on all three.
 
 | Step | Who | State |
 |---|---|---|
@@ -23,11 +23,12 @@ Each step ends with tests, a hunt for bugs, a merge and a version on GitHub.
 | 4 | Emulator: calculate one function step by step, with real values, and show why it would crash | done |
 | 5 | Recognise functions of known libraries | done |
 | 6 | Recognise packed programs, and try the signs with more files | done |
-| 7 | Compare two versions of a program. Export and import names and comments | next |
-| 8 | Instructions that work on many numbers at once, and old 32-bit decimal ones | |
+| 7 | Compare two versions of a program. Export and import names and comments | done |
+| 8 | Instructions that work on many numbers at once, and old 32-bit decimal ones | next |
 | 9 | ARM code, then Linux programs | |
 
 ## Checked on 2027-01-01
+- Two versions: 2,326 pairs of Windows files, with 2.1 million functions, were compared with the exported names hidden. Of the functions whose name is known in both, 50,606 got the right partner, 271 a wrong one, and 2,085 none. The slowest file took 0.3 s. Comparing, taking over notes, export and import were tried in the real app in six languages and a small window; the two dialogs that choose a file were not.
 - Signs: tried with 18,772 honest files of Windows and of installed programs. None got the name of a packer. "Can change its own code" is in 3 of them, before 22; "The code looks packed or encrypted" in 18, before 51. Most of these 18 really hold encrypted code, such as copy protection.
 - Known functions: in two own programs with Microsoft's libraries inside, 632 of about 2,200 functions were recognised, all with the name that the linker wrote. In 6,594 Windows files 33,308 were recognised; the 1,390 that are also exported all had the right name.
 - Emulator: 558,000 random instructions of 275 kinds gave the same result as the processor of this computer, also the flags, and going back restored everything. This was done for 64-bit; 32-bit code uses the same calculations and has only the fixed tests.
@@ -69,12 +70,13 @@ Each step ends with tests, a hunt for bugs, a merge and a version on GitHub.
 
 ## Ideas, not decided
 - Rust view: types.
-- Compare two files, or two saved memory snapshots (`.dmp`): what changed?
+- Compare two saved memory snapshots (`.dmp`): what changed?
 - Recognise functions of other compilers (MinGW, Rust, Go) and older libraries of Microsoft.
 - Prove who signed, not only whether the signature belongs to the file.
 - ARM code, other formats such as ELF.
 
 ## Known problems
+- Comparing: functions that changed a lot, and whose neighbours and callers did too, count as gone and new.
 - Emulator: it does not know AVX, the old decimal instructions (`fld`) and MMX. Windows functions that write into memory, such as `GetLocalTime`, change nothing there. Errors that a program catches itself (`__try`) are not followed.
 - Rust view: instructions that work on many numbers at once, and the old decimal instructions of 32-bit programs (`fld`), are still machine code. Decimal arguments and results of calls are not shown at the call.
 - Rust view: arguments of calls to functions of the program itself are guesses. In 32-bit programs, those in registers are missing at the call.

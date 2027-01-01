@@ -80,6 +80,7 @@ The help beside the code comes from the page: `lib/explain.ts` reads the finishe
 
 | You want to | Do this |
 |---|---|
+| Change how functions of two versions are paired | `Matcher::run` in `src/analysis/compare.rs` has the order of the steps. Measure with files that have names: hide the names, and see how many pairs are right |
 | Add a packer | Add its section names to `SECTION_NAMES` in `src/analysis/packed.rs` |
 | Add a sign | Add a `Rule` in `src/analysis/signs.rs`: one function of each group must be there. Add its two texts to each file in `app/src/languages/` |
 | Add a text to a page | Write `t('The English text')`, and add it to each language file. `npm test` says what is missing |

@@ -316,6 +316,24 @@ export const LESSONS: Lesson[] = [
     ],
   },
   {
+    id: 'compare',
+    title: 'What did the update change?',
+    goal: 'Find the few functions that are different in a new version.',
+    parts: [
+      { kind: 'text', text: 'A new version of a program has thousands of functions, but an update often changes only a few. Security teams look at exactly these: they show which mistake was corrected.' },
+      { kind: 'list', items: [
+        'Open the new version, then go to Compare and open the older one.',
+        'Look at the changed functions. Those with the smallest percentage changed the most.',
+        'Red lines are only in the older version, green ones only in the new one.',
+        'Press the arrows to go from change to change.',
+      ] },
+      { kind: 'text', text: 'Functions have no names in most files, and all addresses change. The app finds partners by their code, their texts and who calls them. That is nearly always right, but not always: if two functions have nothing in common, they are probably no partners.' },
+      { kind: 'text', text: 'Did you write names and comments in the older version? "Take over" brings them to the same places in the new one. What you wrote there already stays.' },
+      { kind: 'question', question: 'In a new version, one function has a new "if" that compares a size before it copies memory. What does that tell you?', answer: 'The older version probably copied too much if the size was wrong. Such a mistake can be a security problem, and the update corrects it. Whoever still uses the older version should update.' },
+      { kind: 'try', text: 'Keep a copy of a program of your own before you update it. Then compare both.', to: [{ title: 'Open Compare', page: 'compare' }] },
+    ],
+  },
+  {
     id: 'debugger',
     title: 'When you need a debugger',
     goal: 'Know what a debugger adds, and use it together with odin-eye.',

@@ -56,15 +56,16 @@ To check your download first, compare its SHA-256 fingerprint with `SHA256SUMS.t
 - **Three views of each function:** machine code as a list, a graph, or simple Rust code. The Rust view follows fixed rules, names variables after the Windows functions that use them, and lets you rename them.
 - **Emulator:** calculates a function step by step on an invented processor, with values that you choose, and can go back. It says why the program would crash, for example because memory is used that was given back. Nothing in it reaches your files or the internet.
 - **Known functions:** recognises functions of Microsoft's C and C++ libraries inside a program and can hide them, so that the code of the author is left.
+- **Two versions:** shows which functions an update changed, added or removed, line by line, and brings your names and comments to the new version.
 - **Help beside the code:** choose a line of Rust to read in simple words what it does, and what the Windows function in it is for.
 - **The main function:** finds where the code of the author starts, behind what the compiler added.
 - **Find your way:** see who uses each function, text and import, follow calls, and go back.
 - **Signs:** unusual things that are worth a closer look, each with an explanation.
 - **Signature:** who signed the file, as the file says it, and a warning if the signature was made for another file.
 - **Search:** bytes with unknown parts (`48 8B ?? 0?`), texts and numbers.
-- **Notes:** your own names and comments. They are stored apart from the file, which is never changed: in `AppData\Local\Odin Eye` on Windows, `~/Library/Application Support/io.github.s-borlenghi.odin-eye` on macOS and `~/.local/share/odin-eye` on Linux.
+- **Notes:** your own names and comments. They are stored apart from the file, which is never changed: in `AppData\Local\Odin Eye` on Windows, `~/Library/Application Support/io.github.s-borlenghi.odin-eye` on macOS and `~/.local/share/odin-eye` on Linux. You can export them to a file, and import those of others.
 - **Copy for an AI (optional):** choose some lines, a function, an import or a text. Odin Eye writes a question with the facts about it, and you paste it into an AI that you already use, such as Claude or ChatGPT.
-- **Guide:** fourteen short lessons for beginners. They explain the app, its signs and reverse engineering, with an exercise in Notepad.
+- **Guide:** sixteen short lessons for beginners. They explain the app, its signs and reverse engineering, with an exercise in Notepad.
 - **Six languages:** English, Italian, Spanish, French, German and Simplified Chinese. The app starts in the language of your computer, and you can change it at the top right. The command line is in English.
 
 <details>
@@ -99,12 +100,14 @@ To check your download first, compare its SHA-256 fingerprint with `SHA256SUMS.t
 
 ```text
 odin-eye [options] <file>
+odin-eye --compare [--json] <old file> <new file>
 
   --header     show only the header
   --sections   show only the sections
   --imports    show only the libraries and functions the program asks for
   --exports    show only the functions the file offers to others
   --signs      show only what is unusual about the file
+  --compare    show what is different in two versions of a program
   --json       write the result as JSON, for other programs
   --help       show the help
   --version    show the version

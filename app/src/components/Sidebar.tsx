@@ -23,6 +23,7 @@ export function Sidebar() {
       ['emulator', 'Emulator'],
       ['search', 'Search'],
       ['bytes', 'Bytes'],
+      ['compare', 'Compare'],
     ] },
     { title: 'Help', pages: [['guide', 'Guide']] },
   ];

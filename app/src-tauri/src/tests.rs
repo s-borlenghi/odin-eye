@@ -7,6 +7,7 @@ use serde_json::{Value, json, to_value};
 use crate::lists::{self, List, Order};
 use crate::machine::{self, Move};
 use crate::session::{Session, State};
+use crate::versions::{self, Kind};
 use crate::views::{FunctionView, Overview};
 
 /// A folder for one test, gone at its end.
@@ -151,6 +152,94 @@ fn names_of_the_user_are_there_again_after_opening() {
     assert_eq!(
         session.program.name_of(0x1010).as_deref(),
         Some("sub_140001010")
+    );
+}
+
+/// The function that was at 0x1010 is at 0x1020, and the start calls it twice.
+fn next_version() -> Vec<u8> {
+    let mut bytes = invented_program();
+    // call 1020; call 1020; ret
+    let start = [0xE8, 0x1B, 0, 0, 0, 0xE8, 0x16, 0, 0, 0, 0xC3];
+    bytes[0x200..0x20B].copy_from_slice(&start);
+    bytes[0x20B..0x220].fill(0xCC);
+    // call [10D0]; ret
+    bytes[0x220..0x227].copy_from_slice(&[0xFF, 0x15, 0xAA, 0, 0, 0, 0xC3]);
+    bytes[0x300..0x308].copy_from_slice(b"next.dll");
+    bytes
+}
+
+#[test]
+fn an_older_version_shows_what_changed_and_gives_its_notes() {
+    let folder = Folder::new("versions");
+    let mut older = folder.open(&invented_program()).unwrap();
+    older.notes.set_name(0x1010, "writer").unwrap();
+    older.notes.set_comment(0x1016, "goes back").unwrap();
+    older.notes.set_comment(0x1000, "first").unwrap();
+    older.notes.set_comment(0x1005, "last").unwrap();
+    older.notes.set_comment(0x1100, "a text").unwrap();
+    older
+        .notes
+        .set_variable(0x1010, "0@1010", "result")
+        .unwrap();
+    let file = folder.0.join("older");
+    std::fs::write(&file, invented_program()).unwrap();
+
+    let mut session = folder.open(&next_version()).unwrap();
+    session.notes.set_comment(0x1000, "mine").unwrap();
+    assert!(versions::view(&session).is_none());
+    assert!(versions::find(&session, Kind::Changed, "").is_err());
+    let found = versions::open(&session, &file, &folder.0.join("notes")).unwrap();
+    session.older = Some(found);
+
+    let view = to_value(versions::view(&session).unwrap()).unwrap();
+    for (name, value) in [
+        ("name", json!("older")),
+        ("isSame", json!(false)),
+        ("same", json!(1)),
+        ("changed", json!(1)),
+        ("added", json!(0)),
+        ("imports", json!(2)),
+        ("notes", json!(6)),
+    ] {
+        assert_eq!(view[name], value, "{name}");
+    }
+    let list = |kind, query| to_value(versions::find(&session, kind, query).unwrap()).unwrap();
+    let changed = list(Kind::Changed, "");
+    assert_eq!(changed["rows"][0]["name"], "start");
+    assert_eq!(list(Kind::Changed, "nothing")["total"], 0);
+    assert_eq!(list(Kind::Imports, "next.dll")["rows"][0]["isNew"], true);
+
+    let lines = versions::read(&session, Some(0x1000), Some(0x1000)).unwrap();
+    let lines = to_value(lines).unwrap();
+    let lines = lines.as_array().unwrap().iter();
+    let different: Vec<_> = lines.filter(|line| line["change"] != "same").collect();
+    assert!(different.iter().any(|line| line["change"] == "added"));
+    let lines = versions::read(&session, Some(0x1010), Some(0x1020)).unwrap();
+    let lines = to_value(lines).unwrap();
+    assert!(
+        lines
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|line| line["change"] == "same")
+    );
+
+    let result = versions::take_notes(&mut session).unwrap();
+    assert_eq!((result.added, result.kept, result.lost), (4, 1, 1));
+    assert_eq!(session.program.name_of(0x1020).as_deref(), Some("writer"));
+    assert_eq!(session.notes.comments[&0x1000], "mine");
+    assert_eq!(session.notes.comments[&0x100A], "last");
+    assert_eq!(session.notes.comments[&0x1026], "goes back");
+    assert_eq!(session.notes.variables[&0x1020]["0@1020"], "result");
+    // The new names make no difference between the versions.
+    let lines = versions::read(&session, Some(0x1010), Some(0x1020)).unwrap();
+    let lines = to_value(lines).unwrap();
+    assert!(
+        lines
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|line| line["change"] == "same")
     );
 }
 

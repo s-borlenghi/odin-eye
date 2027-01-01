@@ -71,6 +71,21 @@ export type MachineView = {
 export type Move = 'step' | 'over' | 'out' | 'run' | 'to' | 'back';
 export type MemoryRow = { address: string; bytes: string; text: string };
 
+/** How an older version and the open file compare. The numbers say how many there are. */
+export type Comparison = {
+  name: string; isSame: boolean; imageBase: string;
+  same: number; changed: number; added: number; removed: number;
+  imports: number; exports: number; texts: number;
+  /** Names and comments that the older version has. */
+  notes: number;
+};
+export type DifferenceKind = 'changed' | 'added' | 'removed' | 'imports' | 'exports' | 'texts';
+/** `old` and `new` say where a function is in the older and in the open file. */
+export type Difference = { old: number | null; new: number | null; name: string; likeness: number | null; isNew: boolean };
+export type DifferentLine = { change: 'same' | 'removed' | 'added'; depth: number; text: string; address: number | null };
+/** What happened to names and comments that came from elsewhere. */
+export type AddedNotes = { added: number; kept: number; lost: number };
+
 export const api = {
   openFile: (path: string) => invoke<Overview>('open_file', { path }),
   findRows: (list: ListName, query: string, order: Order, backwards: boolean, isOwn: boolean) =>
@@ -87,6 +102,15 @@ export const api = {
   setName: (address: number, name: string) => invoke<void>('set_name', { address, name }),
   setVariable: (start: number, id: string, name: string) => invoke<void>('set_variable', { function: start, id, name }),
   setComment: (address: number, comment: string) => invoke<void>('set_comment', { address, comment }),
+  exportNotes: (path: string) => invoke<void>('export_notes', { path }),
+  importNotes: (path: string) => invoke<AddedNotes>('import_notes', { path }),
+  openOlder: (path: string) => invoke<Comparison | null>('open_older', { path }),
+  readComparison: () => invoke<Comparison | null>('read_comparison'),
+  findDifferences: (kind: DifferenceKind, query: string) =>
+    invoke<{ rows: Difference[]; total: number }>('find_differences', { kind, query }),
+  readDifference: (difference: Difference) =>
+    invoke<DifferentLine[]>('read_difference', { old: difference.old, new: difference.new }),
+  takeNotes: () => invoke<AddedNotes>('take_notes'),
   startMachine: (address: number, given: string[]) => invoke<MachineView>('start_machine', { address, arguments: given }),
   readMachine: () => invoke<MachineView | null>('read_machine'),
   moveMachine: (how: Move, to: number | null) => invoke<MachineView>('move_machine', { how, to }),

@@ -67,7 +67,9 @@ export const MESSAGES = [
 ];
 /** Messages that are always the same, of the Rust part and of `lib/`. */
 export const FIXED_MESSAGES = [
-  'The text could not be copied.', 'No file is open.', 'The file is bigger than 1 GB.', 'Only code for Intel and AMD processors can be shown.',
+  'The text could not be copied.', 'No file is open.', 'No older version is open.', 'This file is too big for notes.',
+  'This file has no notes of Odin Eye.', 'These notes belong to another file. The page Compare moves notes to a new version.',
+  'The two files are made for different processors.', 'The file is bigger than 1 GB.', 'Only code for Intel and AMD processors can be shown.',
   'it is empty', 'it is a web page; the download probably failed or was blocked',
   'it is an archive; the program may be inside of it', 'it is an installer package (.msi) or an old Office document',
   'it is a program for Linux', 'it is a program for macOS', 'it is a PDF document', 'it is a picture',

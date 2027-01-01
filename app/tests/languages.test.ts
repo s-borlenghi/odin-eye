@@ -66,8 +66,8 @@ test('no page writes English words without translating them', () => {
 });
 
 test('the messages of the Rust part are still the same', () => {
-  const code = ['app/src/lib/system.ts', 'src/pe/error.rs', 'src/pe/other.rs', 'src/analysis/search.rs', 'src/analysis/program.rs',
-    ...['commands', 'machine', 'notes', 'session'].map((name) => `app/src-tauri/src/${name}.rs`)].map(read).join('\n');
+  const code = ['app/src/lib/system.ts', 'src/pe/error.rs', 'src/pe/other.rs', 'src/analysis/search.rs', 'src/analysis/program.rs', 'src/analysis/compare.rs',
+    ...['commands', 'machine', 'notes', 'session', 'versions'].map((name) => `app/src-tauri/src/${name}.rs`)].map(read).join('\n');
   // The first words are enough: values are written in another way there.
   const plain = code.replaceAll('\\"', '"');
   for (const message of [...MESSAGES, ...FIXED_MESSAGES]) {

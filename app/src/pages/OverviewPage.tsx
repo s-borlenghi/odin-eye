@@ -8,7 +8,7 @@ import { useProgram } from '../workspace.ts';
 const LEVELS = { warning: 'Warning', look: 'Look closer', note: 'Good to know' };
 
 export function OverviewPage() {
-  const { overview, full, goTo, chooseFile, show } = useProgram();
+  const { overview, full, goTo, chooseFile, show, exportNotes, importNotes } = useProgram();
   const { signs, sections, problems, start, main } = overview;
   const explainSigns = () => {
     chooseLesson('signs');
@@ -59,6 +59,13 @@ export function OverviewPage() {
             </li>
           ))}
         </ul>
+      </Card>
+      <Card title={t('Names and comments')} action={
+        <div className="buttons">
+          <button onClick={() => void importNotes()}>{t('Import…')}</button>
+          <button onClick={() => void exportNotes()}>{t('Export…')}</button>
+        </div>}>
+        <p className="muted">{t('What you write is kept on this computer. Export it to have a copy or to give it to others: the file holds your names and comments and the SHA-256 of the program, but no file names or folders. An import adds to yours and replaces nothing.')}</p>
       </Card>
       <Card title={t('Sections')}>
         <table>
