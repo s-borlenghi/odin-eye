@@ -56,6 +56,22 @@ test('the words of a line are explained once', () => {
   assert.equal(explain('asm!("mov eax, 1");').length, 1);
 });
 
+test('decimal numbers and steps in one go', () => {
+  assert.equal(first('xmm0 += 2.5;'), 'Adds 2.5 to xmm0.');
+  assert.equal(first('xmm0 = f64::from_bits(rax);'), 'Keeps f64::from_bits(rax) in xmm0.');
+  assert.equal(first('write::<f64>(rdx, xmm1 * 2.5);'), 'Writes xmm1 * 2.5 into memory. The address is rdx.');
+  assert.equal(first('if (xmm0.is_nan() || xmm1.is_nan()) {'),
+    'The lines inside only run if this is true: xmm0 is no valid number, or xmm1 is no valid number.');
+  assert.ok(explain('return (-xmm0).sqrt();').includes('.sqrt(): the square root.'));
+  assert.deepEqual(explain('eax = atomic_add::<u32>(rcx + 8, 1);').slice(0, 2),
+    ['Adds 1 to the number in memory at rcx + 8. No other thread can come between.', 'eax gets the number that was there before.']);
+  assert.equal(first('copy::<u32>(rsi, &local_8, 6);'),
+    'Copies numbers in memory from rsi to &local_8. How many: 6. Bytes of each one: 4.');
+  assert.equal(first('fill::<u8>(rdi, 0, 0x40);'),
+    'Writes 0 into memory again and again, from rdi on. How many times: 0x40. Bytes of each one: 1.');
+  assert.equal(first('fast_fail(7);'), 'Ends the program at once, because something is badly wrong. The number says what: 7.');
+});
+
 test('functions that are written as numbered parts', () => {
   const lines = ['fn a() {', 'let mut next = 0x10;', 'loop {'].map((text) => ({ text }));
   assert.ok(hasTable(lines));

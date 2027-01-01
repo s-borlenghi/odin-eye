@@ -2,7 +2,7 @@
 
 export type WordKind = 'mnemonic' | 'register' | 'number' | 'name' | 'keyword' | 'text' | 'other';
 
-const WORDS = /"(?:[^"\\]|\\.)*"|\/\/.*|'(?:at|to)_[0-9a-f]+|\b0x[0-9a-f]+\b|\b\d+\b|[A-Za-z_]\w*!?|\s+|[^\sA-Za-z_"'\d]+|./g;
+const WORDS = /"(?:[^"\\]|\\.)*"|\/\/.*|'(?:at|to)_[0-9a-f]+|\b0x[0-9a-f]+\b|\b\d+(?:\.\d+)?(?:e-?\d+)?\b|[A-Za-z_]\w*!?|\s+|[^\sA-Za-z_"'\d]+|./g;
 const KEYWORDS = new Set([
   'as', 'break', 'continue', 'else', 'fn', 'if', 'let', 'loop', 'match', 'mut', 'return', 'while',
 ]);

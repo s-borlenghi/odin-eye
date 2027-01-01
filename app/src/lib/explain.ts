@@ -75,10 +75,12 @@ function action(code: string, isTable: boolean): string[] {
     ...(found[2] ? leave(found[2]) : [])];
   }
   if ((found = code.match(/^return (.*);$/))) return leave(found[1]!);
-  if ((found = code.match(/^write::<u(\d+)>\((.*)\);$/))) {
-    const [place, value] = split(found[2]!, ', ');
+  if ((found = code.match(/^write::<[uf]\d+>\((.*)\);$/))) {
+    const [place, value] = split(found[1]!, ', ');
     return [t('Writes {value} into memory. The address is {place}.', { value: short(value ?? ''), place: short(place!) })];
   }
+  const step = atOnce(code);
+  if (step.length > 0) return step;
   if ((found = code.match(/^push\((.*)\);$/))) {
     return [t('Puts {value} on the stack. Often it is a value for the next call.', { value: short(found[1]!) })];
   }
@@ -94,6 +96,26 @@ function action(code: string, isTable: boolean): string[] {
   if ((found = code.match(/^(\w+) ([-+*/%&|^]|<<|>>)= (.*);$/))) return [change(found[1]!, found[2]!, short(found[3]!))];
   if ((found = code.match(/^(\w+) = (.*);$/))) return keep(found[1]!, found[2]!);
   return call(code.replace(/;$/, ''));
+}
+
+/** What the processor does in one go. It is written like a call. */
+function atOnce(code: string): string[] {
+  const found = code.match(/^(?:(\w+) = )?(copy|fill|fast_fail|atomic_\w+)(?:::<u(\d+)>)?\((.*)\);$/);
+  if (!found) return [];
+  const [, result, name, bits] = found;
+  const [first = '', second = '', third = ''] = split(found[4]!, ', ').map(short);
+  const bytes = Number(bits) / 8;
+  const before = result ? [t('{name} gets the number that was there before.', { name: result })] : [];
+  switch (name) {
+    case 'copy': return [t('Copies numbers in memory from {from} to {to}. How many: {count}. Bytes of each one: {bytes}.', { from: first, to: second, count: third, bytes })];
+    case 'fill': return [t('Writes {value} into memory again and again, from {place} on. How many times: {count}. Bytes of each one: {bytes}.', { value: second, place: first, count: third, bytes })];
+    case 'fast_fail': return [t('Ends the program at once, because something is badly wrong. The number says what: {value}.', { value: first })];
+    case 'atomic_add': return [t('Adds {value} to the number in memory at {place}. No other thread can come between.', { value: second, place: first }), ...before];
+    case 'atomic_subtract': return [t('Takes {value} away from the number in memory at {place}. No other thread can come between.', { value: second, place: first }), ...before];
+    case 'atomic_exchange': return [t('Writes {value} into memory at {place}. No other thread can come between.', { value: second, place: first }), ...before];
+    case 'atomic_compare_exchange': return [t('If the number in memory at {place} is {old}, it becomes {value}. No other thread can come between.', { place: first, old: second, value: third }), ...before];
+    default: return [t('Changes bits of the number in memory at {place} with {value}. No other thread can come between.', { value: second, place: first }), ...before];
+  }
 }
 
 function leave(value: string): string[] {
@@ -129,7 +151,7 @@ function change(name: string, sign: string, value: string): string {
 }
 
 /** Ways to write a calculation that look like calls. */
-const NO_CALLS = /^(?:read::|pop$|flags$|jumps$|unknown$|signed_multiply_high$|multiply_high$)/;
+const NO_CALLS = /^(?:read::|f\d+::|pop$|flags$|jumps$|unknown$|signed_multiply_high$|multiply_high$)/;
 
 /** What a call does, or nothing if the code is no call. */
 function call(code: string): string[] {
@@ -167,6 +189,9 @@ function choose(value: string): { question: string; yes: string; no: string } | 
 
 /** A question in words. */
 function question(code: string): string {
+  if (code.startsWith('(') && endOf(code, 0) === code.length - 1 && code.includes('.is_nan()')) return question(code.slice(1, -1));
+  const none = code.match(/^([\w.]+)\.is_nan\(\)$/);
+  if (none) return t('{a} is no valid number', { a: none[1]! });
   for (const [sign, join] of [[' || ', 'or'], [' && ', 'and']] as const) {
     const [first, ...rest] = split(code, sign);
     if (rest.length > 0) {
@@ -220,8 +245,12 @@ function words(text: string): string[] {
   const answers = code.startsWith('let is_') ? '' : all(/\bis_[0-9a-f]+\b/g);
   if (answers) notes.push(t('Answers to questions that were asked further up: {names}.', { names: answers }));
   if (places) notes.push(t('Not the value, but the address where it is: {names}.', { names: places }));
-  const size = code.match(/\bread::<u(\d+)>/);
-  if (size) notes.push(t('read::<u{bits}>(…): the number that is in memory at this address. Its size in bytes: {count}.', { bits: size[1]!, count: Number(size[1]) / 8 }));
+  const size = code.match(/\bread::<([uf](\d+))>/);
+  if (size) notes.push(t('read::<{type}>(…): the number that is in memory at this address. Its size in bytes: {count}.', { type: size[1]!, count: Number(size[2]) / 8 }));
+  if (/\bf(?:32|64)\b|\d\.\d/.test(code)) notes.push(t('f32, f64, 2.5: numbers that can have something behind the point. f64 is more exact.'));
+  if (/(?:to|from)_bits\(/.test(code)) notes.push(t('to_bits, from_bits: the same bytes, once as a whole number and once as a decimal number.'));
+  if (/\.sqrt\(\)/.test(code)) notes.push(t('.sqrt(): the square root.'));
+  if (/\.abs\(\)/.test(code)) notes.push(t('.abs(): the number without its minus sign.'));
   if (/\b[fg]s\b/.test(code)) notes.push(t('fs, gs: here Windows keeps information about the running program and thread.'));
   if (/ as i\d+\b/.test(code)) notes.push(t('as i32 and the like: the number can also be below 0.'));
   if (/ as u(?:8|16)\b/.test(code)) notes.push(t('as u8, as u16: only the last 1 or 2 bytes of the number.'));
