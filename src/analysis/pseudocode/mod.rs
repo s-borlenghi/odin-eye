@@ -74,7 +74,8 @@ pub fn write_rust(program: &Program, function: Function) -> Vec<RustLine> {
     let name = as_name(&program.name_of(function.start).unwrap_or_default());
     writer.write_head(&name, flow.used_at_start());
     writer.depth = 1;
-    let tree = (order.len() <= MOST_BLOCKS).then(|| build(&ways, &order));
+    let is_empty: Vec<bool> = (0..ways.len()).map(|b| writer.is_empty(b)).collect();
+    let tree = (order.len() <= MOST_BLOCKS).then(|| build(&ways, &order, &is_empty));
     match tree.flatten() {
         Some(nodes) => writer.write_nodes(&nodes),
         None => writer.write_match(&order),

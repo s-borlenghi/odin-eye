@@ -7,14 +7,66 @@
 //! This works if each loop is entered only at its top. Compilers almost always do that. For the
 //! rest there is no tree, and the caller writes a `loop` with a `match` instead.
 
+/// The same label around at most this many ways out is replaced by nested `if`. With more of them, as
+/// for a common end after errors, the label is easier to read.
+const MOST_MOVED_BREAKS: usize = 3;
+
+/// What an `if` asks.
+#[derive(Debug, PartialEq, Clone)]
+pub enum Test {
+    /// The condition at the end of a block, or its opposite.
+    Is { block: usize, opposite: bool },
+    /// Both must be true. The second one is only asked if the first one is.
+    And(Box<Test>, Box<Test>),
+    /// One must be true. The second one is only asked if the first one is not.
+    Or(Box<Test>, Box<Test>),
+}
+
+impl Test {
+    pub fn opposite(self) -> Test {
+        match self {
+            Test::Is { block, opposite } => Test::Is {
+                block,
+                opposite: !opposite,
+            },
+            Test::And(a, b) => Test::Or(Box::new(a.opposite()), Box::new(b.opposite())),
+            Test::Or(a, b) => Test::And(Box::new(a.opposite()), Box::new(b.opposite())),
+        }
+    }
+
+    /// The block whose end asks first.
+    pub fn first(&self) -> usize {
+        match self {
+            Test::Is { block, .. } => *block,
+            Test::And(a, _) | Test::Or(a, _) => a.first(),
+        }
+    }
+
+    fn and(&mut self, second: Test) {
+        let first = self.clone();
+        *self = Test::And(Box::new(first), Box::new(second));
+    }
+
+    fn or(&mut self, second: Test) {
+        let first = self.clone();
+        *self = Test::Or(Box::new(first), Box::new(second));
+    }
+
+    fn turn(&mut self) {
+        let empty = Test::Is {
+            block: 0,
+            opposite: false,
+        };
+        *self = std::mem::replace(self, empty).opposite();
+    }
+}
+
 /// A piece of the result. Numbers are the places of blocks.
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Clone)]
 pub enum Node {
     Block(usize),
-    /// The condition at the end of `block`, or its opposite.
     If {
-        block: usize,
-        opposite: bool,
+        test: Test,
         then: Vec<Node>,
         other: Vec<Node>,
     },
@@ -72,13 +124,16 @@ pub fn reached(ways: &[Ways]) -> Vec<usize> {
 }
 
 /// Builds the tree, or nothing if a loop is entered in the middle.
-pub fn build(ways: &[Ways], order: &[usize]) -> Option<Vec<Node>> {
-    let mut builder = Builder::new(ways, order)?;
+///
+/// `is_empty` says which blocks do nothing but ask. Their question can be joined with another one.
+pub fn build(ways: &[Ways], order: &[usize], is_empty: &[bool]) -> Option<Vec<Node>> {
+    let mut builder = Builder::new(ways, order, is_empty)?;
     Some(builder.tree(*order.first()?, None))
 }
 
 struct Builder<'a> {
     ways: &'a [Ways],
+    is_empty: &'a [bool],
     /// The place of each block in the order.
     number: Vec<usize>,
     /// Blocks that are reached in several ways, listed at the block that rules them.
@@ -90,7 +145,7 @@ struct Builder<'a> {
 }
 
 impl<'a> Builder<'a> {
-    fn new(ways: &'a [Ways], order: &[usize]) -> Option<Self> {
+    fn new(ways: &'a [Ways], order: &[usize], is_empty: &'a [bool]) -> Option<Self> {
         let count = ways.len();
         let mut number = vec![usize::MAX; count];
         for (place, &block) in order.iter().enumerate() {
@@ -132,6 +187,7 @@ impl<'a> Builder<'a> {
         }
         Some(Builder {
             ways,
+            is_empty,
             number,
             merges,
             is_merge,
@@ -156,18 +212,13 @@ impl<'a> Builder<'a> {
         // `if a { continue } break x` is `if !a { break x }`.
         if let [
             ..,
-            Node::If {
-                opposite,
-                then,
-                other,
-                ..
-            },
+            Node::If { test, then, other },
             jump @ (Node::Break(_) | Node::Continue(_)),
         ] = &mut body[..]
             && other.is_empty()
             && then[..] == [Node::Continue(label)]
         {
-            *opposite = !*opposite;
+            test.turn();
             std::mem::swap(&mut then[0], jump);
             body.pop();
         }
@@ -175,13 +226,7 @@ impl<'a> Builder<'a> {
             let is_last = place + 1 == body.len();
             let leaves = |nodes: &[Node]| self.ends(nodes) && !has(nodes, &Node::Continue(label));
             let rest_leaves = !is_last && leaves(&body[place + 1..]);
-            let Node::If {
-                opposite,
-                then,
-                other,
-                ..
-            } = &mut body[place]
-            else {
+            let Node::If { test, then, other } = &mut body[place] else {
                 continue;
             };
             if !other.is_empty() {
@@ -194,7 +239,7 @@ impl<'a> Builder<'a> {
                 return nodes;
             }
             if rest_leaves && then.last() == Some(&Node::Continue(label)) {
-                *opposite = !*opposite;
+                test.turn();
                 let mut again = std::mem::replace(then, vec![Node::Leave(label)]);
                 again.pop();
                 let mut after = body.split_off(place + 1);
@@ -246,15 +291,66 @@ impl<'a> Builder<'a> {
                 let (first, second) = if opposite { (no, yes) } else { (yes, no) };
                 let then = self.way(block, first, None);
                 nodes.push(Node::If {
-                    block,
-                    opposite,
+                    test: Test::Is { block, opposite },
                     then,
                     other: Vec::new(),
                 });
                 nodes.extend(self.way(block, second, after));
+                self.join(&mut nodes);
             }
         }
         nodes
+    }
+
+    /// Makes one `if` of two: of `if a { if b { x } }`, and of `if a { jump } if b { jump }`.
+    fn join(&mut self, nodes: &mut Vec<Node>) {
+        if let Some(Node::If { test, then, other }) = nodes.get_mut(1)
+            && other.is_empty()
+            && let [Node::Block(block), Node::If { other, .. }] = &then[..]
+            && other.is_empty()
+            && self.is_empty[*block]
+            && let Some(Node::If {
+                test: second,
+                then: inner,
+                ..
+            }) = then.pop()
+        {
+            test.and(second);
+            *then = inner;
+        }
+        let [
+            _,
+            Node::If { then, other, .. },
+            Node::Block(block),
+            rest @ ..,
+        ] = &nodes[..]
+        else {
+            return;
+        };
+        let [jump @ (Node::Break(_) | Node::Continue(_))] = &then[..] else {
+            return;
+        };
+        let (jump, block) = (jump.clone(), *block);
+        if !other.is_empty() || !self.is_empty[block] {
+            return;
+        }
+        let Some(Node::If { then, other, .. }) = rest.first() else {
+            return;
+        };
+        let is_same = then[..] == [jump.clone()] && other.is_empty();
+        // `if a { jump } if b { x } jump` is `if a || !b { jump } x`, if nothing runs after x.
+        if !is_same {
+            return;
+        }
+        if let Node::Break(label) = jump {
+            self.breaks[label] -= 1;
+        }
+        nodes.remove(2);
+        if let Node::If { test: second, .. } = nodes.remove(2)
+            && let Some(Node::If { test, .. }) = nodes.get_mut(1)
+        {
+            test.or(second);
+        }
     }
 
     fn is_jump(&self, from: usize, to: usize) -> bool {
@@ -274,6 +370,50 @@ impl<'a> Builder<'a> {
         }
     }
 
+    /// Removes each `break` to the end of these nodes, by moving what it jumps over into the other
+    /// part of the `if`. `false` if that is not possible; then the nodes are not complete.
+    fn move_breaks(&self, nodes: &mut Vec<Node>, label: usize) -> bool {
+        let wanted = Node::Break(label);
+        let Some(place) = nodes
+            .iter()
+            .position(|node| has(std::slice::from_ref(node), &wanted))
+        else {
+            return true;
+        };
+        let rest = nodes.split_off(place + 1);
+        let is_last = rest.is_empty();
+        match nodes.last_mut() {
+            Some(Node::Break(_)) => {
+                nodes.pop();
+                is_last
+            }
+            Some(Node::If { test, then, other }) => {
+                if !is_last {
+                    if self.ends(then) {
+                        other.extend(rest);
+                    } else if !other.is_empty() && self.ends(other) {
+                        then.extend(rest);
+                    } else {
+                        return false;
+                    }
+                }
+                if !self.move_breaks(then, label) || !self.move_breaks(other, label) {
+                    return false;
+                }
+                if then.is_empty() {
+                    test.turn();
+                    std::mem::swap(then, other);
+                }
+                true
+            }
+            Some(Node::Match { cases, .. }) if is_last => {
+                let mut cases = cases.iter_mut();
+                cases.all(|(_, nodes)| self.move_breaks(nodes, label))
+            }
+            _ => false,
+        }
+    }
+
     /// A labelled block, or something simpler that does the same.
     fn labelled(&mut self, label: usize, mut body: Vec<Node>) -> Vec<Node> {
         // The end of the block comes next anyway.
@@ -284,27 +424,12 @@ impl<'a> Builder<'a> {
         if self.breaks[label] == 0 {
             return body;
         }
-        // `if a { b; break } c` is `if a { b } else { c }`, if nothing else breaks out.
-        let place = body.iter().position(
-            |node| matches!(node, Node::If { then, .. } if then.last() == Some(&Node::Break(label))),
-        );
-        if let (1, Some(place)) = (self.breaks[label], place) {
-            let rest = body.split_off(place + 1);
-            if let Some(Node::If {
-                opposite,
-                then,
-                other,
-                ..
-            }) = body.last_mut()
-            {
-                then.pop();
-                *other = rest;
-                if then.is_empty() {
-                    *opposite = !*opposite;
-                    std::mem::swap(then, other);
-                }
+        // `if a { b; break } c` is `if a { b } else { c }`.
+        if self.breaks[label] <= MOST_MOVED_BREAKS {
+            let mut simpler = body.clone();
+            if self.move_breaks(&mut simpler, label) {
+                return simpler;
             }
-            return body;
         }
         vec![Node::Labelled { label, body }]
     }
@@ -370,7 +495,7 @@ mod tests {
     use super::*;
 
     fn tree(ways: &[Ways]) -> Option<Vec<Node>> {
-        build(ways, &reached(ways))
+        build(ways, &reached(ways), &vec![false; ways.len()])
     }
 
     #[test]
@@ -404,6 +529,27 @@ mod tests {
         Stop,
     }
 
+    /// Answers a question. Blocks that only ask have no node of their own after they were joined.
+    fn ask(
+        test: &Test,
+        ways: &[Ways],
+        coin: &mut dyn FnMut() -> usize,
+        path: &mut Vec<usize>,
+        chosen: Option<usize>,
+    ) -> bool {
+        match test {
+            Test::Is { block, opposite } => {
+                let chosen = chosen.unwrap_or_else(|| {
+                    path.push(*block);
+                    ways[*block][coin() % ways[*block].len()]
+                });
+                (chosen == ways[*block][0]) != *opposite
+            }
+            Test::And(a, b) => ask(a, ways, coin, path, chosen) && ask(b, ways, coin, path, None),
+            Test::Or(a, b) => ask(a, ways, coin, path, chosen) || ask(b, ways, coin, path, None),
+        }
+    }
+
     /// Runs the tree and writes down the blocks that it comes to.
     fn run(
         nodes: &[Node],
@@ -424,16 +570,10 @@ mod tests {
                     }
                     End::Through
                 }
-                Node::If {
-                    block,
-                    opposite,
-                    then,
-                    other,
-                } => {
-                    let part = if (chosen == ways[*block][0]) != *opposite {
-                        then
-                    } else {
-                        other
+                Node::If { test, then, other } => {
+                    let part = match ask(test, ways, coin, path, Some(chosen)) {
+                        true => then,
+                        false => other,
                     };
                     run(part, ways, coin, path)
                 }
@@ -484,7 +624,10 @@ mod tests {
                         .collect()
                 })
                 .collect();
-            let Some(nodes) = tree(&ways) else { continue };
+            let is_empty: Vec<bool> = (0..count).map(|_| random(2) == 0).collect();
+            let Some(nodes) = build(&ways, &reached(&ways), &is_empty) else {
+                continue;
+            };
             trees += 1;
             for _ in 0..4 {
                 let coins: Vec<usize> = (0..70).map(|_| random(6) as usize).collect();
@@ -504,6 +647,8 @@ mod tests {
                 let mut path = Vec::new();
                 let end = run(&nodes, &ways, &mut || *coin.next().unwrap(), &mut path);
                 assert!(matches!(end, End::Stop), "{ways:?}\n{nodes:?}");
+                // Joined questions can add a few blocks after the limit.
+                path.truncate(expected.len());
                 assert_eq!(path, expected, "{ways:?}\n{nodes:?}");
             }
         }

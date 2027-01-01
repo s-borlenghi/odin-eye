@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use super::flow::{Flow, values_in};
 use super::lift::{Action, Block, Step, Target};
-use super::structure::{Node, Ways, has};
+use super::structure::{Node, Test, Ways, has};
 use super::value::*;
 use super::{RustLine, as_name};
 use crate::analysis::Program;
@@ -17,6 +17,9 @@ const UNARY: u8 = 9;
 const CAST: u8 = 8;
 const COMPARE: u8 = 1;
 const LOOSE: u8 = 0;
+// Only for questions that are joined.
+const OR: u8 = 2;
+const AND: u8 = 3;
 
 const NAMES: [&str; 16] = [
     "rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi", "r8", "r9", "r10", "r11", "r12", "r13",
@@ -121,7 +124,8 @@ impl<'a> Writer<'a> {
         self.add(format!("fn {name}({}) {{", arguments.join(", ")));
     }
 
-    fn is_empty(&self, block: usize) -> bool {
+    /// Whether nothing is written for a block.
+    pub fn is_empty(&self, block: usize) -> bool {
         self.blocks[block]
             .steps
             .iter()
@@ -174,17 +178,40 @@ impl<'a> Writer<'a> {
         }
     }
 
+    /// The text of a question. Inside of another one it can need brackets.
+    fn test(&self, test: &Test, level: u8) -> String {
+        let (text, own) = match test {
+            Test::Is { block, opposite } => {
+                let text = self.question(*block, *opposite);
+                // Comparing binds stronger than joining, but `if` inside of a question does not.
+                let own = if text.starts_with("if ") {
+                    LOOSE
+                } else {
+                    COMPARE
+                };
+                (text, own)
+            }
+            Test::And(a, b) => {
+                let text = format!("{} && {}", self.test(a, AND), self.test(b, AND));
+                (text, AND)
+            }
+            Test::Or(a, b) => {
+                let text = format!("{} || {}", self.test(a, OR), self.test(b, OR));
+                (text, OR)
+            }
+        };
+        if own < level && own != COMPARE || own == LOOSE && level != LOOSE {
+            return format!("({text})");
+        }
+        text
+    }
+
     pub fn write_nodes(&mut self, nodes: &[Node]) {
         for node in nodes {
             match node {
                 Node::Block(block) => self.write_block(*block),
-                Node::If {
-                    block,
-                    opposite,
-                    then,
-                    other,
-                } => {
-                    self.add(format!("if {} {{", self.question(*block, *opposite)));
+                Node::If { test, then, other } => {
+                    self.add(format!("if {} {{", self.test(test, LOOSE)));
                     self.write_inner(then);
                     self.write_other(other);
                 }
@@ -259,19 +286,10 @@ impl<'a> Writer<'a> {
     fn write_other(&mut self, other: &[Node]) {
         match other {
             [] => self.add("}"),
-            [
-                Node::Block(first),
-                Node::If {
-                    block,
-                    opposite,
-                    then,
-                    other,
-                },
-            ] if first == block && self.is_empty(*block) => {
-                self.add(format!(
-                    "}} else if {} {{",
-                    self.question(*block, *opposite)
-                ));
+            [Node::Block(first), Node::If { test, then, other }]
+                if *first == test.first() && self.is_empty(*first) =>
+            {
+                self.add(format!("}} else if {} {{", self.test(test, LOOSE)));
                 self.write_inner(then);
                 self.write_other(other);
             }
@@ -294,22 +312,15 @@ impl<'a> Writer<'a> {
             // A question at the start that can end the loop.
             [
                 Node::Block(first),
-                Node::If {
-                    block,
-                    opposite,
-                    then,
-                    other,
-                },
+                Node::If { test, then, other },
                 rest @ ..,
-            ] if first == block
-                && self.is_empty(*block)
+            ] if *first == test.first()
+                && self.is_empty(*first)
                 && other.is_empty()
                 && then[..] == [Node::Leave(label)] =>
             {
-                self.add(format!(
-                    "{name}while {} {{",
-                    self.question(*block, !opposite)
-                ));
+                let test = self.test(&test.clone().opposite(), LOOSE);
+                self.add(format!("{name}while {test} {{"));
                 self.write_inner(rest);
             }
             _ => {
