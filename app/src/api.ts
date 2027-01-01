@@ -12,6 +12,8 @@ export type Overview = {
   time: number; imageBase: string; addressSize: number; start: number | null;
   functions: number; texts: number; imports: number; libraries: number; exports: number;
   sections: Section[]; signs: Sign[]; problems: string[];
+  /** Only what the file says. Nobody checked it. */
+  isSigned: boolean; signer: string | null;
 };
 
 export type ListName = 'functions' | 'texts' | 'imports' | 'exports';

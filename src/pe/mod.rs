@@ -13,6 +13,7 @@ mod names;
 mod other;
 mod relocations;
 mod sections;
+mod signature;
 
 pub use error::Error;
 pub use exports::{Export, read_exports};
@@ -22,3 +23,4 @@ pub use imports::{Function, Library, read_delayed_imports, read_imports};
 pub use layout::Layout;
 pub use relocations::read_relocations;
 pub use sections::{Section, read_sections};
+pub use signature::{Signature, read_signature};

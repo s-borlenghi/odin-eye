@@ -32,6 +32,9 @@ pub struct Overview {
     exports: usize,
     sections: Vec<SectionView>,
     signs: Vec<SignView>,
+    is_signed: bool,
+    /// Who the file says signed it. Missing if that cannot be read.
+    signer: Option<String>,
     problems: Vec<String>,
 }
 
@@ -95,6 +98,8 @@ impl Overview {
             exports: program.exports.len(),
             sections: section_views(&program.sections, &program.bytes),
             signs: signs.collect(),
+            is_signed: program.signature.is_some(),
+            signer: program.signature.as_ref().and_then(|s| s.signer.clone()),
             problems: program.problems.clone(),
         }
     }

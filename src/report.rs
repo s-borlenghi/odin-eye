@@ -3,7 +3,9 @@
 use std::fmt::Write;
 
 use odin_eye::analysis::{Program, find_signs};
-use odin_eye::pe::{self, Error, Export, Function, Header, Kind, Library, Machine, Section};
+use odin_eye::pe::{
+    self, Error, Export, Function, Header, Kind, Library, Machine, Section, Signature,
+};
 
 use crate::options::Options;
 
@@ -12,7 +14,7 @@ pub fn write(bytes: Vec<u8>, options: &Options) -> Result<String, Error> {
     let mut parts = Vec::new();
 
     if options.header {
-        parts.push(header_text(&header, bytes.len()));
+        parts.push(header_text(&header, &bytes));
     }
     let sections = pe::read_sections(&bytes, &header)?;
     let layout = pe::Layout::new(&sections);
@@ -35,7 +37,7 @@ pub fn write(bytes: Vec<u8>, options: &Options) -> Result<String, Error> {
 
 // Writing into a String cannot fail, so the results of `writeln!` are ignored below.
 
-fn header_text(header: &Header, size: usize) -> String {
+fn header_text(header: &Header, bytes: &[u8]) -> String {
     let machine = machine_name(&header.machine);
     let bits = match header.kind {
         Kind::Bits32 => 32,
@@ -43,11 +45,19 @@ fn header_text(header: &Header, size: usize) -> String {
     };
 
     let mut text = String::from("Header\n");
-    let _ = writeln!(text, "  File size      {size} bytes");
+    let _ = writeln!(text, "  File size      {} bytes", bytes.len());
     let _ = writeln!(text, "  Machine        {machine}, {bits}-bit");
     let _ = writeln!(text, "  PE header at   {:#x}", header.position);
     let _ = writeln!(text, "  Image base     {:#x}", header.image_base);
     let _ = writeln!(text, "  Start address  {:#x}", header.start_address);
+    let signature = match pe::read_signature(bytes, header) {
+        None => "none in the file".to_string(),
+        Some(Signature { signer: None }) => "the signer cannot be read".to_string(),
+        Some(Signature { signer: Some(name) }) => {
+            format!("{name} (not checked: anyone can copy a signature)")
+        }
+    };
+    let _ = writeln!(text, "  Signature      {signature}");
     text
 }
 

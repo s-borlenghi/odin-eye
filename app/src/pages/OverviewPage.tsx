@@ -1,4 +1,4 @@
-import type { Section } from '../api.ts';
+import type { Overview, Section } from '../api.ts';
 import { Card } from '../components/Card.tsx';
 import { chooseLesson } from '../guide/progress.ts';
 import { t, tell } from '../languages/index.ts';
@@ -31,6 +31,7 @@ export function OverviewPage() {
         <dl>
           <dt>{t('Path')}</dt><dd>{overview.path}</dd>
           <dt>SHA-256</dt><dd className="mono">{overview.sha256}</dd>
+          <dt>{t('Signature')}</dt><dd>{signature(overview)}</dd>
           <dt>{t('Built')}</dt><dd>{buildDate(overview.time)}</dd>
           <dt>{t('Image base')}</dt><dd className="mono">{full(0)}</dd>
           <dt>{t('Start address')}</dt><dd className="mono">{start === null ? t('none') : full(start)}</dd>
@@ -60,6 +61,12 @@ export function OverviewPage() {
       </Card>
     </div>
   );
+}
+
+function signature({ isSigned, signer }: Overview) {
+  if (!isSigned) return t('none in the file');
+  if (signer === null) return t('the signer cannot be read');
+  return t('{name} (not checked: anyone can copy a signature)', { name: signer });
 }
 
 function Stat({ value, label }: { value: string; label: string }) {

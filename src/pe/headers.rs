@@ -28,6 +28,7 @@ const IS_LIBRARY: u16 = 0x2000;
 const EXPORTS: usize = 0;
 const IMPORTS: usize = 1;
 const FUNCTION_TABLE: usize = 3;
+const SIGNATURE: usize = 4;
 const RELOCATIONS: usize = 5;
 const DELAYED_IMPORTS: usize = 13;
 const DOTNET: usize = 14;
@@ -54,6 +55,8 @@ pub struct Header {
     /// Libraries that are only loaded when one of their functions is used.
     pub delayed_imports: Option<Directory>,
     pub function_table: Option<Directory>,
+    /// Here the address is a position in the file.
+    pub signature: Option<Directory>,
     pub relocations: Option<Directory>,
     /// Present if the program is made for .NET; then the machine code is only a small starter.
     pub dotnet: Option<Directory>,
@@ -108,6 +111,7 @@ impl Header {
             imports: directory(IMPORTS)?,
             delayed_imports: directory(DELAYED_IMPORTS)?,
             function_table: directory(FUNCTION_TABLE)?,
+            signature: directory(SIGNATURE)?,
             relocations: directory(RELOCATIONS)?,
             dotnet: directory(DOTNET)?,
             kind,

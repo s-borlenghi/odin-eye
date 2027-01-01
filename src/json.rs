@@ -6,7 +6,7 @@
 use std::fmt::Write;
 
 use odin_eye::analysis::{Program, Sign, find_signs};
-use odin_eye::pe::{Error, Export, Function, Header, Library, Section};
+use odin_eye::pe::{Error, Export, Function, Header, Library, Section, Signature};
 
 use crate::options::Options;
 use crate::report::{machine_name, rights};
@@ -18,6 +18,8 @@ pub fn write(bytes: Vec<u8>, options: &Options) -> Result<String, Error> {
     let mut parts = Vec::new();
     if options.header {
         parts.push(("header", header(&program.header, program.bytes.len())));
+        let signature = program.signature.as_ref();
+        parts.push(("signature", signature.map_or("null".to_string(), signer)));
     }
     if options.sections {
         parts.push(("sections", list(program.sections.iter().map(section))));
@@ -73,12 +75,19 @@ fn library(library: &Library) -> String {
 }
 
 fn export(export: &Export) -> String {
-    let optional = |name: &Option<String>| name.as_deref().map_or("null".to_string(), text);
     object(&[
         ("name", optional(&export.name)),
         ("number", export.number.to_string()),
         ("address", export.address.to_string()),
         ("forward", optional(&export.forward)),
+    ])
+}
+
+/// `isChecked` is always false. It is there so that nobody takes the name for a proof.
+fn signer(signature: &Signature) -> String {
+    object(&[
+        ("signer", optional(&signature.signer)),
+        ("isChecked", false.to_string()),
     ])
 }
 
@@ -101,6 +110,10 @@ fn object(fields: &[(&str, String)]) -> String {
 
 fn list(values: impl Iterator<Item = String>) -> String {
     format!("[{}]", values.collect::<Vec<_>>().join(","))
+}
+
+fn optional(name: &Option<String>) -> String {
+    name.as_deref().map_or("null".to_string(), text)
 }
 
 fn text(text: &str) -> String {

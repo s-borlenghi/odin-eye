@@ -5,8 +5,8 @@ use std::collections::HashMap;
 use super::code::{Code, is_readable, read_code};
 use super::texts::{MOST_TEXTS, Text, find_texts, text_at};
 use crate::pe::{
-    Error, Export, Function, Header, Layout, Library, Section, read_delayed_imports, read_exports,
-    read_imports, read_sections,
+    Error, Export, Function, Header, Layout, Library, Section, Signature, read_delayed_imports,
+    read_exports, read_imports, read_sections, read_signature,
 };
 
 pub struct Program {
@@ -17,6 +17,8 @@ pub struct Program {
     /// Also the libraries that are loaded later; they come last.
     pub imports: Vec<Library>,
     pub exports: Vec<Export>,
+    /// Only what the file says. Nobody checked it.
+    pub signature: Option<Signature>,
     pub texts: Vec<Text>,
     pub code: Code,
     /// What could not be read. Malware is often damaged on purpose; the rest is still useful.
@@ -64,6 +66,7 @@ impl Program {
             problems.push(format!("Only the first {MOST_TEXTS} texts are shown."));
         }
         let mut program = Program {
+            signature: read_signature(&bytes, &header),
             texts,
             bytes,
             header,
