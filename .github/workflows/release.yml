@@ -37,6 +37,41 @@ jobs:
       # On Linux with an invented screen, because the app is started once.
       - run: ${{ runner.os == 'Linux' && 'xvfb-run' || '' }} node package.mjs ${{ github.ref_type == 'tag' && github.ref_name || '' }}
         working-directory: app
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Check($what, $is) { if ($is) { "ok $what" } else { throw "FAIL $what" } }
+          $old = "$env:LOCALAPPDATA\Odin Eye"; $id = 'io.github.s-borlenghi.odin-eye'
+          $setup = (Get-ChildItem target/package/*-setup.exe).FullName
+          Invoke-WebRequest https://github.com/s-borlenghi/odin-eye/releases/download/v0.2.0/odin-eye-0.2.0-windows-setup.exe -OutFile old.exe
+          foreach ($mode in '/AllUsers', '/CurrentUser') {
+            $new = if ($mode -eq '/AllUsers') { "$env:ProgramFiles\Odin Eye" } else { "$env:LOCALAPPDATA\Programs\Odin Eye" }
+            Remove-Item -Recurse -Force $old, "$env:APPDATA\$id", "$env:LOCALAPPDATA\$id" -ErrorAction SilentlyContinue
+            Start-Process ./old.exe '/S' -Wait
+            Check "old version is there" (Test-Path "$old\odin-eye-app.exe")
+            New-Item -ItemType Directory -Force "$env:APPDATA\$id\notes" | Out-Null
+            Set-Content "$env:APPDATA\$id\notes\a.json" '{}'
+            Start-Process $setup "/S $mode" -Wait
+            Check "$mode new place" (Test-Path "$new\odin-eye-app.exe")
+            Check "$mode old program is gone" (-not (Test-Path "$old\odin-eye-app.exe"))
+            $keys = Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall, HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall, HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall | Where-Object { $_.GetValue('DisplayName') -eq 'Odin Eye' }
+            $keys | ForEach-Object { "$($_.Name) $($_.GetValue('InstallLocation')) $($_.GetValue('DisplayVersion'))" }
+            Check "$mode listed once" (@($keys).Count -eq 1)
+            Get-ChildItem -Recurse "$env:APPDATA\Microsoft\Windows\Start Menu", "$env:ProgramData\Microsoft\Windows\Start Menu", "$env:USERPROFILE\Desktop", "$env:PUBLIC\Desktop" -Filter 'Odin*' | ForEach-Object FullName
+            $app = Start-Process "$new\odin-eye-app.exe" -PassThru; Start-Sleep 8; Stop-Process $app; Start-Sleep 3
+            Check "$mode notes moved" ((Test-Path "$old\notes\a.json") -and -not (Test-Path "$env:APPDATA\$id"))
+            Get-ChildItem $old | ForEach-Object Name
+            Start-Process $setup "/S $mode" -Wait
+            Check "$mode again: same place, notes stay" ((Test-Path "$new\odin-eye-app.exe") -and (Test-Path "$old\notes\a.json"))
+            Start-Process "$new\uninstall.exe" "/S $mode _?=$new" -Wait
+            Check "$mode removed, notes stay" ((-not (Test-Path "$new\odin-eye-app.exe")) -and (Test-Path "$old\notes\a.json"))
+          }
+      - if: runner.os == 'Linux'
+        run: |
+          dpkg -c target/package/*.deb
+          ls -la ~/.local/share/odin-eye
+          test ! -e ~/.local/share/io.github.s-borlenghi.odin-eye
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ runner.os }}
