@@ -29,84 +29,87 @@ struct Rule {
     title: &'static str,
     reason: &'static str,
     /// Without the `A` or `W` at the end that Windows adds for texts.
-    functions: &'static [&'static str],
-    /// How many of them must be there.
-    needed: usize,
+    /// One of each group must be there.
+    groups: &'static [&'static [&'static str]],
 }
+
+/// Functions that write to the memory of another program.
+const MEMORY_WRITERS: &[&str] = &["WriteProcessMemory", "NtWriteVirtualMemory"];
 
 const RULES: &[Rule] = &[
     Rule {
         level: Level::Warning,
         title: "Can put code into other programs",
         reason: "These functions together write to the memory of another program and start code there. Debuggers do this too, but so does malware that hides in other programs.",
-        functions: &[
-            "WriteProcessMemory",
-            "VirtualAllocEx",
-            "CreateRemoteThread",
-            "CreateRemoteThreadEx",
-            "NtWriteVirtualMemory",
-            "NtMapViewOfSection",
-            "NtUnmapViewOfSection",
-            "QueueUserAPC",
-            "SetThreadContext",
-            "RtlCreateUserThread",
+        groups: &[
+            MEMORY_WRITERS,
+            &[
+                "CreateRemoteThread",
+                "CreateRemoteThreadEx",
+                "NtCreateThreadEx",
+                "RtlCreateUserThread",
+                "QueueUserAPC",
+                "NtQueueApcThread",
+                "SetThreadContext",
+                "NtSetContextThread",
+            ],
         ],
-        needed: 2,
+    },
+    Rule {
+        level: Level::Look,
+        title: "Can write to the memory of other programs",
+        reason: "Debuggers and tools that change games need this. It is also the first step to put code into another program.",
+        groups: &[MEMORY_WRITERS],
     },
     Rule {
         level: Level::Look,
         title: "Can watch the keyboard",
         reason: "Reading the keys of all windows is needed for shortcuts, and for stealing passwords.",
-        functions: &[
+        groups: &[&[
             "SetWindowsHookEx",
             "GetAsyncKeyState",
             "GetRawInputData",
             "RegisterRawInputDevices",
-        ],
-        needed: 1,
+        ]],
     },
     Rule {
         level: Level::Look,
         title: "Looks for a debugger",
         reason: "Programs that do not want to be studied check whether someone is watching them.",
-        functions: &[
+        groups: &[&[
             "CheckRemoteDebuggerPresent",
             "NtQueryInformationProcess",
             "NtSetInformationThread",
-        ],
-        needed: 1,
+        ]],
     },
     Rule {
         level: Level::Look,
         title: "Can start with Windows or as a service",
         reason: "Services run in the background and come back after a restart.",
-        functions: &["CreateService", "StartService", "ChangeServiceConfig"],
-        needed: 1,
+        groups: &[&["CreateService", "StartService", "ChangeServiceConfig"]],
     },
     Rule {
         level: Level::Look,
         title: "Can take more rights",
         reason: "Changing its own rights lets a program do what the user normally cannot.",
-        functions: &[
+        groups: &[&[
             "AdjustTokenPrivileges",
             "ImpersonateLoggedOnUser",
             "DuplicateTokenEx",
             "CreateProcessWithToken",
-        ],
-        needed: 1,
+        ]],
     },
     Rule {
         level: Level::Note,
         title: "Writes messages for a debugger",
         reason: "Programmers read these messages while they test. Very common, and mostly harmless.",
-        functions: &["OutputDebugString"],
-        needed: 1,
+        groups: &[&["OutputDebugString"]],
     },
     Rule {
         level: Level::Note,
         title: "Uses the network",
         reason: "It can send and receive data. Look in the texts for addresses.",
-        functions: &[
+        groups: &[&[
             "InternetOpen",
             "InternetOpenUrl",
             "HttpSendRequest",
@@ -116,48 +119,43 @@ const RULES: &[Rule] = &[
             "WSAStartup",
             "WSASocket",
             "connect",
-        ],
-        needed: 1,
+        ]],
     },
     Rule {
         level: Level::Note,
         title: "Encrypts or decrypts",
         reason: "Normal for safe connections. Together with going through all files it can mean ransomware.",
-        functions: &[
+        groups: &[&[
             "CryptEncrypt",
             "CryptDecrypt",
             "BCryptEncrypt",
             "BCryptDecrypt",
             "CryptProtectData",
             "CryptUnprotectData",
-        ],
-        needed: 1,
+        ]],
     },
     Rule {
         level: Level::Note,
         title: "Can start other programs",
         reason: "Look in the texts for the commands that it runs.",
-        functions: &["CreateProcess", "ShellExecute", "ShellExecuteEx", "WinExec"],
-        needed: 1,
+        groups: &[&["CreateProcess", "ShellExecute", "ShellExecuteEx", "WinExec"]],
     },
     Rule {
         level: Level::Note,
         title: "Changes the registry",
         reason: "Settings are stored there, and also what starts with Windows.",
-        functions: &[
+        groups: &[&[
             "RegSetValue",
             "RegSetValueEx",
             "RegCreateKeyEx",
             "RegDeleteKey",
-        ],
-        needed: 1,
+        ]],
     },
     Rule {
         level: Level::Note,
         title: "Looks for functions while it runs",
         reason: "The import list may not show everything that it uses.",
-        functions: &["GetProcAddress", "LdrGetProcedureAddress"],
-        needed: 1,
+        groups: &[&["GetProcAddress", "LdrGetProcedureAddress"]],
     },
 ];
 
@@ -179,12 +177,13 @@ pub fn find_signs(program: &Program) -> Vec<Sign> {
     let mut signs: Vec<Sign> = RULES
         .iter()
         .filter_map(|rule| {
-            let found = find_functions(&names, rule.functions);
-            (found.len() >= rule.needed).then_some(Sign {
+            let groups = rule.groups.iter();
+            let found: Vec<_> = groups.map(|group| find_functions(&names, group)).collect();
+            found.iter().all(|group| !group.is_empty()).then(|| Sign {
                 level: rule.level,
                 title: rule.title,
                 reason: rule.reason,
-                found,
+                found: found.concat(),
             })
         })
         .collect();
@@ -314,13 +313,26 @@ mod tests {
     }
 
     #[test]
-    fn needs_enough_functions() {
-        assert!(signs(&["Open", "WriteProcessMemory"]).is_empty());
-        let signs = signs(&["CreateProcessW", "WriteProcessMemory", "VirtualAllocEx"]);
-        assert_eq!(signs.len(), 2);
+    fn needs_a_function_of_each_group() {
+        let signs = signs(&["CreateProcessW", "WriteProcessMemory", "CreateRemoteThread"]);
+        assert_eq!(signs.len(), 3);
         assert_eq!(signs[0].level, Level::Warning);
-        assert_eq!(signs[0].found.len(), 2);
-        assert_eq!(signs[1].found, ["CreateProcessW"]);
+        assert_eq!(signs[0].found, ["WriteProcessMemory", "CreateRemoteThread"]);
+        assert_eq!(signs[1].level, Level::Look);
+        assert_eq!(signs[2].found, ["CreateProcessW"]);
+    }
+
+    /// Many honest programs share memory with themselves, or write without starting anything.
+    #[test]
+    fn two_functions_for_the_same_step_are_no_warning() {
+        assert!(signs(&["NtMapViewOfSection", "NtUnmapViewOfSection"]).is_empty());
+        let signs = signs(&[
+            "WriteProcessMemory",
+            "NtWriteVirtualMemory",
+            "VirtualAllocEx",
+        ]);
+        assert_eq!(signs.len(), 1);
+        assert_eq!(signs[0].level, Level::Look);
     }
 
     #[test]

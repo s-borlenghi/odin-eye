@@ -414,6 +414,8 @@
   "Memory for the variables of the functions that are running.": "Speicher für die Variablen der laufenden Funktionen.",
   "Can put code into other programs": "Kann Code in andere Programme bringen",
   "These functions together write to the memory of another program and start code there. Debuggers do this too, but so does malware that hides in other programs.": "Zusammen schreiben diese Funktionen in den Speicher eines anderen Programms und starten dort Code. Debugger tun das auch, aber ebenso Malware, die sich in anderen Programmen versteckt.",
+  "Can write to the memory of other programs": "Kann in den Speicher anderer Programme schreiben",
+  "Debuggers and tools that change games need this. It is also the first step to put code into another program.": "Debugger und Werkzeuge, die Spiele verändern, brauchen das. Es ist auch der erste Schritt, um Code in ein anderes Programm zu bringen.",
   "Can watch the keyboard": "Kann die Tastatur beobachten",
   "Reading the keys of all windows is needed for shortcuts, and for stealing passwords.": "Die Tasten aller Fenster zu lesen braucht man für Tastenkürzel, und um Passwörter zu stehlen.",
   "Looks for a debugger": "Sucht nach einem Debugger",

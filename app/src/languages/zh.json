@@ -414,6 +414,8 @@
   "Memory for the variables of the functions that are running.": "正在运行的函数的变量所用的内存。",
   "Can put code into other programs": "可以把代码放入其他程序",
   "These functions together write to the memory of another program and start code there. Debuggers do this too, but so does malware that hides in other programs.": "这些函数一起可以写入另一个程序的内存并在那里启动代码。调试器也这样做，但藏身于其他程序的恶意软件也是如此。",
+  "Can write to the memory of other programs": "可以写入其他程序的内存",
+  "Debuggers and tools that change games need this. It is also the first step to put code into another program.": "调试器和修改游戏的工具需要这个。这也是把代码放入另一个程序的第一步。",
   "Can watch the keyboard": "可以监视键盘",
   "Reading the keys of all windows is needed for shortcuts, and for stealing passwords.": "读取所有窗口的按键是快捷键所需的，但也可用来窃取密码。",
   "Looks for a debugger": "检测调试器",
