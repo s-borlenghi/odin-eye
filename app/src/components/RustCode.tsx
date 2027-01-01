@@ -5,15 +5,15 @@ import { LongList } from './LongList.tsx';
 
 type Props = {
   code: FunctionView; lines: RustLine[]; selected: number;
-  onSelect(address: number): void; onFollow(address: number): void;
+  onPick(place: number): void; onFollow(address: number): void;
 };
 
 /** The function as Rust. Each line belongs to an instruction, or to none if it only gives order. */
-export function RustCode({ code, lines, selected, onSelect, onFollow }: Props) {
+export function RustCode({ code, lines, selected, onPick, onFollow }: Props) {
   const instructions = new Map(code.lines.map((line) => [line.address, line]));
   return <>
     <p className="rule-hint muted">
-      {t('Made by fixed rules. Variables are still registers (rax, ecx) or places on the stack (local_18), and the arguments of calls are guesses. The list shows the exact code.')}
+      {t('Made by fixed rules. Variables are still registers (rax, ecx) or places on the stack (local_18), and the arguments of calls are guesses. The list shows the exact code. Choose a line to read what it does.')}
     </p>
     <LongList label="Rust" count={lines.length} rowHeight={22} target={selected} resetKey={code.start}
       row={(place) => {
@@ -22,7 +22,7 @@ export function RustCode({ code, lines, selected, onSelect, onFollow }: Props) {
         const target = line?.target ?? null;
         return (
           <div key={place} className={place === selected ? 'line selected' : 'line'} role="listitem"
-            onClick={() => address !== null && onSelect(address)}
+            onClick={() => onPick(place)}
             onDoubleClick={() => target !== null && onFollow(target)}>
             <span style={{ paddingLeft: depth * 24 }}>
               {colourWords(text).map(([kind, word], number) => <span key={number} className={kind}>{word}</span>)}

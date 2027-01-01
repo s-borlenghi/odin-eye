@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { api, type FunctionView, type Links, type Reference } from '../api.ts';
 import { t } from '../languages/index.ts';
 import { count, kindOfUse, size } from '../lib/format.ts';
@@ -9,10 +9,12 @@ type Props = {
   /** The address whose uses are shown: where the selected line leads, or else the function. */
   subject: { address: number; name: string };
   onRename(): void;
+  /** What the chosen line does, where that is known. */
+  help?: ReactNode;
 };
 
 /** The panel beside the code: who uses what. */
-export function Details({ code, subject, onRename }: Props) {
+export function Details({ code, subject, onRename, help }: Props) {
   const { full, goTo, version, report } = useWorkspace();
   const [references, setReferences] = useState<{ total: number; rows: Reference[] }>();
 
@@ -32,6 +34,7 @@ export function Details({ code, subject, onRename }: Props) {
           <button onClick={onRename}>{t('Rename')}</button>
         </div>
       </section>
+      {help}
       <section>
         <h3>{t('Uses of {name}', { name: subject.name })} <small>{count(references?.total ?? 0)}</small></h3>
         <ul>

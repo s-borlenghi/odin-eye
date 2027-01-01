@@ -3,6 +3,7 @@ import { api, type FunctionView, type RustLine } from '../api.ts';
 import { AskDialog } from '../components/AskDialog.tsx';
 import { Details } from '../components/Details.tsx';
 import { Graph } from '../components/Graph.tsx';
+import { LineHelp } from '../components/LineHelp.tsx';
 import { Listing } from '../components/Listing.tsx';
 import { RowList } from '../components/RowList.tsx';
 import { RustCode } from '../components/RustCode.tsx';
@@ -19,6 +20,8 @@ export function CodePage() {
   const [code, setCode] = useState<FunctionView | null>();
   const [selected, setSelected] = useState(0);
   const [rust, setRust] = useState<RustLine[] | null>();
+  // A line of the Rust view that was chosen there. Many lines only give order and belong to no instruction.
+  const [picked, setPicked] = useState<number>();
   const [editing, setEditing] = useState<Editing>();
   const area = useRef<HTMLDivElement>(null);
   const { address } = view;
@@ -33,6 +36,7 @@ export function CodePage() {
   const isRust = codeStyle === 'rust';
   useEffect(() => {
     setRust(undefined);
+    setPicked(undefined);
     if (!isRust || address === undefined) return undefined;
     let isOld = false;
     api.readRust(address).then((found) => { if (!isOld) setRust(found); }, report);
@@ -44,16 +48,23 @@ export function CodePage() {
   useEffect(() => {
     if (!code || address === undefined) return;
     const after = code.lines.findIndex((line) => line.address > address);
+    setPicked(undefined);
     setSelected(after < 0 ? code.lines.length - 1 : Math.max(0, after - 1));
     area.current?.focus();
   }, [start, address]);
 
   const follow = useCallback((target: number) => { void goTo(target); }, [goTo]);
   const line = code?.lines[selected];
-  const rustPlace = rust && line ? nearestLine(rust, line.address) : -1;
-  const selectAddress = (address: number) => {
-    const place = code?.lines.findIndex((line) => line.address === address) ?? -1;
-    if (place >= 0) setSelected(place);
+  const rustPlace = rust && line ? picked ?? Math.max(0, nearestLine(rust, line.address)) : -1;
+  const rustLine = rust?.[rustPlace];
+  /** Where the chosen line leads. A line that only gives order leads nowhere. */
+  const target = rustLine?.address === null ? null : line?.target ?? null;
+  /** In the other views the same instruction is chosen, or the last one before it. */
+  const pick = (place: number) => {
+    setPicked(place);
+    const address = rust?.slice(0, place + 1).findLast((line) => line.address !== null)?.address;
+    const found = code?.lines.findIndex((line) => line.address === address) ?? -1;
+    if (found >= 0) setSelected(found);
   };
 
   const rename = (code: FunctionView) => (
@@ -64,8 +75,7 @@ export function CodePage() {
     if (!code || !line || event.ctrlKey || event.altKey) return;
     const move = (by: number) => {
       if (rust) {
-        const next = lineAfter(rust, rustPlace, by);
-        if (next !== null) selectAddress(next);
+        pick(Math.min(Math.max(rustPlace + by, 0), rust.length - 1));
         return;
       }
       setSelected(Math.min(Math.max(selected + by, 0), code.lines.length - 1));
@@ -75,7 +85,7 @@ export function CodePage() {
       case 'ArrowUp': move(-1); break;
       case 'PageDown': move(25); break;
       case 'PageUp': move(-25); break;
-      case 'Enter': if (line.target !== null) follow(line.target); break;
+      case 'Enter': if (target !== null) follow(target); break;
       case ' ': {
         const place = STYLES.findIndex(([style]) => style === codeStyle);
         setCodeStyle(STYLES[(place + 1) % STYLES.length]![0]);
@@ -88,8 +98,8 @@ export function CodePage() {
     event.preventDefault();
   };
 
-  const subject = line && line.target !== null
-    ? { address: line.target, name: line.note ?? full(line.target) }
+  const subject = line && target !== null
+    ? { address: target, name: line.note ?? full(target) }
     : code && { address: code.start, name: code.name };
 
   return (
@@ -112,12 +122,13 @@ export function CodePage() {
         {!code
           ? <p className="muted empty">{address === undefined ? t('Choose a function on the left.') : code === null ? t('There is no code here.') : ''}</p>
           : isRust
-            ? rust && <RustCode code={code} lines={rust} selected={rustPlace} onSelect={selectAddress} onFollow={follow} />
+            ? rust && <RustCode code={code} lines={rust} selected={rustPlace} onPick={pick} onFollow={follow} />
           : codeStyle === 'graph'
             ? <Graph code={code} selected={selected} onSelect={setSelected} onFollow={follow} />
             : <Listing code={code} selected={selected} onSelect={setSelected} onFollow={follow} />}
       </div>
-      {code && subject && <Details code={code} subject={subject} onRename={() => rename(code)} />}
+      {code && subject && <Details code={code} subject={subject} onRename={() => rename(code)}
+        help={rust && rustLine && <LineHelp lines={rust} line={rustLine} />} />}
       {editing && (
         <AskDialog title={editing.what === 'name' ? t('Name of the function') : t('Comment at {address}', { address: full(editing.address) })}
           hint={t('Leave it empty to remove it. The inspected file is not changed.')}
@@ -142,18 +153,4 @@ function nearestLine(lines: RustLine[], address: number): number {
     if (best < 0 || line.address > lines[best]!.address!) best = place;
   });
   return best;
-}
-
-/** The address of a line some steps further that belongs to another instruction. */
-function lineAfter(lines: RustLine[], place: number, by: number): number | null {
-  const step = Math.sign(by);
-  let last = place < 0 ? null : lines[place]!.address;
-  let left = Math.abs(by);
-  for (let next = place + step; next >= 0 && next < lines.length && left > 0; next += step) {
-    const { address } = lines[next]!;
-    if (address === null || address === last) continue;
-    last = address;
-    left -= 1;
-  }
-  return last;
 }
