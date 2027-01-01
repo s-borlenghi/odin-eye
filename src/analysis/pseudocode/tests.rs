@@ -868,3 +868,38 @@ fn a_function_gets_only_the_arguments_that_it_looks_at() {
     assert!(lines[1].ends_with("();"), "{lines:#?}");
     assert_eq!(lines[2], "  return Sleep(7);");
 }
+
+#[test]
+fn a_question_can_be_decided_in_two_blocks() {
+    let code = [
+        0x85, 0xC9, // 1100: test ecx, ecx
+        0x74, 0x05, // 1102: je 1109
+        0x83, 0xFA, 0x05, // 1104: cmp edx, 5
+        0xEB, 0x03, // 1107: jmp 110C
+        0x83, 0xFA, 0x07, // 1109: cmp edx, 7
+        0xB8, 0, 0, 0, 0, // 110C: mov eax, 0
+        0x0F, 0x95, 0xC0, 0xC3, // 1111: setne al; ret
+    ];
+    let lines = rust(Kind::Bits32, &code);
+    for line in [
+        "is_1111 = edx != 5;",
+        "is_1111 = edx != 7;",
+        "return is_1111;",
+    ] {
+        assert!(lines.iter().any(|l| l.trim() == line), "{lines:#?}");
+    }
+}
+
+#[test]
+fn single_copies_are_translated() {
+    // movsd; stosb; ret
+    let lines = rust(Kind::Bits32, &[0xA5, 0xAA, 0xC3]);
+    assert_eq!(
+        lines[1..4],
+        [
+            "  write::<u32>(edi, read::<u32>(esi));",
+            "  edi += 4;",
+            "  write::<u8>(edi, al);"
+        ]
+    );
+}

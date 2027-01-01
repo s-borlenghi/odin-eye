@@ -1,6 +1,6 @@
 //! Writes calculations and steps as Rust.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use super::flow::{Flow, values_in};
 use super::lift::{Action, Block, Step, Target};
@@ -38,6 +38,8 @@ pub struct Writer<'a> {
     switches: Vec<&'a [(u32, u32)]>,
     /// How many bytes are used of each place on the stack; 0 if that is not always the same.
     slots: HashMap<i64, u8>,
+    /// The questions that are answered in several places.
+    shared: HashSet<u32>,
     /// The stack pointer itself is part of a calculation.
     shows_stack: bool,
     /// The code belongs to another function, and only that one knows what stands on the stack.
@@ -65,9 +67,15 @@ impl<'a> Writer<'a> {
                 }
             }
         };
+        let (mut asked, mut shared) = (HashSet::new(), HashSet::new());
         for &block in flow.order {
             let block = &flow.blocks[block];
             for step in &block.steps {
+                if let Action::Set(Variable::Flag(asker), _) = &step.action
+                    && !asked.insert(*asker)
+                {
+                    shared.insert(*asker);
+                }
                 if let Action::Write { size, place, .. } = &step.action {
                     note(place, *size);
                 }
@@ -90,6 +98,7 @@ impl<'a> Writer<'a> {
             starts,
             switches,
             slots,
+            shared,
             shows_stack,
             is_part: false,
             around: Vec::new(),
@@ -397,7 +406,12 @@ impl<'a> Writer<'a> {
     fn action(&self, action: &Action) -> String {
         match action {
             Action::Set(Variable::Flag(asker), value) => {
-                format!("let is_{asker:x} = {};", self.text(value))
+                let start = if self.shared.contains(asker) {
+                    ""
+                } else {
+                    "let "
+                };
+                format!("{start}is_{asker:x} = {};", self.text(value))
             }
             Action::Set(
                 Variable::Register(place),

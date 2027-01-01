@@ -221,23 +221,13 @@ fn find_questions(
                 continue;
             };
             if let Some(code) = asked_code(instruction) {
-                let found = decider.or_else(|| {
-                    // The blocks before, as long as there is only one way to come here.
-                    let mut block = number;
-                    (0..MOST_STEPS_BACK).find_map(|_| match before[block][..] {
-                        [only] if block != 0 => {
-                            block = only;
-                            Some(ends[only]).filter(Option::is_some)
-                        }
-                        _ => {
-                            block = 0;
-                            None
-                        }
-                    })?
-                });
-                if let Some(found) = found {
-                    let asker = (listing.lines[place].address, code);
-                    questions.entry(found).or_default().push(asker);
+                let found = match decider {
+                    Some(place) => vec![place],
+                    None => find_deciders(&before, &ends, number),
+                };
+                let asker = (listing.lines[place].address, code);
+                for place in found {
+                    questions.entry(place).or_default().push(asker);
                 }
             }
             if sets_flags(&place) {
@@ -246,6 +236,32 @@ fn find_questions(
         }
     }
     questions
+}
+
+/// The instructions in earlier blocks that set the flags last, on all ways to a block. None if
+/// there is a way without one.
+fn find_deciders(before: &[Vec<usize>], ends: &[Option<usize>], block: usize) -> Vec<usize> {
+    let mut found = Vec::new();
+    let mut seen = vec![block];
+    let mut open = vec![block];
+    while let Some(block) = open.pop() {
+        // The function starts here, or too many blocks lead here.
+        if block == 0 || before[block].is_empty() || seen.len() > MOST_STEPS_BACK {
+            return Vec::new();
+        }
+        for &from in &before[block] {
+            match ends[from] {
+                Some(place) if found.contains(&place) => {}
+                Some(place) => found.push(place),
+                None if seen.contains(&from) => {}
+                None => {
+                    seen.push(from);
+                    open.push(from);
+                }
+            }
+        }
+    }
+    found
 }
 
 /// What an instruction wants to know from the flags.
@@ -759,6 +775,7 @@ impl Lifter<'_> {
                 self.pop(RBP);
                 return Some(());
             }
+            _ if instruction.is_string_instruction() => return self.copy_one(instruction),
             _ if instruction.has_lock_prefix() || instruction.op_count() == 0 => return None,
             _ => {}
         }
@@ -874,6 +891,36 @@ impl Lifter<'_> {
 
     fn extend_result(&mut self, from: u8, to: u8) -> Option<()> {
         self.set(RAX, extend(from, to, register(RAX)));
+        Some(())
+    }
+
+    /// Copies or writes one value, and goes on to the next place. Windows takes care that these
+    /// always go forwards.
+    fn copy_one(&mut self, instruction: &Instruction) -> Option<()> {
+        if instruction.has_rep_prefix() || instruction.has_repne_prefix() {
+            return None;
+        }
+        let size = memory_size(instruction)?;
+        let value = match instruction.mnemonic() {
+            Mnemonic::Movsb | Mnemonic::Movsw | Mnemonic::Movsd | Mnemonic::Movsq => {
+                read(size, self.word(RSI))
+            }
+            Mnemonic::Stosb | Mnemonic::Stosw | Mnemonic::Stosd | Mnemonic::Stosq => {
+                cut(size, register(RAX))
+            }
+            _ => return None,
+        };
+        let moves_source = matches!(value, Value::Read { .. });
+        self.add(Action::Write {
+            size,
+            place: self.word(RDI),
+            value,
+        });
+        let by = Value::Number(size.into());
+        if moves_source {
+            self.set(RSI, self.sum(self.word(RSI), by.clone()));
+        }
+        self.set(RDI, self.sum(self.word(RDI), by));
         Some(())
     }
 

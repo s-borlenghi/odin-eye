@@ -9,6 +9,8 @@ pub const RCX: u8 = 1;
 pub const RDX: u8 = 2;
 pub const RSP: u8 = 4;
 pub const RBP: u8 = 5;
+pub const RSI: u8 = 6;
+pub const RDI: u8 = 7;
 /// The first of the 16 registers for large values, such as `xmm0`.
 pub const XMM0: u8 = 16;
 pub const FS: u8 = 32;
@@ -272,6 +274,12 @@ pub fn insert(shift: u8, size: u8, whole: Value, value: Value) -> Value {
     if let (Value::Number(whole), Value::Number(value)) = (&whole, &value) {
         let hole = mask(size) << shift;
         return Value::Number(whole & !hole | value << shift & hole);
+    }
+    if let Value::Number(whole) = whole
+        && shift == 0
+        && whole & !mask(size) == 0
+    {
+        return cut(size, value);
     }
     Value::Insert {
         shift,
