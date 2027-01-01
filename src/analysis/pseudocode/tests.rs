@@ -227,6 +227,13 @@ impl Machine {
         };
         let result = match value {
             Value::Number(number) => u128::from(*number),
+            Value::Decimal { bits, .. } => u128::from(*bits),
+            Value::Convert {
+                how,
+                from,
+                to,
+                value,
+            } => how.calculate(*from, *to, self.ask(value) as u64).into(),
             Value::Variable(Variable::Register(place)) => self.registers[*place as usize],
             Value::Variable(Variable::Flag(asker)) => self.flags[asker],
             Value::Stack(place) => u128::from(0x10_0000_u64.wrapping_add_signed(*place)),
@@ -431,8 +438,36 @@ fn invent_code(numbers: &mut Numbers) -> Vec<u8> {
         let short = numbers.below(16) as u8;
         // The stack pointer only changes in ways that compilers use.
         let is_stack = operands & 7 == 4 || operands >> 3 & 7 == 4;
-        match numbers.below(18) {
+        match numbers.below(20) {
             _ if is_stack => {}
+            // Calculates with decimal numbers, or copies and compares them.
+            18 => {
+                let start: &[u8] = numbers.pick(&[&[0xF3][..], &[0xF2], &[]]);
+                let opcodes: &[u8] = match start {
+                    [] => &[0x28, 0x2F, 0x57, 0x54, 0x14, 0x5A],
+                    _ => &[0x10, 0x11, 0x58, 0x59, 0x5C, 0x5D, 0x5F, 0x51, 0x5A],
+                };
+                let first = operands & 0xCF; // xmm0 or xmm1
+                code.extend([start, &[0x0F, *numbers.pick(opcodes), first]].concat());
+                code.extend(distance);
+            }
+            19 => {
+                // cvtsi2sd, cvttsd2si, movd, movq
+                let start = *numbers.pick(&[0xF2, 0xF3, 0x66]);
+                let opcodes: &[u8] = match start {
+                    0x66 => &[0x6E, 0x7E],
+                    _ => &[0x2A, 0x2C],
+                };
+                let wide = [0x48, 0x40][numbers.below(2) as usize];
+                let opcode = *numbers.pick(opcodes);
+                let whole = if opcode == 0x2C {
+                    operands & 0xDF
+                } else {
+                    operands & 0xCF
+                };
+                code.extend([start, wide, 0x0F, opcode, whole]);
+                code.extend(distance);
+            }
             16 => {
                 // lock xadd, lock cmpxchg, lock add
                 let opcode: &[u8] = numbers.pick(&[&[0x0F, 0xC1][..], &[0x0F, 0xB1], &[0x01]]);
@@ -526,6 +561,7 @@ fn simple_code_does_the_same_as_before() {
             order: &order,
             is_64_bit: true,
             shown: HashSet::new(),
+            gives_decimal: false,
         };
         flow.simplify();
         let count = |blocks: &[Block]| order.iter().map(|&b| blocks[b].steps.len()).sum::<usize>();
@@ -586,10 +622,7 @@ fn neg_and_sbb_make_all_ones_unless_the_value_is_zero() {
         0xC3,
     ];
     let lines = rust(Kind::Bits64, &code);
-    assert_eq!(
-        lines[1..3],
-        ["  ecx = 0 - ecx;", "  return 0 - (ecx != 0) as u32;"]
-    );
+    assert_eq!(lines[1], "  return 0 - (ecx != 0) as u32;");
 }
 
 #[test]
@@ -800,6 +833,7 @@ fn simple_32_bit_code_does_the_same_as_before() {
             order: &order,
             is_64_bit: false,
             shown: HashSet::new(),
+            gives_decimal: false,
         };
         flow.simplify();
 
@@ -954,16 +988,121 @@ fn filling_behind_a_call_is_left_out() {
     assert!(lines[1].contains("int3"), "{lines:#?}");
 }
 
+/// Puts the number 2.5 behind the code, where nothing can change it.
+fn with_number(code: &[u8]) -> Vec<u8> {
+    let mut code = code.to_vec();
+    code.resize(0x80, 0xCC);
+    code.extend(2.5_f64.to_le_bytes());
+    code.extend([0, 0, 0, 0, 0, 0, 0, 0x80]); // only the sign of an f64
+    code.extend([0; 8]);
+    code
+}
+
+#[test]
+fn decimal_numbers_are_calculated() {
+    let code = [
+        0xF2, 0x0F, 0x2A, 0xC9, // 1100: cvtsi2sd xmm1, ecx
+        0xF2, 0x0F, 0x59, 0x0D, 0x74, 0, 0, 0, // 1104: mulsd xmm1, [1180]
+        0xF2, 0x0F, 0x58, 0x0A, // 110C: addsd xmm1, [rdx]
+        0xF2, 0x0F, 0x11, 0x0A, // 1110: movsd [rdx], xmm1
+        0xF2, 0x0F, 0x2C, 0xC1, // 1114: cvttsd2si eax, xmm1
+        0xC3,
+    ];
+    let lines = rust(Kind::Bits64, &with_number(&code));
+    assert_eq!(
+        lines[1..4],
+        [
+            "  xmm1 = ecx as i32 as f64 * 2.5 + read::<f64>(rdx);",
+            "  write::<f64>(rdx, xmm1);",
+            "  return xmm1 as i32 as u32;",
+        ]
+    );
+}
+
+#[test]
+fn a_decimal_result_is_given_back() {
+    let code = [
+        0x0F, 0x57, 0x05, 0x81, 0, 0, 0, // 1100: xorps xmm0, [1188]
+        0xF2, 0x0F, 0x51, 0xC0, // 1107: sqrtsd xmm0, xmm0
+        0xF2, 0x0F, 0x58, 0xC1, // 110B: addsd xmm0, xmm1
+        0xC3,
+    ];
+    let lines = rust(Kind::Bits64, &with_number(&code));
+    assert_eq!(
+        lines,
+        [
+            "fn start(xmm0, xmm1) {",
+            "  return (-xmm0).sqrt() + xmm1;",
+            "}"
+        ]
+    );
+}
+
+#[test]
+fn the_sign_of_a_decimal_number_can_be_taken_alone() {
+    let code = [
+        0x0F, 0x54, 0x05, 0x81, 0, 0, 0, // 1100: andps xmm0, [1188]
+        0xF2, 0x0F, 0x11, 0x01, // 1107: movsd [rcx], xmm0
+        0xF2, 0x0F, 0x58, 0xC1, // 110B: addsd xmm0, xmm1
+        0xC3,
+    ];
+    let lines = rust(Kind::Bits64, &with_number(&code));
+    assert!(lines[1].contains("0x8000000000000000"), "{lines:#?}");
+}
+
+/// The flags say "less" too if one of both is no number.
+#[test]
+fn comparing_decimal_numbers_is_exact() {
+    let compare = |jump: &[u8]| {
+        let start = [0x66, 0x0F, 0x2F, 0xC1]; // comisd xmm0, xmm1
+        let end = [0x0F, 0x0B, 0xC3]; // ud2; ret
+        rust(Kind::Bits64, &[&start, jump, &end].concat()).join("\n")
+    };
+    for (jump, question) in [
+        (0x77, "if xmm0 > xmm1 {"),
+        (0x73, "if xmm0 >= xmm1 {"),
+        (0x72, "if !(xmm0 >= xmm1) {"),
+        (0x76, "if !(xmm0 > xmm1) {"),
+        (0x7A, "if (xmm0.is_nan() || xmm1.is_nan()) {"),
+        (0x74, "if !((xmm0 < xmm1) | (xmm0 > xmm1)) {"),
+    ] {
+        let text = compare(&[jump, 2]);
+        assert!(text.contains(question), "{jump:x}: {text}");
+    }
+    // jp; jne: the program asks on its own.
+    let text = compare(&[0x7A, 4, 0x75, 2]);
+    assert!(text.contains("xmm0 == xmm1"), "{text}");
+    // jne; jp to the same place, and to another one.
+    let text = compare(&[0x75, 4, 0x7A, 2]);
+    assert!(text.contains("xmm0 == xmm1"), "{text}");
+    let text = compare(&[0x75, 4, 0x7A, 0]);
+    assert!(!text.contains("xmm0 == xmm1"), "{text}");
+}
+
+/// A register for decimal numbers can hold more than one of them.
+#[test]
+fn the_other_numbers_of_a_large_register_are_not_forgotten() {
+    let code = [
+        0x0F, 0x28, 0xC1, // movaps xmm0, xmm1
+        0xF3, 0x0F, 0x58, 0xC2, // addss xmm0, xmm2
+        0x0F, 0x29, 0x01, // movaps [rcx], xmm0
+        0xC3,
+    ];
+    let lines = rust(Kind::Bits64, &code);
+    assert_eq!(lines[1], "  xmm0 = xmm1;", "{lines:#?}");
+    assert_eq!(lines[2], "  xmm0 = xmm1 + xmm2;");
+    assert_eq!(lines[3], "  write::<u128>(rcx, xmm0);");
+}
+
 #[test]
 fn single_copies_are_translated() {
     // movsd; stosb; ret
     let lines = rust(Kind::Bits32, &[0xA5, 0xAA, 0xC3]);
     assert_eq!(
-        lines[1..4],
+        lines[1..3],
         [
             "  write::<u32>(edi, read::<u32>(esi));",
-            "  edi += 4;",
-            "  write::<u8>(edi, al);"
+            "  write::<u8>(edi + 4, al);"
         ]
     );
 }

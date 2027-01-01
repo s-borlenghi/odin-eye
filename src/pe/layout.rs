@@ -8,6 +8,7 @@ struct Span {
     address: u32,
     position: u32,
     size: u32,
+    can_write: bool,
 }
 
 /// Where everything is. The parts are sorted, so that each question takes O(log n) steps for
@@ -27,6 +28,7 @@ impl Layout {
                 address: section.address,
                 position: section.file_position,
                 size: section.file_size,
+                can_write: section.can_write(),
             })
             .collect();
         let mut by_position = by_address.clone();
@@ -42,6 +44,17 @@ impl Layout {
     pub fn position_of(&self, address: u32) -> Option<usize> {
         let (span, distance) = find(&self.by_address, address, |span| span.address)?;
         Some(span.position as usize + distance as usize)
+    }
+
+    /// The bytes at a memory address, if all of them come from one part of the file that the
+    /// program cannot change.
+    pub fn constant<'a>(&self, file: &'a [u8], address: u32, size: u32) -> Option<&'a [u8]> {
+        let (span, distance) = find(&self.by_address, address, |span| span.address)?;
+        if span.can_write || span.size - distance < size {
+            return None;
+        }
+        let position = span.position as usize + distance as usize;
+        file.get(position..)?.get(..size as usize)
     }
 
     /// Where a file position is in memory. `None` if it is not copied there.
@@ -93,5 +106,23 @@ mod tests {
         assert_eq!(layout.address_of(0x210), Some(0x3010));
         assert_eq!(layout.address_of(0x400), Some(0x1000));
         assert_eq!(layout.address_of(0x100), None);
+    }
+
+    #[test]
+    fn only_bytes_that_cannot_change_are_constant() {
+        let section = |address, flags| Section {
+            name: String::new(),
+            address,
+            memory_size: 8,
+            file_position: address - 0x1000,
+            file_size: 8,
+            flags,
+        };
+        let layout = Layout::new(&[section(0x1000, 0x4000_0000), section(0x1008, 0xC000_0000)]);
+        let file: Vec<u8> = (0..16).collect();
+        assert_eq!(layout.constant(&file, 0x1004, 4), Some(&[4, 5, 6, 7][..]));
+        assert_eq!(layout.constant(&file, 0x1005, 4), None);
+        assert_eq!(layout.constant(&file, 0x1008, 4), None);
+        assert_eq!(layout.constant(&file[..6], 0x1004, 4), None);
     }
 }

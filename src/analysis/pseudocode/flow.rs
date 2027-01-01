@@ -4,6 +4,7 @@
 //! followed. Calls are taken to keep the rules of Windows: which registers they may change, and
 //! which ones hold the arguments.
 
+use std::cell::RefCell;
 use std::collections::HashSet;
 
 use super::lift::{Action, Block, Step, Target};
@@ -46,6 +47,8 @@ pub struct Flow<'a> {
     pub is_64_bit: bool,
     /// Where something is pushed that is shown as an argument, but stays on the stack.
     pub shown: HashSet<u32>,
+    /// The result of the function is a decimal number, which is shown at `return`.
+    pub gives_decimal: bool,
 }
 
 /// What is known about registers: only numbers and addresses on the stack.
@@ -76,6 +79,31 @@ impl Flow<'_> {
             self.remove_saved(&before);
         } else {
             self.settle_pushes(&before);
+        }
+    }
+
+    /// A function that calls nothing, never writes `rax` and fills `xmm0` gives back a decimal
+    /// number.
+    pub fn find_decimal_result(&mut self) {
+        let mut written = 0;
+        for &block in self.order {
+            for step in &self.blocks[block].steps {
+                if matches!(step.action, Action::Call { .. }) {
+                    return;
+                }
+                written |= written_by(&step.action);
+            }
+        }
+        if !self.is_64_bit || written >> RAX & 1 == 1 || written >> XMM0 & 1 == 0 {
+            return;
+        }
+        self.gives_decimal = true;
+        for &block in self.order {
+            for step in &mut self.blocks[block].steps {
+                if let Action::Return(value) = &mut step.action {
+                    *value = register(XMM0);
+                }
+            }
         }
     }
 
@@ -378,7 +406,10 @@ impl Flow<'_> {
             }
             Action::Push(value) => used | registers_in(value) | 1 << RSP,
             Action::Pop(place) => used & !(1 << place) | 1 << RSP,
-            Action::Return(value) => registers_in(value) | if is_careful { RESULT_BITS } else { 0 },
+            Action::Return(value) => {
+                let is_hidden = is_careful && !self.gives_decimal;
+                registers_in(value) | if is_hidden { RESULT_BITS } else { 0 }
+            }
             Action::LeaveIf(question, target) => {
                 used | registers_in(question) | registers_of(target) | unknown
             }
@@ -540,7 +571,8 @@ impl Flow<'_> {
                 [only] if only != block && Some(&block) != self.order.first() => {
                     let values = ends[only].iter();
                     let can_repeat = |(variable, value): &&(Variable, Value)| {
-                        is_simple(value) || matches!(variable, Variable::Flag(_))
+                        (is_simple(value) || matches!(variable, Variable::Flag(_)))
+                            && !value.mentions(*variable)
                     };
                     values.filter(can_repeat).cloned().collect()
                 }
@@ -562,6 +594,7 @@ impl Flow<'_> {
                 looked_at: &looked_at,
                 given: Vec::new(),
                 removed: vec![false; steps.len()],
+                own: Vec::new(),
                 shown: Vec::new(),
             };
             let mut new = Vec::with_capacity(steps.len());
@@ -572,7 +605,7 @@ impl Flow<'_> {
                         .filter(|_| near_top_of(&step.action).is_none())
                         .for_each(|value| mover.notice(value));
                 }
-                let action = self.move_into(&mut mover, step, &steps[place + 1..], can_move[place]);
+                let action = self.move_into(&mut mover, &steps, place, can_move[place]);
                 let is_saved = saves(&step.action, written);
                 written |= written_by(&step.action);
                 match &action {
@@ -609,6 +642,7 @@ impl Flow<'_> {
                     new.push((place, move_stack(4)));
                 }
             }
+            let question = question.map(|question| mover.put(question));
             let new = new.into_iter().filter_map(|(place, action)| {
                 let action = match mover.removed[place] {
                     false => action,
@@ -620,7 +654,6 @@ impl Flow<'_> {
                 Some(Step { address, action })
             });
             let new = new.collect();
-            let question = question.map(|question| mover.put(question));
             self.blocks[block] = Block {
                 steps: new,
                 question,
@@ -631,7 +664,8 @@ impl Flow<'_> {
         }
     }
 
-    fn move_into(&self, mover: &mut Mover, step: &Step, after: &[Step], can_move: bool) -> Action {
+    fn move_into(&self, mover: &mut Mover, steps: &[Step], place: usize, can_move: bool) -> Action {
+        let (step, after) = (&steps[place], &steps[place + 1..]);
         let target_of = |target: &Target, mover: &mut Mover| match target {
             Target::Place(address) => Target::Place(*address),
             Target::Value(value) => Target::Value(mover.put(value.clone())),
@@ -646,7 +680,13 @@ impl Flow<'_> {
                 }
                 mover.forget(|there| there.mentions(*variable), &[*variable]);
                 let is_wanted = is_simple(&value) || can_move && value.length() <= LONGEST_VALUE;
-                if is_wanted && !value.mentions(*variable) {
+                let is_own = value.mentions(*variable);
+                if is_own {
+                    mover.own.push((*variable, place));
+                }
+                // Steps with `push` and `pop` move the top of the stack too, without naming it.
+                let can_move = can_move && *variable != Variable::Register(RSP);
+                if is_wanted && (can_move || !is_own) {
                     mover.values.push((*variable, value.clone()));
                 }
                 Action::Set(*variable, value)
@@ -801,6 +841,14 @@ impl Flow<'_> {
                 if let Value::Variable(Variable::Register(place)) = part {
                     uses[*place as usize] += 1;
                 }
+                // Here nothing is put in.
+                if let Value::Insert { whole, .. } = part {
+                    for (place, uses) in uses.iter_mut().enumerate() {
+                        if registers_in(whole) >> place & 1 == 1 {
+                            *uses = MANY;
+                        }
+                    }
+                }
             });
         };
         if let Some(question) = &block.question {
@@ -823,9 +871,13 @@ impl Flow<'_> {
                     count(&mut uses, place);
                     count(&mut uses, value);
                 }
-                Action::Push(value) | Action::Return(value) | Action::Jump(value) => {
+                Action::Return(value) => {
                     count(&mut uses, value);
+                    if !self.gives_decimal {
+                        uses[XMM0 as usize] = MANY;
+                    }
                 }
+                Action::Push(value) | Action::Jump(value) => count(&mut uses, value),
                 Action::Do { values, result, .. } => {
                     if let Some(result) = result {
                         uses[*result as usize] = 0;
@@ -1008,17 +1060,41 @@ struct Mover<'a> {
     /// and value.
     given: Vec<(usize, i64, Value)>,
     removed: Vec<bool>,
+    /// The steps that change a variable with its own old value, such as `x = -x`. If such a value
+    /// moves to the one step that uses it, the old step must go: it would change `x` twice.
+    own: Vec<(Variable, usize)>,
     /// The steps whose values are shown as arguments.
     shown: Vec<usize>,
 }
 
 impl Mover<'_> {
-    fn put(&self, value: Value) -> Value {
-        value.replace(&|variable| {
-            let mut values = self.values.iter();
-            let (_, value) = values.find(|(other, _)| *other == variable)?;
-            Some(value.clone())
-        })
+    fn put(&mut self, value: Value) -> Value {
+        let taken = RefCell::new(Vec::new());
+        let value = value.replace(&|variable| {
+            let value = self.value_of(variable)?;
+            if value.mentions(variable) {
+                taken.borrow_mut().push(variable);
+            }
+            Some(value)
+        });
+        for variable in taken.into_inner() {
+            let mut own = self.own.iter().rev();
+            if let Some(&(_, step)) = own.find(|(other, _)| *other == variable) {
+                self.removed[step] = true;
+            }
+        }
+        value
+    }
+
+    /// What `put` would make of it.
+    fn look_up(&self, value: Value) -> Value {
+        value.replace(&|variable| self.value_of(variable))
+    }
+
+    fn value_of(&self, variable: Variable) -> Option<Value> {
+        let mut values = self.values.iter();
+        let (_, value) = values.find(|(other, _)| *other == variable)?;
+        Some(value.clone())
     }
 
     /// Forgets values that are not true any more, and those of some variables.
@@ -1057,7 +1133,7 @@ impl Mover<'_> {
     fn take_given(&mut self, arguments: &mut Vec<Value>, most: usize) {
         let top = Value::Variable(Variable::Register(RSP));
         while (ARGUMENTS.len()..most).contains(&arguments.len())
-            && let Value::Stack(top) = self.put(top.clone())
+            && let Value::Stack(top) = self.look_up(top.clone())
         {
             let slot = top + arguments.len() as i64 * 8;
             let Some(place) = self.given.iter().position(|given| given.1 == slot) else {
@@ -1135,7 +1211,7 @@ impl Mover<'_> {
     /// Something uses a value. If it looks at what was pushed, that must stay where it is.
     fn notice(&mut self, value: &Value) {
         let mut seen = Vec::new();
-        self.put(value.clone()).each(&mut |part| match part {
+        self.look_up(value.clone()).each(&mut |part| match part {
             Value::Read { size, place } => {
                 let size = i64::from(*size);
                 seen.extend(self.distance(place).map(|place| (place, size, true)));
@@ -1179,7 +1255,7 @@ fn moved(place: Value, by: i64) -> Value {
 /// Short enough to be written several times.
 fn is_simple(value: &Value) -> bool {
     match value {
-        Value::Number(_) | Value::Stack(_) | Value::Variable(_) => true,
+        Value::Number(_) | Value::Decimal { .. } | Value::Stack(_) | Value::Variable(_) => true,
         Value::Cut { value, .. } => matches!(**value, Value::Variable(_)),
         _ => false,
     }

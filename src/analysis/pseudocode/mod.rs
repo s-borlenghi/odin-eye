@@ -12,6 +12,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 mod arguments;
+mod decimals;
 mod flow;
 mod lift;
 mod pushes;
@@ -59,7 +60,9 @@ pub fn write_rust(program: &Program, function: Function) -> Vec<RustLine> {
         order: &order,
         is_64_bit: has_register_arguments(program),
         shown: Default::default(),
+        gives_decimal: false,
     };
+    flow.find_decimal_result();
     flow.simplify();
 
     let place = |address: u32| program.header.image_base.wrapping_add(address.into());
@@ -139,6 +142,7 @@ fn count_stack_arguments(program: &Program, address: u32) -> Option<u8> {
         order: &order,
         is_64_bit: false,
         shown: Default::default(),
+        gives_decimal: false,
     };
     flow.count_stack_arguments()
 }

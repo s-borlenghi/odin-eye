@@ -10,6 +10,7 @@ use iced_x86::{
 };
 
 use super::arguments::count_arguments;
+use super::decimals::{Needed, find_needed, is_large};
 use super::stack::{Stack, behind_jumps, stack_after};
 use super::value::*;
 use crate::analysis::Program;
@@ -100,6 +101,14 @@ enum Decider {
     /// The result of `neg`. It borrows unless it is zero.
     Negative(u8, Value),
     Bit(u8, Value, Value),
+    /// Compares two decimal numbers. `is_checked`: the program asks on its own whether both are
+    /// numbers.
+    Decimal {
+        size: u8,
+        a: Value,
+        b: Value,
+        is_checked: bool,
+    },
     Unknown,
 }
 
@@ -115,11 +124,13 @@ pub fn lift(program: &Program, listing: &Listing, count: &dyn Fn(u32) -> Option<
         answered: HashSet::new(),
         habits: HashMap::new(),
         count,
+        needed: Needed::ALL,
     };
     let lines = listing.lines.iter();
     let instructions: Vec<Option<Instruction>> = lines
         .map(|line| instruction_at(program, line.address))
         .collect();
+    let needed = find_needed(listing, &instructions, lifter.word == 8);
     let mut questions = find_questions(listing, &instructions);
     let askers = questions.values().flatten();
     lifter.answered = askers.map(|&(asker, _)| asker).collect();
@@ -140,6 +151,7 @@ pub fn lift(program: &Program, listing: &Listing, count: &dyn Fn(u32) -> Option<
                 continue;
             };
             lifter.address = listing.lines[place].address;
+            lifter.needed = needed.get(place).copied().unwrap_or(Needed::ALL);
             let text = || {
                 let parts = listing.lines[place].parts.iter();
                 parts.map(|part| part.text.as_str()).collect::<String>()
@@ -371,13 +383,41 @@ impl Decider {
                     _ => None,
                 }
             }
+            Decider::Decimal {
+                size,
+                a,
+                b,
+                is_checked,
+            } => {
+                let ask = |operation| pair(operation, *size, a.clone(), b.clone());
+                // The flags for "less" and "equal" are also set if one side is no number.
+                Some(match code {
+                    Code::a => ask(Operation::DecimalGreater),
+                    Code::ae => ask(Operation::DecimalGreaterEqual),
+                    Code::b => opposite(ask(Operation::DecimalGreaterEqual)),
+                    Code::be => opposite(ask(Operation::DecimalGreater)),
+                    Code::p => ask(Operation::DecimalNone),
+                    Code::np => opposite(ask(Operation::DecimalNone)),
+                    Code::e if *is_checked => ask(Operation::DecimalEqual),
+                    Code::ne if *is_checked => ask(Operation::DecimalNotEqual),
+                    Code::e | Code::ne => {
+                        let less = ask(Operation::DecimalLess);
+                        let differs = pair(Operation::Or, 1, less, ask(Operation::DecimalGreater));
+                        match code {
+                            Code::e => opposite(differs),
+                            _ => differs,
+                        }
+                    }
+                    _ => return None,
+                })
+            }
             Decider::Unknown => None,
         }
     }
 }
 
-struct Lifter<'a> {
-    program: &'a Program,
+pub struct Lifter<'a> {
+    pub program: &'a Program,
     /// The size of an address.
     word: u8,
     infos: InstructionInfoFactory,
@@ -388,6 +428,8 @@ struct Lifter<'a> {
     /// What is known about the functions that are called.
     habits: HashMap<u32, (Option<u8>, Stack)>,
     count: &'a dyn Fn(u32) -> Option<u8>,
+    /// Which parts of the large registers are needed after this instruction.
+    pub needed: Needed,
 }
 
 impl Lifter<'_> {
@@ -398,7 +440,7 @@ impl Lifter<'_> {
         });
     }
 
-    fn set(&mut self, place: u8, value: Value) {
+    pub fn set(&mut self, place: u8, value: Value) {
         // Windows functions start with `mov edi, edi`, which does nothing in 32-bit programs.
         if self.word == 4 && value == cut(4, register(place)) {
             return;
@@ -429,8 +471,11 @@ impl Lifter<'_> {
         if asked.is_empty() {
             return;
         }
-        let decider = self.decider(instruction);
+        let mut decider = self.decider(instruction);
         for &(asker, code) in asked {
+            if let Decider::Decimal { is_checked, .. } = &mut decider {
+                *is_checked = self.is_checked(asker, asked);
+            }
             if let Some(answer) = decider.ask(code) {
                 self.add(Action::Set(Variable::Flag(asker), answer));
             } else {
@@ -438,6 +483,26 @@ impl Lifter<'_> {
                 self.add(Action::Set(Variable::Flag(asker), Value::Unknown(name)));
             }
         }
+    }
+
+    /// Whether a jump about equal decimal numbers stands beside one that catches those that are no
+    /// numbers. Together they ask for `==` or `!=` as Rust means it.
+    fn is_checked(&self, asker: u32, asked: &[(u32, ConditionCode)]) -> bool {
+        let Some(jump) = instruction_at(self.program, asker) else {
+            return false;
+        };
+        let after = asker.wrapping_add(jump.len() as u32);
+        asked.iter().any(|&(other, _)| {
+            let Some(check) = instruction_at(self.program, other) else {
+                return false;
+            };
+            let is_before = other.wrapping_add(check.len() as u32) == asker;
+            // `jne` and `jp` to the same place.
+            let is_behind = other == after
+                && jump.mnemonic() == Mnemonic::Jne
+                && jump.near_branch_target() == check.near_branch_target();
+            check.mnemonic() == Mnemonic::Jp && (is_before || is_behind)
+        })
     }
 
     /// The answer that an earlier instruction has prepared for this one.
@@ -662,7 +727,7 @@ impl Lifter<'_> {
         (size <= 16).then(|| cut(size, whole))
     }
 
-    fn value(&self, instruction: &Instruction, operand: u32) -> Option<Value> {
+    pub fn value(&self, instruction: &Instruction, operand: u32) -> Option<Value> {
         match instruction.op_kind(operand) {
             OpKind::Register => self.register(instruction.op_register(operand)),
             OpKind::Memory => Some(read(memory_size(instruction)?, self.place(instruction)?)),
@@ -687,7 +752,7 @@ impl Lifter<'_> {
     }
 
     /// The address that an instruction uses.
-    fn place(&self, instruction: &Instruction) -> Option<Value> {
+    pub fn place(&self, instruction: &Instruction) -> Option<Value> {
         let distance = Value::Number(instruction.memory_displacement64() & mask(self.word));
         if instruction.is_ip_rel_memory_operand() {
             return Some(distance);
@@ -710,7 +775,7 @@ impl Lifter<'_> {
     }
 
     /// Puts a value where the first operand is.
-    fn store(&mut self, instruction: &Instruction, value: Value) -> Option<()> {
+    pub fn store(&mut self, instruction: &Instruction, value: Value) -> Option<()> {
         if instruction.op0_kind() == OpKind::Memory {
             let size = memory_size(instruction)?;
             let place = self.place(instruction)?;
@@ -738,6 +803,14 @@ impl Lifter<'_> {
     fn find_decider(&self, instruction: &Instruction) -> Option<Decider> {
         if is_call(instruction) || instruction.op_count() == 0 {
             return None;
+        }
+        if let Some((size, a, b)) = self.compared(instruction) {
+            return Some(Decider::Decimal {
+                size,
+                a,
+                b,
+                is_checked: false,
+            });
         }
         let size = operand_size(instruction)?;
         let first = self.value(instruction, 0)?;
@@ -774,6 +847,12 @@ impl Lifter<'_> {
         before: &[Option<Instruction>],
     ) -> Option<()> {
         use Operation as Op;
+        if is_large(instruction.op0_register()) || is_large(instruction.op1_register()) {
+            let known = self.translate_decimal(instruction);
+            if known.is_some() {
+                return known;
+            }
+        }
         let mnemonic = instruction.mnemonic();
         match mnemonic {
             Mnemonic::Nop
@@ -1149,7 +1228,7 @@ fn flags_text(code: ConditionCode) -> String {
     format!("flags({:?})", format!("{code:?}"))
 }
 
-fn memory_size(instruction: &Instruction) -> Option<u8> {
+pub fn memory_size(instruction: &Instruction) -> Option<u8> {
     let size = instruction.memory_size().size();
     matches!(size, 1 | 2 | 4 | 8 | 16).then_some(size as u8)
 }

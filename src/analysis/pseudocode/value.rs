@@ -53,6 +53,59 @@ pub enum Operation {
     SignedLessEqual,
     SignedGreater,
     SignedGreaterEqual,
+    // The values are the bits of an `f32` or `f64`. These keep the order of both sides and are
+    // never calculated in advance, because every rounding counts.
+    DecimalAdd,
+    DecimalSubtract,
+    DecimalMultiply,
+    DecimalDivide,
+    DecimalEqual,
+    /// Also if one side is no number at all.
+    DecimalNotEqual,
+    DecimalLess,
+    DecimalGreater,
+    DecimalGreaterEqual,
+    /// One side is no number at all, such as the result of 0 / 0.
+    DecimalNone,
+}
+
+/// How a number is changed into another kind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Conversion {
+    /// A whole number with a sign becomes a decimal number.
+    FromWhole,
+    /// Cuts off what is behind the point.
+    ToWhole,
+    /// From `f32` to `f64` or back.
+    Length,
+    /// The square root.
+    Root,
+}
+
+impl Conversion {
+    /// The bits of the result.
+    #[cfg(test)]
+    pub fn calculate(self, from: u8, to: u8, number: u64) -> u64 {
+        let decimal = match from {
+            4 => f64::from(f32::from_bits(number as u32)),
+            _ => f64::from_bits(number),
+        };
+        match (self, to) {
+            (Conversion::FromWhole, 4) => (signed(from, number) as f32).to_bits().into(),
+            (Conversion::FromWhole, _) => (signed(from, number) as f64).to_bits(),
+            (Conversion::ToWhole, _) => {
+                // What does not fit becomes the lowest number.
+                let lowest = signed(to, 1 << (u32::from(to) * 8 - 1));
+                let is_inside = decimal.trunc() >= lowest as f64 && decimal < -(lowest as f64);
+                let whole = if is_inside { decimal as i64 } else { lowest };
+                whole as u64 & mask(to)
+            }
+            (Conversion::Root, 4) => f32::from_bits(number as u32).sqrt().to_bits().into(),
+            (Conversion::Root, _) => decimal.sqrt().to_bits(),
+            (Conversion::Length, 4) => (decimal as f32).to_bits().into(),
+            (Conversion::Length, _) => decimal.to_bits(),
+        }
+    }
 }
 
 use Operation as Op;
@@ -60,8 +113,56 @@ use Operation as Op;
 impl Operation {
     pub fn is_question(self) -> bool {
         self.opposite().is_some()
+            || matches!(
+                self,
+                Op::DecimalLess | Op::DecimalGreater | Op::DecimalGreaterEqual | Op::DecimalNone
+            )
     }
 
+    pub fn is_decimal(self) -> bool {
+        matches!(
+            self,
+            Op::DecimalAdd
+                | Op::DecimalSubtract
+                | Op::DecimalMultiply
+                | Op::DecimalDivide
+                | Op::DecimalEqual
+                | Op::DecimalNotEqual
+                | Op::DecimalLess
+                | Op::DecimalGreater
+                | Op::DecimalGreaterEqual
+                | Op::DecimalNone
+        )
+    }
+
+    fn calculate_decimal(self, size: u8, a: u64, b: u64) -> u64 {
+        let (x, y) = match size {
+            4 => (
+                f64::from(f32::from_bits(a as u32)),
+                f64::from(f32::from_bits(b as u32)),
+            ),
+            _ => (f64::from_bits(a), f64::from_bits(b)),
+        };
+        // An `f64` is so much longer that rounding twice gives the same `f32`.
+        let result = match self {
+            Op::DecimalAdd => x + y,
+            Op::DecimalSubtract => x - y,
+            Op::DecimalMultiply => x * y,
+            Op::DecimalDivide => x / y,
+            Op::DecimalEqual => return (x == y).into(),
+            Op::DecimalNotEqual => return (x != y).into(),
+            Op::DecimalLess => return (x < y).into(),
+            Op::DecimalGreater => return (x > y).into(),
+            Op::DecimalGreaterEqual => return (x >= y).into(),
+            _ => return (x.is_nan() || y.is_nan()).into(),
+        };
+        match size {
+            4 => (result as f32).to_bits().into(),
+            _ => result.to_bits(),
+        }
+    }
+
+    /// Of decimal numbers, neither `a < b` nor `a >= b` is true if one of them is no number.
     fn opposite(self) -> Option<Operation> {
         Some(match self {
             Op::Equal => Op::NotEqual,
@@ -74,6 +175,8 @@ impl Operation {
             Op::SignedGreaterEqual => Op::SignedLess,
             Op::SignedLessEqual => Op::SignedGreater,
             Op::SignedGreater => Op::SignedLessEqual,
+            Op::DecimalEqual => Op::DecimalNotEqual,
+            Op::DecimalNotEqual => Op::DecimalEqual,
             _ => return None,
         })
     }
@@ -149,6 +252,7 @@ impl Operation {
             Op::SignedLessEqual => (x <= y).into(),
             Op::SignedGreater => (x > y).into(),
             Op::SignedGreaterEqual => (x >= y).into(),
+            _ => self.calculate_decimal(size, a, b),
         };
         result & mask(size)
     }
@@ -157,6 +261,11 @@ impl Operation {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value {
     Number(u64),
+    /// A decimal number that stands in the file, as its bits.
+    Decimal {
+        size: u8,
+        bits: u64,
+    },
     Variable(Variable),
     /// An address on the stack, counted from where the stack pointer was at the start.
     Stack(i64),
@@ -171,6 +280,13 @@ pub enum Value {
     },
     /// The lowest `from` bytes, made longer with their sign.
     Signed {
+        from: u8,
+        to: u8,
+        value: Box<Value>,
+    },
+    /// A number that becomes one of another kind.
+    Convert {
+        how: Conversion,
         from: u8,
         to: u8,
         value: Box<Value>,
@@ -219,6 +335,7 @@ pub fn cut(size: u8, value: Value) -> Value {
     }
     match value {
         Value::Number(number) => Value::Number(number & mask(size)),
+        Value::Decimal { bits, .. } => Value::Number(bits & mask(size)),
         // Only 32-bit programs do this, and their addresses are not longer.
         Value::Stack(place) if size == 4 => Value::Stack(signed(4, place as u64)),
         Value::Cut { value, .. } => cut(size, *value),
@@ -270,6 +387,17 @@ pub fn extend(from: u8, to: u8, value: Value) -> Value {
     }
 }
 
+/// `value` must fit into `from` bytes.
+pub fn convert(how: Conversion, from: u8, to: u8, value: Value) -> Value {
+    let value = Box::new(value);
+    Value::Convert {
+        how,
+        from,
+        to,
+        value,
+    }
+}
+
 pub fn insert(shift: u8, size: u8, whole: Value, value: Value) -> Value {
     if let (Value::Number(whole), Value::Number(value)) = (&whole, &value) {
         let hole = mask(size) << shift;
@@ -299,6 +427,9 @@ pub fn choose(question: Value, yes: Value, no: Value) -> Value {
 
 /// A calculation. Both sides must fit into `size`.
 pub fn pair(operation: Operation, size: u8, a: Value, b: Value) -> Value {
+    if operation.is_decimal() {
+        return new_pair(operation, size, a, b);
+    }
     let (a, b) = match (&a, &b) {
         (Value::Number(a), Value::Number(b)) => {
             return Value::Number(operation.calculate(size, *a, *b));
@@ -333,6 +464,11 @@ pub fn pair(operation: Operation, size: u8, a: Value, b: Value) -> Value {
             // Nothing is below zero without a sign.
             Op::LessEqual if number == 0 => return pair(Op::Equal, size, a, b),
             Op::Greater if number == 0 => return pair(Op::NotEqual, size, a, b),
+            // `-x` is only zero if `x` is.
+            Op::Equal | Op::NotEqual if number == 0 && negated(&a, size).is_some() => {
+                let a = negated(&a, size).cloned().unwrap_or(a);
+                return pair(operation, size, a, b);
+            }
             Op::Equal if number == 0 && a.is_question() => return opposite(a),
             Op::NotEqual if number == 0 && a.is_question() => return a,
             _ => {}
@@ -362,6 +498,19 @@ pub fn pair(operation: Operation, size: u8, a: Value, b: Value) -> Value {
     new_pair(operation, size, a, b)
 }
 
+/// The `x` of `0 - x`.
+fn negated(value: &Value, size: u8) -> Option<&Value> {
+    match value {
+        Value::Pair {
+            operation: Op::Subtract,
+            size: inner,
+            a,
+            b,
+        } if *inner == size && **a == Value::Number(0) => Some(b),
+        _ => None,
+    }
+}
+
 fn new_pair(operation: Operation, size: u8, a: Value, b: Value) -> Value {
     Value::Pair {
         operation,
@@ -380,14 +529,12 @@ pub fn opposite(question: Value) -> Value {
             size,
             a,
             b,
-        } if operation.is_question() => {
-            let operation = match operation.opposite() {
-                // Twice the opposite is the question itself.
-                Some(Op::NotEqual) if a.is_question() && *b == Value::Number(0) => return *a,
-                Some(other) => other,
-                None => operation,
-            };
-            new_pair(operation, size, *a, *b)
+        } if let Some(other) = operation.opposite() => {
+            // Twice the opposite is the question itself.
+            if other == Op::NotEqual && a.is_question() && *b == Value::Number(0) {
+                return *a;
+            }
+            new_pair(other, size, *a, *b)
         }
         question => new_pair(Op::Equal, 1, question, Value::Number(0)),
     }
@@ -404,8 +551,10 @@ impl Value {
             Value::Variable(Variable::Register(place)) if (XMM0..FS).contains(place) => 16,
             Value::Variable(Variable::Register(_)) | Value::Stack(_) => 8,
             Value::Variable(Variable::Flag(_)) | Value::Unknown(_) => 1,
-            Value::Read { size, .. } | Value::Cut { size, .. } => *size,
-            Value::Signed { to, .. } => *to,
+            Value::Read { size, .. } | Value::Cut { size, .. } | Value::Decimal { size, .. } => {
+                *size
+            }
+            Value::Signed { to, .. } | Value::Convert { to, .. } => *to,
             Value::Insert { whole, .. } => whole.size(),
             Value::Pair { operation, .. } if operation.is_question() => 1,
             Value::Pair { size, .. } => *size,
@@ -416,6 +565,13 @@ impl Value {
     /// The value is only 0 or 1.
     pub fn is_question(&self) -> bool {
         match self {
+            // Both, or one of two.
+            Value::Pair {
+                operation: Op::And | Op::Or,
+                size: 1,
+                a,
+                b,
+            } => a.is_question() && b.is_question(),
             Value::Pair { operation, .. } => operation.is_question(),
             Value::Variable(Variable::Flag(_)) | Value::Unknown(_) => true,
             _ => false,
@@ -426,9 +582,14 @@ impl Value {
     pub fn each<'a>(&'a self, see: &mut dyn FnMut(&'a Value)) {
         see(self);
         match self {
-            Value::Number(_) | Value::Variable(_) | Value::Stack(_) | Value::Unknown(_) => {}
+            Value::Number(_)
+            | Value::Decimal { .. }
+            | Value::Variable(_)
+            | Value::Stack(_)
+            | Value::Unknown(_) => {}
             Value::Read { place: value, .. }
             | Value::Cut { value, .. }
+            | Value::Convert { value, .. }
             | Value::Signed { value, .. } => value.each(see),
             Value::Insert { whole, value, .. } => {
                 whole.each(see);
@@ -464,7 +625,13 @@ impl Value {
         let inner = |value: Box<Value>| value.replace(find);
         match self {
             Value::Variable(variable) => find(variable).unwrap_or(self),
-            Value::Number(_) | Value::Stack(_) | Value::Unknown(_) => self,
+            Value::Number(_) | Value::Decimal { .. } | Value::Stack(_) | Value::Unknown(_) => self,
+            Value::Convert {
+                how,
+                from,
+                to,
+                value,
+            } => convert(how, from, to, inner(value)),
             Value::Read { size, place } => read(size, inner(place)),
             Value::Cut { size, value } => cut(size, inner(value)),
             Value::Signed { from, to, value } => extend(from, to, inner(value)),

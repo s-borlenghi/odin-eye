@@ -118,13 +118,20 @@ impl<'a> Writer<'a> {
     /// The first line, with the arguments. `used` are the registers that hold something.
     pub fn write_head(&mut self, name: &str, used: u64) {
         let word = self.program.header.kind.address_size() as u8;
-        let last = super::flow::ARGUMENTS
+        let is_used = |place: u8| used >> place & 1 == 1;
+        // Each of the first four arguments has its place: `rcx`, or `xmm0` for a decimal number.
+        let places = super::flow::ARGUMENTS.iter().zip(XMM0..);
+        let places: Vec<(u8, u8)> = places.map(|(&place, large)| (place, large)).collect();
+        let last = places
             .iter()
-            .rposition(|&place| used >> place & 1 == 1);
+            .rposition(|&(place, large)| is_used(place) || is_used(large));
         let mut arguments = Vec::new();
         if word == 8 {
-            let used = &super::flow::ARGUMENTS[..last.map_or(0, |last| last + 1)];
-            arguments.extend(used.iter().map(|&place| register_name(place, 8)));
+            let used = &places[..last.map_or(0, |last| last + 1)];
+            arguments.extend(used.iter().map(|&(place, large)| {
+                let is_large = is_used(large) && !is_used(place);
+                register_name(if is_large { large } else { place }, 8)
+            }));
         }
         // Behind the address where the call goes back to, and in 64-bit programs behind the space
         // for the first arguments, there are more of them.
@@ -163,7 +170,7 @@ impl<'a> Writer<'a> {
             let next = rest.find(|step| !self.is_hidden(step));
             let text = match (&step.action, next.map(|step| &step.action)) {
                 (Action::Call { .. }, Some(Action::Return(value)))
-                    if *value == register(RAX) || *value == cut(4, register(RAX)) =>
+                    if [register(RAX), cut(4, register(RAX))].contains(value) =>
                 {
                     place = steps.len();
                     format!("return {};", self.call(&step.action))
@@ -423,10 +430,18 @@ impl<'a> Writer<'a> {
                 },
             ) if **whole == register(*place) => {
                 let name = part_name(*place, *shift, *size);
+                if *place >= XMM0 && !is_decimal(value) {
+                    return format!("{name} = {};", self.show_decimal(value, *size).0);
+                }
                 self.set(&name, *size, value, &part_of(*place, *shift, *size))
             }
             Action::Set(Variable::Register(place), value) => {
                 let mut size = value.size().max(4);
+                let is_zero = *value == Value::Number(0);
+                if *place >= XMM0 && size < 16 && !is_zero && !is_decimal(value) {
+                    let name = register_name(*place, size);
+                    return format!("{name} = {};", self.show_decimal(value, size).0);
+                }
                 if *place < XMM0 {
                     size = size.min(self.program.header.kind.address_size() as u8);
                 }
@@ -441,6 +456,12 @@ impl<'a> Writer<'a> {
                 let old = read(*size, place.clone());
                 match self.slot(place, *size) {
                     Some(name) => self.set(&name, *size, value, &old),
+                    None if is_decimal(value) => format!(
+                        "write::<{}>({}, {});",
+                        decimal(*size),
+                        self.text(place),
+                        self.show_decimal(value, *size).0
+                    ),
                     None => format!(
                         "write::<{}>({}, {});",
                         unsigned(*size),
@@ -458,6 +479,12 @@ impl<'a> Writer<'a> {
             }
             Action::Push(value) => format!("push({});", self.text(value)),
             Action::Pop(place) => format!("{} = pop();", register_name(*place, 4)),
+            Action::Return(value) if is_large(value) || is_decimal(value) => {
+                format!(
+                    "return {};",
+                    self.show_decimal(value, value.size().min(8)).0
+                )
+            }
             Action::Return(value) => format!("return {};", self.text(value)),
             Action::LeaveIf(question, target) => {
                 format!(
@@ -488,6 +515,19 @@ impl<'a> Writer<'a> {
 
     /// `name = value;`, or `name += value;` if the old value is part of it.
     fn set(&self, name: &str, size: u8, value: &Value, old: &Value) -> String {
+        if is_decimal(value) {
+            return match value {
+                Value::Pair {
+                    operation, a, b, ..
+                } if **a == *old
+                    && operation.is_decimal()
+                    && let Some((sign, _)) = sign_of(*operation) =>
+                {
+                    format!("{name} {sign}= {};", self.show_decimal(b, size).0)
+                }
+                _ => format!("{name} = {};", self.show_decimal(value, size).0),
+            };
+        }
         if let Value::Pair {
             operation,
             size: inner,
@@ -608,6 +648,20 @@ impl<'a> Writer<'a> {
                 (register_name(*place, value.size()), WHOLE)
             }
             Value::Variable(Variable::Flag(asker)) => (format!("is_{asker:x}"), WHOLE),
+            Value::Convert {
+                how: Conversion::ToWhole,
+                from,
+                to,
+                value,
+            } => {
+                let value = self.decimal_within(value, *from, CAST);
+                let text = format!("{value} as i{} as {}", bits(*to), unsigned(*to));
+                (text, CAST)
+            }
+            _ if is_decimal(value) => {
+                let value = self.decimal_within(value, value.size(), WHOLE);
+                (format!("{value}.to_bits()"), WHOLE)
+            }
             Value::Unknown(text) => (text.clone(), WHOLE),
             Value::Stack(slot) => (format!("&{}", self.slot_name(*slot)), UNARY),
             Value::Read { size, place } => match self.slot(place, *size) {
@@ -618,7 +672,10 @@ impl<'a> Writer<'a> {
                 ),
             },
             Value::Cut { size, value } => match **value {
-                Value::Variable(Variable::Register(place)) => (register_name(place, *size), WHOLE),
+                Value::Variable(Variable::Register(place)) => match (XMM0..FS).contains(&place) {
+                    true => (format!("{}.to_bits()", register_name(place, *size)), WHOLE),
+                    false => (register_name(place, *size), WHOLE),
+                },
                 _ => (
                     format!("{} as {}", self.within(value, CAST), unsigned(*size)),
                     CAST,
@@ -664,10 +721,123 @@ impl<'a> Writer<'a> {
                 a,
                 b,
             } => self.pair(*operation, *size, a, b),
+            // All of them are decimal numbers.
+            Value::Decimal { .. } | Value::Convert { .. } => (String::new(), WHOLE),
         }
     }
 
+    /// The text of a value whose bits are an `f32` or `f64`, as this number.
+    fn show_decimal(&self, value: &Value, size: u8) -> (String, u8) {
+        match value {
+            Value::Number(bits) | Value::Decimal { bits, .. } => decimal_text(*bits, size),
+            Value::Variable(Variable::Register(place)) if (XMM0..FS).contains(place) => {
+                (register_name(*place, size), WHOLE)
+            }
+            Value::Cut { value: inner, .. } if is_large(inner) => self.show_decimal(inner, size),
+            Value::Read { size, place } => match self.slot(place, *size) {
+                Some(name) => (name, WHOLE),
+                None => (
+                    format!("read::<{}>({})", decimal(*size), self.text(place)),
+                    WHOLE,
+                ),
+            },
+            Value::Convert {
+                how, from, value, ..
+            } => match how {
+                Conversion::FromWhole => {
+                    let value = self.signed(value, *from, LOOSE);
+                    (format!("{value} as {}", decimal(size)), CAST)
+                }
+                Conversion::Length => {
+                    let value = self.decimal_within(value, *from, CAST);
+                    (format!("{value} as {}", decimal(size)), CAST)
+                }
+                Conversion::Root => {
+                    let value = self.decimal_within(value, *from, WHOLE);
+                    (format!("{value}.sqrt()"), WHOLE)
+                }
+                Conversion::ToWhole => self.show_bits(value, size),
+            },
+            Value::Pair {
+                operation, a, b, ..
+            } if operation.is_decimal() && !operation.is_question() => {
+                let (sign, level) = sign_of(*operation).unwrap_or_default();
+                // Another order would round in another way.
+                let (a, b) = (
+                    self.decimal_within(a, size, level),
+                    self.decimal_within(b, size, level + 1),
+                );
+                (format!("{a} {sign} {b}"), level)
+            }
+            Value::Pair {
+                operation,
+                size: own,
+                a,
+                b,
+            } if changes_sign(*operation, *own, b) => match operation {
+                Operation::Xor => (format!("-{}", self.decimal_within(a, size, UNARY)), UNARY),
+                _ => {
+                    let value = self.decimal_within(a, size, WHOLE);
+                    (format!("{value}.abs()"), WHOLE)
+                }
+            },
+            Value::Choose(parts) => {
+                let [question, yes, no] = &**parts;
+                let text = format!(
+                    "if {} {{ {} }} else {{ {} }}",
+                    self.text(question),
+                    self.show_decimal(yes, size).0,
+                    self.show_decimal(no, size).0
+                );
+                (text, LOOSE)
+            }
+            _ => self.show_bits(value, size),
+        }
+    }
+
+    /// Something else that is used as a decimal number.
+    fn show_bits(&self, value: &Value, size: u8) -> (String, u8) {
+        let text = self.sized(value, size);
+        (format!("{}::from_bits({text})", decimal(size)), WHOLE)
+    }
+
+    fn decimal_within(&self, value: &Value, size: u8, level: u8) -> String {
+        let (text, own) = self.show_decimal(value, size);
+        if own < level {
+            format!("({text})")
+        } else {
+            text
+        }
+    }
+
+    fn decimal_question(&self, operation: Operation, size: u8, a: &Value, b: &Value) -> String {
+        let Some((sign, level)) = sign_of(operation) else {
+            let is_nan = |value| format!("{}.is_nan()", self.decimal_within(value, size, WHOLE));
+            let is_number = |value: &Value| matches!(value, Value::Decimal { .. });
+            return match a == b || is_number(b) {
+                true => is_nan(a),
+                false if is_number(a) => is_nan(b),
+                false => format!("({} || {})", is_nan(a), is_nan(b)),
+            };
+        };
+        let mut first = self.decimal_within(a, size, level + 1);
+        // `a as f64 < b` would be read as the start of a type.
+        if sign.starts_with('<') && first.contains(" as ") && !first.ends_with(')') {
+            first = format!("({first})");
+        }
+        format!("{first} {sign} {}", self.decimal_within(b, size, level + 1))
+    }
+
     fn pair(&self, operation: Operation, size: u8, a: &Value, b: &Value) -> (String, u8) {
+        if operation.is_decimal() {
+            let text = self.decimal_question(operation, size, a, b);
+            let level = if operation == Operation::DecimalNone {
+                WHOLE
+            } else {
+                COMPARE
+            };
+            return (text, level);
+        }
         // A question whose answer must be `no`.
         if operation == Operation::Equal && a.is_question() && *b == Value::Number(0) {
             return (format!("!{}", self.within(a, UNARY)), UNARY);
@@ -861,9 +1031,80 @@ fn sign_of(operation: Operation) -> Option<(&'static str, u8)> {
         Op::LessEqual | Op::SignedLessEqual => ("<=", COMPARE),
         Op::Greater | Op::SignedGreater => (">", COMPARE),
         Op::GreaterEqual | Op::SignedGreaterEqual => (">=", COMPARE),
+        Op::DecimalAdd => ("+", 6),
+        Op::DecimalSubtract => ("-", 6),
+        Op::DecimalMultiply => ("*", 7),
+        Op::DecimalDivide => ("/", 7),
+        Op::DecimalEqual => ("==", COMPARE),
+        Op::DecimalNotEqual => ("!=", COMPARE),
+        Op::DecimalLess => ("<", COMPARE),
+        Op::DecimalGreater => (">", COMPARE),
+        Op::DecimalGreaterEqual => (">=", COMPARE),
+        Op::DecimalNone => return None,
         Op::RotateLeft | Op::RotateRight => return None,
         Op::MultiplyHigh | Op::SignedMultiplyHigh => return None,
     })
+}
+
+/// One of the registers `xmm0` to `xmm15`.
+fn is_large(value: &Value) -> bool {
+    matches!(value, Value::Variable(Variable::Register(place)) if (XMM0..FS).contains(place))
+}
+
+/// The value is the result of a calculation with decimal numbers, or stands where these do.
+fn is_decimal(value: &Value) -> bool {
+    match value {
+        Value::Decimal { .. } => true,
+        Value::Convert { how, .. } => *how != Conversion::ToWhole,
+        Value::Pair {
+            operation,
+            a,
+            b,
+            size,
+            ..
+        } => {
+            operation.is_decimal() && !operation.is_question()
+                || changes_sign(*operation, *size, b) && is_decimal(a)
+        }
+        Value::Cut { size: 4 | 8, value } => is_large(value),
+        Value::Choose(parts) => is_decimal(&parts[1]) || is_decimal(&parts[2]),
+        _ => false,
+    }
+}
+
+/// Turns the sign around, or takes it away. The first bit of a decimal number is its sign.
+fn changes_sign(operation: Operation, size: u8, by: &Value) -> bool {
+    let without_sign = mask(size) / 2;
+    match operation {
+        Operation::Xor => *by == Value::Number(without_sign + 1),
+        Operation::And => *by == Value::Number(without_sign),
+        _ => false,
+    }
+}
+
+fn decimal(size: u8) -> String {
+    format!("f{}", bits(size))
+}
+
+fn decimal_text(number: u64, size: u8) -> (String, u8) {
+    let (text, value) = match size {
+        4 => {
+            let number = f32::from_bits(number as u32);
+            (format!("{number:?}"), f64::from(number))
+        }
+        _ => {
+            let number = f64::from_bits(number);
+            (format!("{number:?}"), number)
+        }
+    };
+    let text = match value {
+        _ if value.is_nan() => format!("{}::NAN", decimal(size)),
+        _ if value.is_infinite() && value > 0.0 => format!("{}::INFINITY", decimal(size)),
+        _ if value.is_infinite() => format!("{}::NEG_INFINITY", decimal(size)),
+        _ => text,
+    };
+    let level = if text.starts_with('-') { UNARY } else { WHOLE };
+    (text, level)
 }
 
 fn bits(size: u8) -> u32 {
