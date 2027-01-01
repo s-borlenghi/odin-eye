@@ -55,6 +55,16 @@ pub enum Action {
     LeaveIf(Value, Target),
     /// Goes to an address that is only known when the program runs.
     Jump(Value),
+    /// Something that the processor does in one go and Rust has no sign for. It is written like a
+    /// call, and it can read and change memory.
+    Do {
+        name: &'static str,
+        /// How many bytes each value in memory has.
+        size: u8,
+        values: Vec<Value>,
+        /// The register that gets the answer, if that is used.
+        result: Option<u8>,
+    },
     /// An instruction that is not translated. Registers are bits: the first one is `rax`.
     Raw {
         text: String,
@@ -146,7 +156,7 @@ pub fn lift(program: &Program, listing: &Listing, count: &dyn Fn(u32) -> Option<
             // These answer with what the values are now, the others with their result.
             let is_before = matches!(
                 instruction.mnemonic(),
-                Mnemonic::Cmp | Mnemonic::Sub | Mnemonic::Test | Mnemonic::Bt
+                Mnemonic::Cmp | Mnemonic::Sub | Mnemonic::Test | Mnemonic::Bt | Mnemonic::Cmpxchg
             );
             if is_before {
                 lifter.answer(instruction, &asked);
@@ -172,6 +182,14 @@ pub fn lift(program: &Program, listing: &Listing, count: &dyn Fn(u32) -> Option<
                     let next = instructions.get(place + 1).copied().flatten();
                     lifter.call(instruction, next.as_ref(), &text);
                 }
+                // Compilers put this behind a call that never comes back. The end of the block
+                // says the same.
+                FlowControl::Interrupt
+                    if instruction.mnemonic() == Mnemonic::Int3
+                        && place + 1 == block.end
+                        && block.ways.is_empty()
+                        && place > block.first
+                        && instructions[place - 1].as_ref().is_some_and(is_call) => {}
                 _ => {
                     let before = &instructions[block.first..place];
                     let known = lifter.steps.len();
@@ -734,9 +752,12 @@ impl Lifter<'_> {
             Mnemonic::Test => result(pair(Operation::And, size, first, second()?), true),
             Mnemonic::And | Mnemonic::Or | Mnemonic::Xor => result(first, true),
             Mnemonic::Add | Mnemonic::Inc | Mnemonic::Dec => result(first, false),
+            // The sum stands in memory now.
+            Mnemonic::Xadd if instruction.op0_kind() == OpKind::Memory => result(first, false),
+            Mnemonic::Cmpxchg => Decider::Compare(size, cut(size, register(RAX)), first),
             Mnemonic::Neg => Decider::Negative(size, first),
             // A shift by 0 decides nothing.
-            Mnemonic::Shl | Mnemonic::Shr | Mnemonic::Sar if matches!(second()?, Value::Number(steps) if steps & 0x1F != 0) => {
+            Mnemonic::Shl | Mnemonic::Sal | Mnemonic::Shr | Mnemonic::Sar if matches!(second()?, Value::Number(steps) if steps & 0x1F != 0) => {
                 result(first, false)
             }
             Mnemonic::Bt if instruction.op0_kind() == OpKind::Register => {
@@ -775,8 +796,29 @@ impl Lifter<'_> {
                 self.pop(RBP);
                 return Some(());
             }
-            _ if instruction.is_string_instruction() => return self.copy_one(instruction),
-            _ if instruction.has_lock_prefix() || instruction.op_count() == 0 => return None,
+            // Ends the program at once. The number says why.
+            Mnemonic::Int if instruction.immediate8() == 0x29 => {
+                self.add(Action::Do {
+                    name: "fast_fail",
+                    size: 0,
+                    values: vec![cut(4, register(RCX))],
+                    result: None,
+                });
+                return Some(());
+            }
+            _ if instruction.is_string_instruction() => {
+                return match instruction.has_rep_prefix() {
+                    true => self.copy_many(instruction),
+                    false => self.copy_one(instruction),
+                };
+            }
+            Mnemonic::Xadd | Mnemonic::Cmpxchg | Mnemonic::Xchg
+                if instruction.op0_kind() == OpKind::Memory =>
+            {
+                return self.change_at_once(instruction);
+            }
+            _ if instruction.has_lock_prefix() => return self.change_at_once(instruction),
+            _ if instruction.op_count() == 0 => return None,
             _ => {}
         }
 
@@ -876,7 +918,7 @@ impl Lifter<'_> {
                 simple(Op::Subtract),
                 self.question(instruction),
             ),
-            Mnemonic::Shl => shift(Op::ShiftLeft),
+            Mnemonic::Shl | Mnemonic::Sal => shift(Op::ShiftLeft),
             Mnemonic::Shr => shift(Op::ShiftRight),
             Mnemonic::Sar => shift(Op::SignedShiftRight),
             Mnemonic::Rol => shift(Op::RotateLeft),
@@ -921,6 +963,88 @@ impl Lifter<'_> {
             self.set(RSI, self.sum(self.word(RSI), by.clone()));
         }
         self.set(RDI, self.sum(self.word(RDI), by));
+        Some(())
+    }
+
+    /// The same for as many values as `rcx` says.
+    fn copy_many(&mut self, instruction: &Instruction) -> Option<()> {
+        let size = memory_size(instruction)?;
+        let (to, from, count) = (self.word(RDI), self.word(RSI), self.word(RCX));
+        let (name, values) = match instruction.mnemonic() {
+            Mnemonic::Movsb | Mnemonic::Movsw | Mnemonic::Movsd | Mnemonic::Movsq => {
+                ("copy", vec![from, to, count])
+            }
+            Mnemonic::Stosb | Mnemonic::Stosw | Mnemonic::Stosd | Mnemonic::Stosq => {
+                ("fill", vec![to, cut(size, register(RAX)), count])
+            }
+            _ => return None,
+        };
+        self.add(Action::Do {
+            name,
+            size,
+            values,
+            result: None,
+        });
+        let all = Value::Number(size.into());
+        let all = pair(Operation::Multiply, self.word, self.word(RCX), all);
+        if name == "copy" {
+            self.set(RSI, self.sum(self.word(RSI), all.clone()));
+        }
+        self.set(RDI, self.sum(self.word(RDI), all));
+        self.set(RCX, Value::Number(0));
+        Some(())
+    }
+
+    /// Reads and changes a value in memory so that no other thread can come between.
+    fn change_at_once(&mut self, instruction: &Instruction) -> Option<()> {
+        if instruction.op0_kind() != OpKind::Memory {
+            return None;
+        }
+        let size = memory_size(instruction)?;
+        let place = self.place(instruction)?;
+        let mut values = vec![place];
+        if instruction.op_count() == 2 {
+            values.push(cut(size, self.value(instruction, 1)?));
+        }
+        let mut result = None;
+        let name = match instruction.mnemonic() {
+            Mnemonic::Add => "atomic_add",
+            Mnemonic::Sub => "atomic_subtract",
+            Mnemonic::And => "atomic_and",
+            Mnemonic::Or => "atomic_or",
+            Mnemonic::Xor => "atomic_xor",
+            Mnemonic::Inc | Mnemonic::Dec => {
+                values.push(Value::Number(1));
+                match instruction.mnemonic() {
+                    Mnemonic::Inc => "atomic_add",
+                    _ => "atomic_subtract",
+                }
+            }
+            // These give back what was there before.
+            Mnemonic::Xadd | Mnemonic::Xchg => {
+                result = Some(place_of(instruction.op1_register())?.0);
+                match instruction.mnemonic() {
+                    Mnemonic::Xadd => "atomic_add",
+                    _ => "atomic_exchange",
+                }
+            }
+            Mnemonic::Cmpxchg => {
+                values.insert(1, cut(size, register(RAX)));
+                result = Some(RAX);
+                "atomic_compare_exchange"
+            }
+            _ => return None,
+        };
+        // A shorter answer would leave the rest of the register as it is.
+        if result.is_some() && size < 4 {
+            return None;
+        }
+        self.add(Action::Do {
+            name,
+            size,
+            values,
+            result,
+        });
         Some(())
     }
 

@@ -364,6 +364,20 @@ impl Machine {
                         self.calls += u64::from(*changes_memory);
                         self.disturb(*writes, address.into());
                     }
+                    Action::Do { values, size, .. } => {
+                        let all = values.iter().map(|value| self.ask(value)).collect();
+                        self.seen.push((address, all));
+                        self.calls += 1;
+                        // The answer is not always used, so it is found by the instruction.
+                        if let Action::Do {
+                            result: Some(place),
+                            ..
+                        } = step.action
+                        {
+                            let answer = mix(self.calls * 1000) & mask(*size);
+                            self.registers[place as usize] = answer.into();
+                        }
+                    }
                     Action::Push(value) => {
                         let value = self.ask(value);
                         self.registers[RSP as usize] -= 4;
@@ -417,8 +431,17 @@ fn invent_code(numbers: &mut Numbers) -> Vec<u8> {
         let short = numbers.below(16) as u8;
         // The stack pointer only changes in ways that compilers use.
         let is_stack = operands & 7 == 4 || operands >> 3 & 7 == 4;
-        match numbers.below(16) {
+        match numbers.below(18) {
             _ if is_stack => {}
+            16 => {
+                // lock xadd, lock cmpxchg, lock add
+                let opcode: &[u8] = numbers.pick(&[&[0x0F, 0xC1][..], &[0x0F, 0xB1], &[0x01]]);
+                let there = operands & 0x3F | 0x40;
+                if there & 7 != 4 {
+                    code.extend([&[0xF0, wide], opcode, &[there, near]].concat());
+                }
+            }
+            17 => code.extend([0xF3, 0x48, *numbers.pick(&[0xA5, 0xAB])]), // rep movsq, rep stosq
             0..6 => {
                 let opcodes = [
                     0x01, 0x03, 0x29, 0x2B, 0x31, 0x21, 0x09, 0x39, 0x3B, 0x85, 0x89, 0x8B, 0x88,
@@ -483,7 +506,7 @@ fn describe(program: &Program, listing: &crate::analysis::Listing) -> String {
 /// The shorter steps must do the same as the ones that come straight from the instructions.
 #[test]
 fn simple_code_does_the_same_as_before() {
-    let mut numbers = Numbers(5);
+    let mut numbers = Numbers(13);
     let (mut events, mut before, mut after) = (0, 0, 0);
     for round in 0..3_000 {
         let program = Program::read(code_file(Kind::Bits64, &invent_code(&mut numbers))).unwrap();
@@ -888,6 +911,47 @@ fn a_question_can_be_decided_in_two_blocks() {
     ] {
         assert!(lines.iter().any(|l| l.trim() == line), "{lines:#?}");
     }
+}
+
+#[test]
+fn what_the_processor_does_in_one_go_looks_like_a_call() {
+    let code = [
+        0xB9, 1, 0, 0, 0, // mov ecx, 1
+        0xF0, 0x0F, 0xC1, 0x4A, 0x08, // lock xadd [rdx+8], ecx
+        0xF0, 0xFF, 0x0A, // lock dec dword [rdx]
+        0x75, 0x07, // jne over the next ones
+        0xB9, 7, 0, 0, 0, // mov ecx, 7
+        0xCD, 0x29, // int 29
+        0x8B, 0xC1, // mov eax, ecx
+        0xC3,
+    ];
+    let lines = rust(Kind::Bits64, &code);
+    for line in [
+        "ecx = atomic_add::<u32>(rdx + 8, 1);",
+        "atomic_subtract::<u32>(rdx, 1);",
+        "fast_fail(7);",
+        "return ecx;",
+    ] {
+        assert!(lines.iter().any(|l| l.trim() == line), "{lines:#?}");
+    }
+    // mov ecx, 4; xor eax, eax; rep stosd; ret
+    let lines = rust(
+        Kind::Bits32,
+        &[0xB9, 4, 0, 0, 0, 0x31, 0xC0, 0xF3, 0xAB, 0xC3],
+    );
+    assert_eq!(lines[1], "  fill::<u32>(edi, 0, 4);");
+}
+
+/// Compilers put `int3` behind a call that never comes back.
+#[test]
+fn filling_behind_a_call_is_left_out() {
+    // call [first import]; int3
+    let lines = rust(Kind::Bits64, &[0xFF, 0x15, 0x7A, 0xFF, 0xFF, 0xFF, 0xCC]);
+    assert_eq!(lines.len(), 4, "{lines:#?}");
+    assert!(lines[2].contains("unreachable!"));
+    // int3; ret
+    let lines = rust(Kind::Bits64, &[0xCC, 0xC3]);
+    assert!(lines[1].contains("int3"), "{lines:#?}");
 }
 
 #[test]

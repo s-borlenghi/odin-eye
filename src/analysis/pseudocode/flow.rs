@@ -138,6 +138,9 @@ impl Flow<'_> {
                             resolve(value, known);
                         }
                     }
+                    Action::Do { values, .. } => {
+                        values.iter_mut().for_each(|value| resolve(value, known));
+                    }
                     Action::Pop(_) | Action::Raw { .. } => {}
                 }
                 self.follow_known(known, &next);
@@ -296,7 +299,7 @@ impl Flow<'_> {
                     known[RBP as usize] = base;
                 }
             }
-            Action::Raw { writes, .. } => forget(*writes),
+            Action::Do { .. } | Action::Raw { .. } => forget(written_by(action)),
             Action::Pop(place) => {
                 forget(1 << place);
                 known[RSP as usize] = known[RSP as usize].take().map(|top| moved(top, 4));
@@ -382,6 +385,12 @@ impl Flow<'_> {
             Action::Jump(value) => {
                 let rest = if is_careful { ALL } else { 0 };
                 used | registers_in(value) | rest
+            }
+            Action::Do { values, .. } => {
+                let read = values
+                    .iter()
+                    .fold(0, |sum, value| sum | registers_in(value));
+                used & !written_by(action) | read
             }
             Action::Raw { reads, .. } => used | reads,
         }
@@ -747,6 +756,23 @@ impl Flow<'_> {
                 Action::LeaveIf(question, target_of(target, mover))
             }
             Action::Jump(value) => Action::Jump(mover.put(value.clone())),
+            Action::Do {
+                name,
+                size,
+                values,
+                result,
+            } => {
+                let values = values.iter().cloned();
+                let values = values.map(|value| mover.put(value)).collect();
+                mover.forget_registers(written_by(&step.action));
+                mover.forget(reads_memory, &[]);
+                Action::Do {
+                    name,
+                    size: *size,
+                    values,
+                    result: *result,
+                }
+            }
             Action::Raw {
                 writes,
                 changes_memory,
@@ -799,6 +825,12 @@ impl Flow<'_> {
                 }
                 Action::Push(value) | Action::Return(value) | Action::Jump(value) => {
                     count(&mut uses, value);
+                }
+                Action::Do { values, result, .. } => {
+                    if let Some(result) = result {
+                        uses[*result as usize] = 0;
+                    }
+                    values.iter().for_each(|value| count(&mut uses, value));
                 }
                 action => {
                     let hidden = match action {
@@ -876,6 +908,10 @@ impl Flow<'_> {
                         *has_result = used >> RAX & 1 == 1;
                         true
                     }
+                    Action::Do { result, .. } => {
+                        *result = result.filter(|&place| used >> place & 1 == 1);
+                        true
+                    }
                     _ => true,
                 };
                 if is_used {
@@ -913,8 +949,7 @@ impl Flow<'_> {
                 }
                 Action::Set(Variable::Register(register), _) => changed |= 1 << register,
                 Action::Call { keeps_all, .. } => changed |= self.changed(*keeps_all),
-                Action::Raw { writes, .. } => changed |= writes,
-                _ => {}
+                action => changed |= written_by(action),
             }
         }
         let looked_at = self.find_looked_at();
@@ -957,6 +992,7 @@ impl Flow<'_> {
 pub fn written_by(action: &Action) -> u64 {
     match action {
         Action::Set(Variable::Register(place), _) | Action::Pop(place) => 1 << place,
+        Action::Do { result, .. } => result.map_or(0, |place| 1 << place),
         Action::Raw { writes, .. } => *writes,
         _ => 0,
     }
@@ -1213,6 +1249,7 @@ pub fn values_in(action: &Action) -> impl Iterator<Item = &Value> {
             Target::Place(_) => (None, None, arguments),
             Target::Value(value) => (Some(value), None, arguments),
         },
+        Action::Do { values, .. } => (None, None, values),
         Action::Pop(_) | Action::Raw { .. } => (None, None, &[]),
     };
     one.into_iter().chain(two).chain(more)

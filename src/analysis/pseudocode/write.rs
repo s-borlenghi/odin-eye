@@ -467,6 +467,21 @@ impl<'a> Writer<'a> {
                 )
             }
             Action::Jump(value) => format!("let target = {};", self.text(value)),
+            Action::Do {
+                name,
+                size,
+                values,
+                result,
+            } => {
+                let values: Vec<String> = values.iter().map(|value| self.text(value)).collect();
+                let kind = match size {
+                    0 => String::new(),
+                    _ => format!("::<{}>", unsigned(*size)),
+                };
+                let result = result.map(|place| format!("{} = ", register_name(place, *size)));
+                let result = result.unwrap_or_default();
+                format!("{result}{name}{kind}({});", values.join(", "))
+            }
             Action::Raw { text, .. } => format!("asm!({text:?});"),
         }
     }
