@@ -629,6 +629,9 @@ impl Flow<'_> {
                         size,
                     } if !self.is_64_bit => {
                         if let Some(distance) = mover.distance(there) {
+                            // As with `push`: the old value cannot be read there again.
+                            let is_lost = reads_place(value, Some(there));
+                            let value = (!is_lost).then_some(value);
                             mover.pushes.write(place, distance, *size, value);
                         }
                     }
@@ -1016,23 +1019,24 @@ impl Flow<'_> {
     /// The places on the stack that something looks at, or whose address is taken. Sorted.
     pub fn find_looked_at(&self) -> Vec<(i64, i64)> {
         let mut looked_at = Vec::new();
+        let mut known = self.find_known();
         for &block in self.order {
+            let known = &mut known[block];
             let block = &self.blocks[block];
             for step in &block.steps {
                 if let Action::Write { place, value, .. } = &step.action {
-                    look(value, &mut looked_at);
+                    look(value, known, &mut looked_at);
                     if !matches!(place, Value::Stack(_)) {
-                        look(place, &mut looked_at);
+                        look(place, known, &mut looked_at);
                     }
-                    continue;
+                } else if !matches!(step.action, Action::Set(Variable::Register(RSP), _)) {
+                    // Where the top of the stack is says nothing about what stands there.
+                    values_in(&step.action).for_each(|value| look(value, known, &mut looked_at));
                 }
-                // Where the top of the stack is says nothing about what stands there.
-                if !matches!(step.action, Action::Set(Variable::Register(RSP), _)) {
-                    values_in(&step.action).for_each(|value| look(value, &mut looked_at));
-                }
+                self.follow_known(known, &step.action);
             }
             if let Some(question) = &block.question {
-                look(question, &mut looked_at);
+                look(question, known, &mut looked_at);
             }
         }
         looked_at.sort_unstable();
@@ -1340,14 +1344,26 @@ pub fn is_looked_at(places: &[(i64, i64)], slot: i64, size: i64) -> bool {
     near.any(|&(place, size)| place + size > slot)
 }
 
-/// Collects the places on the stack in a value, with the size that is looked at.
-fn look(value: &Value, places: &mut Vec<(i64, i64)>) {
-    value.each(&mut |part| match part {
-        Value::Read { size, place } => {
-            if let Value::Stack(slot) = **place {
-                places.push((slot, (*size).into()));
-            }
+/// Collects the places on the stack in a value, with the size that is looked at. Another register
+/// can hold the address of such a place.
+fn look(value: &Value, known: &Known, places: &mut Vec<(i64, i64)>) {
+    let on_stack = |variable| match variable {
+        Variable::Register(RSP) | Variable::Flag(_) => None,
+        Variable::Register(place) => {
+            let value = known.get(usize::from(place))?.as_ref()?;
+            matches!(value, Value::Stack(_)).then(|| value.clone())
         }
+    };
+    value.each(&mut |part| match part {
+        Value::Read { size, place } => match &**place {
+            Value::Stack(slot) => places.push((*slot, (*size).into())),
+            place if registers_in(place) != 0 => {
+                if let Value::Stack(slot) = place.clone().replace(&on_stack) {
+                    places.push((slot, (*size).into()));
+                }
+            }
+            _ => {}
+        },
         Value::Stack(slot) => places.push((*slot, 1)),
         _ => {}
     });

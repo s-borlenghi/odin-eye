@@ -73,13 +73,14 @@ impl Pushes {
     }
 
     /// A step writes to a place above the top. Numbers with a fraction are pushed like this.
-    pub fn write(&mut self, step: usize, distance: i64, size: u8, value: &Value) {
+    /// Without a value, only the place itself tells what stands there.
+    pub fn write(&mut self, step: usize, distance: i64, size: u8, value: Option<&Value>) {
         let place = self.depth + distance;
         let pushed = self.list.iter_mut().find(|pushed| pushed.depth == place);
         match (pushed, size) {
             (Some(pushed), 4) => {
-                let is_lasting = registers_in(value) >> RSP & 1 == 0;
-                pushed.value = is_lasting.then(|| value.clone());
+                let is_lasting = |value: &&Value| registers_in(value) >> RSP & 1 == 0;
+                pushed.value = value.filter(is_lasting).cloned();
                 pushed.steps.push(step);
                 pushed.is_saved = false;
             }
