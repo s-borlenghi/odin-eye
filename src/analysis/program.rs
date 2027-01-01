@@ -2,12 +2,16 @@
 
 use std::collections::HashMap;
 
+use iced_x86::Mnemonic;
+
 use super::code::{Code, is_readable, read_code};
+use super::listing::instruction_at;
 use super::start::find_main;
 use super::texts::{MOST_TEXTS, Text, find_texts, text_at};
 use crate::pe::{
-    Error, Export, Function, Header, Layout, Library, Section, Signature, has_real_time,
-    read_delayed_imports, read_exports, read_imports, read_sections, read_signature,
+    Error, Export, Function, Header, Layout, Library, LoadConfig, Section, Signature,
+    has_real_time, read_delayed_imports, read_exports, read_imports, read_load_config,
+    read_sections, read_signature,
 };
 
 pub struct Program {
@@ -24,6 +28,8 @@ pub struct Program {
     pub signature: Option<Signature>,
     pub texts: Vec<Text>,
     pub code: Code,
+    /// Places that belong to the protection of Windows and not to the program.
+    pub load_config: LoadConfig,
     /// Where the code of the author starts, if that is certain. The start address of the header
     /// leads to code of the compiler.
     pub main: Option<u32>,
@@ -63,7 +69,15 @@ impl Program {
             problems.push("Only code for Intel and AMD processors can be shown.".to_string());
         }
 
-        let code = read_code(&bytes, &header, &sections, &layout, &exports);
+        let load_config = read_load_config(&bytes, &header, &layout);
+        let code = read_code(
+            &bytes,
+            &header,
+            &sections,
+            &layout,
+            &exports,
+            &load_config.functions,
+        );
         let texts = find_texts(&bytes, |text| {
             let address = layout.address_of(text.position);
             address.is_none_or(|address| !code.has_instructions(address, text.size()))
@@ -82,6 +96,7 @@ impl Program {
             imports,
             exports,
             code,
+            load_config,
             main: None,
             problems,
             names: HashMap::new(),
@@ -100,6 +115,27 @@ impl Program {
 
     fn find_names(&self) -> HashMap<u32, String> {
         let mut names = HashMap::new();
+        // The names that Microsoft uses for the parts of the protection.
+        for &address in &self.load_config.checks {
+            names.insert(address, "__guard_check_icall_fptr".to_string());
+        }
+        for &address in &self.load_config.dispatches {
+            names.insert(address, "__guard_dispatch_icall_fptr".to_string());
+        }
+        if let Some(cookie) = self.load_config.cookie {
+            names.insert(cookie, "__security_cookie".to_string());
+            for reference in self.code.references_to(cookie) {
+                let function = self.code.function_at(reference.from);
+                // Only one function starts by comparing with it. The others copy it.
+                if function.is_some_and(|function| function.start == reference.from)
+                    && instruction_at(self, reference.from)
+                        .is_some_and(|instruction| instruction.mnemonic() == Mnemonic::Cmp)
+                {
+                    let name = "__security_check_cookie".to_string();
+                    names.insert(reference.from, name);
+                }
+            }
+        }
         for library in &self.imports {
             for (place, function) in library.functions.iter().enumerate() {
                 let name = match function {

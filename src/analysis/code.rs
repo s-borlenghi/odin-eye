@@ -199,6 +199,7 @@ pub fn read_code(
     sections: &[Section],
     layout: &Layout,
     exports: &[Export],
+    used_functions: &[u32],
 ) -> Code {
     if !is_readable(header) {
         return Code::default();
@@ -226,6 +227,11 @@ pub fn read_code(
     }
     for export in exports.iter().filter(|export| export.forward.is_none()) {
         reader.open.push(export.address);
+    }
+    for &address in used_functions {
+        if !reader.is_inside_table(address) && find_range(&reader.ranges, address).is_some() {
+            reader.open.push(address);
+        }
     }
     for place in read_relocations(bytes, header, layout) {
         reader.note_address_in_data(place);
@@ -889,6 +895,13 @@ impl<'a> Reader<'a> {
                 self.open.push(to);
             }
         }
+    }
+
+    /// Whether it is in a function of the table, but not at its start. O(log n).
+    fn is_inside_table(&self, address: u32) -> bool {
+        let after = self.table.partition_point(|f| f.start < address);
+        let before = self.table[..after].last();
+        before.is_some_and(|function| address < function.end) && !self.known.contains(&address)
     }
 
     /// A place outside of the code that holds an address, for example in a list of functions.

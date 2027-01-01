@@ -31,6 +31,7 @@ const FUNCTION_TABLE: usize = 3;
 const SIGNATURE: usize = 4;
 const RELOCATIONS: usize = 5;
 const DEBUG: usize = 6;
+const LOAD_CONFIG: usize = 10;
 const DELAYED_IMPORTS: usize = 13;
 const DOTNET: usize = 14;
 const DIRECTORY_SIZE: usize = 8;
@@ -61,6 +62,8 @@ pub struct Header {
     pub relocations: Option<Directory>,
     /// What the compiler left for its debugger.
     pub debug: Option<Directory>,
+    /// How Windows protects the program while it runs.
+    pub load_config: Option<Directory>,
     /// Present if the program is made for .NET; then the machine code is only a small starter.
     pub dotnet: Option<Directory>,
 }
@@ -117,6 +120,7 @@ impl Header {
             signature: directory(SIGNATURE)?,
             relocations: directory(RELOCATIONS)?,
             debug: directory(DEBUG)?,
+            load_config: directory(LOAD_CONFIG)?,
             dotnet: directory(DOTNET)?,
             kind,
         })
