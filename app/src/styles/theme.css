@@ -43,7 +43,7 @@ body {
   background: radial-gradient(120% 90% at 100% 100%, #7b208f66, transparent 65%),
     linear-gradient(160deg, var(--page), #2a0f4d);
 }
-button, input, select, textarea { font: inherit; margin: 0; }
+button, input, select { font: inherit; margin: 0; }
 h1, h2, h3, p, ul, dl, dd { margin: 0; padding: 0; }
 ul { list-style: none; }
 h1, h2, h3, button { font-family: var(--heading); letter-spacing: .02em; }
@@ -75,11 +75,10 @@ button.big { height: 44px; padding: 0 28px; justify-self: start; font-size: 1.1r
 button.link { height: auto; padding: 0; border: 0; background: none; color: var(--yellow); font: inherit; }
 button.link:hover:not(:disabled) { background: none; text-decoration: underline; }
 
-input, select, textarea {
+input, select {
   width: 100%; height: var(--control); padding: 0 11px; color: inherit; background: var(--well);
   border: 1px solid var(--line); border-radius: var(--round);
 }
 input::placeholder { color: #a78bbb; }
-textarea { height: auto; padding: 10px 12px; resize: vertical; font: 12.5px/1.5 var(--mono); }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

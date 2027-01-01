@@ -3,7 +3,7 @@ import { t } from '../languages/index.ts';
 import { useWorkspace } from '../workspace.ts';
 
 export function WelcomePage() {
-  const { recent, busy, chooseFile, openPath, show } = useWorkspace();
+  const { recent, busy, chooseFile, openPath } = useWorkspace();
   return (
     <div className="welcome">
       <Card title={t('Open a program')}>
@@ -25,12 +25,6 @@ export function WelcomePage() {
           </ul>
         </Card>
       )}
-      <Card title={t('New to reverse engineering?')}
-        action={<button onClick={() => show({ page: 'guide' })}>{t('Open the guide')}</button>}>
-        <p className="muted">
-          {t('Short lessons that you try on a real program, with or without AI. You need no experience.')}
-        </p>
-      </Card>
       <Card title={t('Studying malware')}>
         <p className="muted">
           {t('Keep harmful files in a virtual machine that has no access to your own files or network, even though odin-eye does not run them. One wrong double click is enough.')}

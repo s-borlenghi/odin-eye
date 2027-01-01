@@ -44,22 +44,18 @@ To check your download first, compare its SHA-256 fingerprint with `SHA256SUMS.t
 
 ## Features
 
-| | |
-|---|---|
-| ![The overview of a program](docs/images/overview.webp) | ![The graph of a function](docs/images/graph.webp) |
-| **Overview:** what the file is, and what is unusual about it | **Graph:** the decisions and loops of a function |
-| ![A lesson of the guide](docs/images/guide.webp) | ![A search for bytes](app/public/guide/search.webp) |
-| **Guide:** lessons with pictures, inside the app | **Search:** bytes, texts and numbers in the whole file |
+| | | |
+|---|---|---|
+| ![The overview of a program](docs/images/overview.webp) | ![The graph of a function](docs/images/graph.webp) | ![A search for bytes](docs/images/search.webp) |
+| **Overview:** what the file is, and what is unusual about it | **Graph:** the decisions and loops of a function | **Search:** bytes, texts and numbers in the whole file |
 
-- **Three views of each function:** machine code as a list, a graph, or simple Rust code. The Rust view follows fixed rules and needs no AI.
+- **Three views of each function:** machine code as a list, a graph, or simple Rust code. The Rust view follows fixed rules.
 - **Find your way:** see who uses each function, text and import, follow calls, and go back.
 - **Signs:** unusual things that are worth a closer look, each with an explanation.
 - **Signature:** who signed the file, as the file says it, and a warning if the signature was made for another file.
 - **Search:** bytes with unknown parts (`48 8B ?? 0?`), texts and numbers.
 - **Notes:** your own names and comments. They are stored apart from the file, which is never changed.
-- **Guide:** fifteen short lessons for beginners. They explain the app, its signs and reverse engineering, with an exercise in Notepad.
 - **Six languages:** English, Italian, Spanish, French, German and Simplified Chinese. The app starts in the language of your computer, and you can change it at the top right. The command line is in English.
-- **Questions for an AI (optional):** Odin Eye writes a question about a function or the whole program, with all the facts. You copy it into an AI that you already use, such as Claude or ChatGPT. No API key is needed.
 
 <details>
 <summary><b>Keyboard shortcuts</b></summary>
@@ -78,8 +74,7 @@ To check your download first, compare its SHA-256 fingerprint with `SHA256SUMS.t
 
 ## Privacy and security
 
-- **Files stay on your computer.** Odin Eye sends nothing. It has no account, no API key and no connection to an AI.
-- **You decide what an AI sees.** The app only writes a question. You read it, change it if you want, and copy it. The name and folder of the file are not added. What you paste into an online AI leaves your computer, and the rules of that company apply.
+- **Files stay on your computer.** Odin Eye sends nothing. It has no account.
 - **Study malware in a virtual machine** that has no access to your files and network. Odin Eye does not run the file, but one wrong double click does.
 
 ## Command line

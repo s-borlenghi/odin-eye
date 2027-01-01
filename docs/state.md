@@ -23,7 +23,6 @@ Goal: publish the app for Windows, macOS and Linux.
 - 14,298 damaged copies of 802 small Windows files were read completely, with all views. None crashed the tool.
 - The graph of an invented function with 800 blocks is drawn. Before, about 600 could empty the window.
 - The fixes for lists and translations were tried in the real app, in Italian.
-- The page that writes questions for an AI was tried in the real app. An answer of an AI to such a question has not been checked.
 
 ## Checked on 2026-12-31
 - The exports of 6 Windows libraries were the same as those of Microsoft's `dumpbin`. The imports of 8 files were checked with an earlier version.
@@ -31,7 +30,7 @@ Goal: publish the app for Windows, macOS and Linux.
 - The Rust view wrote 3.6 million functions from 3,785 Windows files. Nothing crashed, and the slowest one took 0.1 s.
 - 12,500 damaged copies of Windows files were read completely. None crashed the tool.
 - The app was driven through all pages with a real file and a file of 383 MB.
-- Every page and lesson was opened in all six languages, in a small and a big window. No text is cut off by mistake.
+- Every page was opened in all six languages, in a small and a big window. No text is cut off by mistake.
 
 ## Ideas, not decided
 - Rust view: types, names for values instead of registers, calculations with decimal numbers.

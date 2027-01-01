@@ -67,14 +67,13 @@ export const MESSAGES = [
 ];
 /** Messages that are always the same, of the Rust part and of `lib/`. */
 export const FIXED_MESSAGES = [
-  'The text could not be copied.', 'No file is open.', 'The file is bigger than 1 GB.', 'Only code for Intel and AMD processors can be shown.',
+  'No file is open.', 'The file is bigger than 1 GB.', 'Only code for Intel and AMD processors can be shown.',
   'it is empty', 'it is a web page; the download probably failed or was blocked',
   'it is an archive; the program may be inside of it', 'it is an installer package (.msi) or an old Office document',
   'it is a program for Linux', 'it is a program for macOS', 'it is a PDF document', 'it is a picture',
   'not a program file (it does not start with MZ)', 'there is no PE header where the file says it is',
   'the file ends too early', 'the file is bigger than 4 GB', 'a list in the file is too long to be real',
   'a name in the file does not end', 'there is nothing to search for', 'this is not a number of that size',
-  'There is no function here.', 'Open a function first.',
 ];
 const PATTERNS = MESSAGES.map((text) => ({
   text,

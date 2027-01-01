@@ -13,7 +13,7 @@ type Props = {
 
 /** The panel beside the code: who uses what. */
 export function Details({ code, subject, onRename }: Props) {
-  const { full, goTo, version, report, show } = useWorkspace();
+  const { full, goTo, version, report } = useWorkspace();
   const [references, setReferences] = useState<{ total: number; rows: Reference[] }>();
 
   useEffect(() => {
@@ -30,7 +30,6 @@ export function Details({ code, subject, onRename }: Props) {
         <p className="muted">{full(code.start)} · {size(code.end - code.start)} · {t('{count} lines', { count: count(code.lines.length) })}</p>
         <div className="buttons">
           <button onClick={onRename}>{t('Rename')}</button>
-          <button className="main" onClick={() => show({ page: 'assistant' })}>{t('Ask AI')}</button>
         </div>
       </section>
       <section>

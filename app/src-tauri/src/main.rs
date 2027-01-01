@@ -3,7 +3,6 @@
 // No extra console window behind the app.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-mod assistant;
 mod commands;
 mod lists;
 mod notes;
@@ -29,7 +28,6 @@ fn main() {
             commands::set_name,
             commands::set_comment,
             commands::open_site,
-            assistant::write_prompt,
         ])
         .run(tauri::generate_context!())
         .expect("the window could not be opened");

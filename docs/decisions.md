@@ -5,6 +5,7 @@ Newest first. `/design` adds a line after each decision.
 ## Decided
 | Date | Decision | Reason |
 |---|---|---|
+| 2027-01-01 | The guide and the questions for an AI are removed from the app | The engineer wants it. This replaces the decisions below about the guide and about questions for an AI |
 | 2027-01-01 | `sha2` in the library too | It shows whether a signature was made for another file. The app already had it. It is not enough to prove the signer |
 | 2027-01-01 | The signer is shown, but the signature is not checked, and the app says so | A real check needs cryptography and the list of trusted companies of each system: new dependencies. Without the warning, a copied signature would look like a proof |
 | 2027-01-01 | The command line writes JSON with a few functions of its own | It is little code, so no dependency is needed |

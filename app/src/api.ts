@@ -43,8 +43,6 @@ export type SearchKind =
   'bytes' | 'text' | 'wide' | 'int8' | 'int16' | 'int32' | 'int64' | 'float' | 'double';
 export type Hit = { position: number; address: number | null; name: string; bytes: string; isCode: boolean };
 
-export type Task = 'explain' | 'name' | 'rust' | 'program';
-
 export const api = {
   openFile: (path: string) => invoke<Overview>('open_file', { path }),
   findRows: (list: ListName, query: string, order: Order, backwards: boolean) =>
@@ -60,8 +58,6 @@ export const api = {
     invoke<{ rows: Hit[]; isCut: boolean }>('search', { kind, query }),
   setName: (address: number, name: string) => invoke<void>('set_name', { address, name }),
   setComment: (address: number, comment: string) => invoke<void>('set_comment', { address, comment }),
-  writePrompt: (task: Task, address: number | null) =>
-    invoke<string>('write_prompt', { task, address }),
   /** Opens one of two fixed web pages in the browser. */
   openSite: (site: 'project' | 'author') => invoke<void>('open_site', { site }),
 };

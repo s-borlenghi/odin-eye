@@ -13,7 +13,7 @@ export function RustCode({ code, lines, selected, onSelect, onFollow }: Props) {
   const instructions = new Map(code.lines.map((line) => [line.address, line]));
   return <>
     <p className="rule-hint muted">
-      {t('Made by fixed rules, without AI. Variables are still registers (rax, ecx) or places on the stack (local_18), and the arguments of calls are guesses. The list shows the exact code.')}
+      {t('Made by fixed rules. Variables are still registers (rax, ecx) or places on the stack (local_18), and the arguments of calls are guesses. The list shows the exact code.')}
     </p>
     <LongList label="Rust" count={lines.length} rowHeight={22} target={selected} resetKey={code.start}
       row={(place) => {

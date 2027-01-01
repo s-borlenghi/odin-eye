@@ -40,7 +40,7 @@ After that every question is a binary search. The listing, the graph and the Rus
 
 ## How the Rust view is made
 
-`src/analysis/pseudocode/` works in steps, by fixed rules and without AI:
+`src/analysis/pseudocode/` works in steps, by fixed rules:
 
 1. `lift.rs` turns each instruction into simple steps, such as "`eax` becomes `ecx + 4`". What it does not know stays visible as machine code.
 2. `flow.rs` puts calculations together and removes what nobody uses. `value.rs` does the arithmetic.
@@ -64,7 +64,6 @@ A test runs random code before and after step 2 and checks that both do the same
 | Add a text to a page | Write `t('The English text')`, and add it to each language file. `npm test` says what is missing |
 | Add a language | Add it to `LANGUAGES` and `FILES` in `languages/index.ts`, draw its flag in `components/Flag.tsx`, and translate a copy of `it.json` |
 | Add a question to the Rust side | Write it in `commands.rs`, name it in `main.rs`, and add it to `api.ts` |
-| Add a lesson | Add it to `app/src/guide/lessons.ts`. Its pictures belong in `app/public/guide/` |
 | Read another file format | It becomes a module beside `src/pe`. Write the decision into `docs/decisions.md` first |
 
 ## How it is tested
