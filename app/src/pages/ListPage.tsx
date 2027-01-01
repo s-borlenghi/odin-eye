@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react';
 import { api, type Reference, type Row } from '../api.ts';
+import { CopyDialog } from '../components/CopyDialog.tsx';
 import { CutNote } from '../components/Details.tsx';
 import { RowList } from '../components/RowList.tsx';
+import { useKept } from '../kept.ts';
 import { t } from '../languages/index.ts';
+import { rowFacts, SHOWN_USES, type Use } from '../lib/ask.ts';
 import { count, kindOfUse } from '../lib/format.ts';
 import { useProgram } from '../workspace.ts';
 
@@ -19,9 +22,21 @@ const detailOf = (list: Props['list'], row: Row) => (list === 'texts' && row.det
 
 /** Texts, imports or exports, and beside them who uses the chosen one. */
 export function ListPage({ list }: Props) {
-  const { full, goTo } = useProgram();
-  const [chosen, setChosen] = useState<Row>();
+  const { overview, full, goTo, report } = useProgram();
+  const [chosen, setChosen] = useKept<Row | undefined>(`${list} chosen`, undefined);
+  const [facts, setFacts] = useState<string>();
   const { title, detail, hint } = TITLES[list];
+
+  const copy = async (row: Row, address: number) => {
+    try {
+      const references = await api.readReferences(address);
+      const uses: Use[] = await Promise.all(references.rows.slice(0, SHOWN_USES).map(async (reference) => (
+        { reference, code: await api.readFunction(reference.from) }
+      )));
+      setFacts(rowFacts(overview.machine, list, row, references, uses, full));
+    } catch (reason) { report(reason); }
+  };
+
   return (
     <div className="list-page">
       <div className="card fill">
@@ -45,10 +60,15 @@ export function ListPage({ list }: Props) {
             <p className="muted">{full(chosen.address)}{chosen.detail && ` · ${detailOf(list, chosen)}`}</p>
             <div className="buttons">
               <button className="main" onClick={() => void goTo(chosen.address!)}>{t('Go there')}</button>
+              <button onClick={() => void copy(chosen, chosen.address!)}>{t('Copy for an AI')}</button>
             </div>
           </section>
           <Uses address={chosen.address} />
         </div>
+      )}
+      {facts !== undefined && (
+        <CopyDialog parts={[{ title: t(title), facts }]} onClose={() => setFacts(undefined)}
+          questions={[{ question: list, title: t('Explain it') }, { question: null, title: t('Only the facts') }]} />
       )}
     </div>
   );

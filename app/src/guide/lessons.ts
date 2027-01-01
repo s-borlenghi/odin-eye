@@ -10,7 +10,7 @@ export type Part =
   | { kind: 'code'; text: string }
   | { kind: 'table'; rows: [string, string][] }
   /** A picture from `public/guide`. The numbers in it belong to the points. */
-  | { kind: 'image'; name: string; alt: string; points: string[] }
+  | { kind: 'image'; name: string; size: [width: number, height: number]; alt: string; points: string[] }
   | { kind: 'warning'; text: string }
   | { kind: 'try'; text: string; to: Try[] }
   | { kind: 'question'; question: string; answer: string };
@@ -42,7 +42,7 @@ export const LESSONS: Lesson[] = [
     title: 'Find your way in this app',
     goal: 'Know what each page is for, and how to move between them.',
     parts: [
-      { kind: 'image', name: 'app', alt: 'The window with a file open', points: [
+      { kind: 'image', name: 'app', size: [1360, 860], alt: 'The window with a file open', points: [
         'The menu. Each page shows the same file in another way.',
         'Back and forward, as in a web browser. You can always return to where you were.',
         'Go to an address or a name, from every page.',
@@ -50,6 +50,7 @@ export const LESSONS: Lesson[] = [
         'The language of the app.',
       ] },
       { kind: 'table', rows: [
+        ['Home', 'Open a file, or one of your recent files.'],
         ['Overview', 'What the file is, and what is unusual about it. Start here.'],
         ['Texts', 'Messages, file names and web addresses in the file.'],
         ['Imports', 'The functions that the program uses from Windows and other libraries.'],
@@ -84,7 +85,7 @@ export const LESSONS: Lesson[] = [
         ['.data', 'Data that changes while the program runs.'],
         ['.rsrc', 'Pictures, menus and dialogs.'],
       ] },
-      { kind: 'image', name: 'overview', alt: 'The overview of notepad', points: [
+      { kind: 'image', name: 'overview', size: [1164, 786], alt: 'The overview of notepad', points: [
         'What kind of program it is, and how big.',
         'The SHA-256: the fingerprint of this file.',
         'The signs: what is worth a closer look, and why.',
@@ -100,7 +101,7 @@ export const LESSONS: Lesson[] = [
     goal: 'Judge a sign without fear, and know what to do next.',
     parts: [
       { kind: 'text', text: 'The overview lists signs: things in the file that can matter. Most of them come from the imports, because a program needs certain Windows functions for certain things. A sign says what the program could do, not what it does, and never that it is harmful.' },
-      { kind: 'image', name: 'signs', alt: 'The signs of notepad', points: [
+      { kind: 'image', name: 'signs', size: [1164, 470], alt: 'The signs of notepad', points: [
         'How much attention it needs.',
         'What the program could do, and why that matters.',
         'The proof: the functions or sections that were found.',
@@ -136,7 +137,7 @@ export const LESSONS: Lesson[] = [
         'Imports are functions that the program asks Windows for. A program can do hardly anything without them: to write a file it needs WriteFile, to use the internet it needs functions from ws2_32.dll or winhttp.dll.',
       ] },
       { kind: 'text', text: 'Choose a text or an import. At the right you see "Used by": every place in the code that refers to it. Press one of them, and you stand in the function that you looked for.' },
-      { kind: 'image', name: 'imports', alt: 'The list of imports, filtered', points: [
+      { kind: 'image', name: 'imports', size: [1164, 430], alt: 'The list of imports, filtered', points: [
         'Type a part of the name to filter the list.',
         'Choose the function.',
         'These places in the code use it. Press one to go there.',
@@ -165,7 +166,7 @@ export const LESSONS: Lesson[] = [
         ['ret', 'Go back to the function that called.'],
       ] },
       { kind: 'text', text: 'Numbers with 0x are hexadecimal: 0x10 is 16, and 0xff is 255.' },
-      { kind: 'image', name: 'list', alt: 'The machine code of a function as a list', points: [
+      { kind: 'image', name: 'list', size: [1110, 640], alt: 'The machine code of a function as a list', points: [
         'The address of each instruction, and its bytes.',
         'The instruction itself.',
         'The name of the function that is called. Press it to go there.',
@@ -205,7 +206,7 @@ export const LESSONS: Lesson[] = [
         'A dashed arrow goes back up. This is a loop.',
         'Many small blocks in a chain are often checks: each one can end the function with an error.',
       ] },
-      { kind: 'image', name: 'graph', alt: 'The same function as a graph', points: [
+      { kind: 'image', name: 'graph', size: [1110, 780], alt: 'The same function as a graph', points: [
         'Choose the graph here, or press the space key.',
         'A block. It ends where the code can go two ways.',
         'Follow the arrows: green if the condition is true, red if not.',
@@ -222,7 +223,7 @@ export const LESSONS: Lesson[] = [
     parts: [
       { kind: 'text', text: 'The Rust view writes the function in a form that is easier to read. odin-eye does this itself, with fixed rules. It puts calculations together, turns jumps into if and loop, and removes what nobody uses.' },
       { kind: 'code', text: 'if eax != 0 {\n    local_20 = ebx;\n}\nreturn RegSetValueExW(rcx, rdx, 0, 4, &arg_18, 4);' },
-      { kind: 'image', name: 'rust', alt: 'The same function as Rust', points: [
+      { kind: 'image', name: 'rust', size: [1110, 640], alt: 'The same function as Rust', points: [
         'Choose Rust here.',
         'A call with its arguments. Compare it with the documentation of the function.',
         'A decision: the lines inside only run if the condition is true.',
@@ -258,7 +259,7 @@ export const LESSONS: Lesson[] = [
         'Name small functions first. The big ones that use them then nearly explain themselves.',
         'If you are not sure, say so in the name: maybe_decrypt.',
       ] },
-      { kind: 'image', name: 'name', alt: 'A function gets a new name', points: [
+      { kind: 'image', name: 'name', size: [1110, 640], alt: 'A function gets a new name', points: [
         'Press n, or Rename at the right.',
         'Write what the function does, then save.',
       ] },
@@ -279,7 +280,7 @@ export const LESSONS: Lesson[] = [
         ['0F 31', 'The instruction rdtsc, which reads a clock. Some malware uses it to notice that somebody watches it.'],
       ] },
       { kind: 'text', text: 'Short patterns also appear by chance. Two bytes prove nothing: look at the place where they were found.' },
-      { kind: 'image', name: 'search', alt: 'The search for bytes', points: [
+      { kind: 'image', name: 'search', size: [1164, 430], alt: 'The search for bytes', points: [
         'What you search for: bytes, a text or a number.',
         'The pattern.',
         'Each place where it was found. Press it to go there.',
@@ -296,7 +297,7 @@ export const LESSONS: Lesson[] = [
       { kind: 'text', text: 'Reading shows what a program can do. A debugger runs the program and stops it where you want. Then you see the real values in the registers and in memory.' },
       { kind: 'text', text: 'odin-eye has no debugger, on purpose: it never runs a file. For this step people use another program, for example x64dbg, which is free. Find the interesting place here first. Then you only have to look at that one place while the program runs.' },
       { kind: 'warning', text: 'In a debugger, the program really runs. Do this with malware only in a virtual machine without network and without your files.' },
-      { kind: 'image', name: 'address', alt: 'The address of an instruction', points: [
+      { kind: 'image', name: 'address', size: [700, 560], alt: 'The address of an instruction', points: [
         'Select the instruction where you want to stop. Its address stands at the left.',
         'The name of the function starts with the same address.',
       ] },

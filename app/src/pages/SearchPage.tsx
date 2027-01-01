@@ -57,7 +57,7 @@ export function SearchPage() {
       {found && found.rows.length > 0 && (
         <div className="row-list hits">
           <div className="row head"><span>{t('In the file')}</span><span>{t('Address')}</span><span>{t('Where')}</span><span>{t('Bytes')}</span></div>
-          <LongList label="Places" count={found.rows.length} rowHeight={28} resetKey={found} row={(place) => {
+          <LongList label="Places" name="hits" count={found.rows.length} rowHeight={28} resetKey={found} row={(place) => {
             const hit = found.rows[place]!;
             return (
               <button key={place} className="row" role="listitem" onClick={() => open(hit)}>

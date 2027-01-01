@@ -1,6 +1,7 @@
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { api, type FunctionView, type RustLine } from '../api.ts';
 import { AskDialog } from '../components/AskDialog.tsx';
+import { CopyDialog } from '../components/CopyDialog.tsx';
 import { Details } from '../components/Details.tsx';
 import { Graph } from '../components/Graph.tsx';
 import { LineHelp } from '../components/LineHelp.tsx';
@@ -8,20 +9,33 @@ import { Listing } from '../components/Listing.tsx';
 import { RowList } from '../components/RowList.tsx';
 import { RustCode } from '../components/RustCode.tsx';
 import { t } from '../languages/index.ts';
-import { hex } from '../lib/format.ts';
+import { functionFacts, lineText, partFacts, type Question, rustText } from '../lib/ask.ts';
+import { count, hex } from '../lib/format.ts';
+import { rangeOf } from '../lib/range.ts';
+import { copyText, isShortcut } from '../lib/system.ts';
 import { type CodeStyle, useProgram } from '../workspace.ts';
 
 type Editing = { what: 'name' | 'comment'; address: number; value: string };
 
 const STYLES: [CodeStyle, string][] = [['list', 'List'], ['graph', 'Graph'], ['rust', 'Rust']];
 
+const QUESTIONS: { question: Question | null; title: string }[] = [
+  { question: 'explain', title: 'Explain it' },
+  { question: 'name', title: 'Suggest a name' },
+  { question: 'rust', title: 'Write it as Rust' },
+  { question: null, title: 'Only the code' },
+];
+
 export function CodePage() {
-  const { view, version, report, show, goTo, full, setName, setComment, codeStyle, setCodeStyle } = useProgram();
+  const { overview, markPlace, say, view, version, report, show, goTo, full, setName, setComment, codeStyle, setCodeStyle } = useProgram();
   const [code, setCode] = useState<FunctionView | null>();
   const [selected, setSelected] = useState(0);
   const [rust, setRust] = useState<RustLine[] | null>();
   // A line of the Rust view that was chosen there. Many lines only give order and belong to no instruction.
   const [picked, setPicked] = useState<number>();
+  // The other end, if several lines are chosen.
+  const [anchor, setAnchor] = useState<number>();
+  const [isCopying, setIsCopying] = useState(false);
   const [editing, setEditing] = useState<Editing>();
   const area = useRef<HTMLDivElement>(null);
   const { address } = view;
@@ -37,6 +51,7 @@ export function CodePage() {
   useEffect(() => {
     setRust(undefined);
     setPicked(undefined);
+    setAnchor(undefined);
     if (!isRust || address === undefined) return undefined;
     let isOld = false;
     api.readRust(address).then((found) => { if (!isOld) setRust(found); }, report);
@@ -49,22 +64,48 @@ export function CodePage() {
     if (!code || address === undefined) return;
     const after = code.lines.findIndex((line) => line.address > address);
     setPicked(undefined);
+    setAnchor(undefined);
     setSelected(after < 0 ? code.lines.length - 1 : Math.max(0, after - 1));
     area.current?.focus();
-  }, [start, address]);
+  }, [start, view]);
 
   const follow = useCallback((target: number) => { void goTo(target); }, [goTo]);
   const line = code?.lines[selected];
+  useEffect(() => {
+    // While the next function is read, the old one is still here.
+    const isHere = code && line && address !== undefined && address >= code.start && address < code.end;
+    markPlace(isHere ? { from: address, address: line.address } : undefined);
+    return () => markPlace(undefined);
+  }, [code, line, address, markPlace]);
+
   const rustPlace = rust && line ? picked ?? Math.max(0, nearestLine(rust, line.address)) : -1;
   const rustLine = rust?.[rustPlace];
   /** Where the chosen line leads. A line that only gives order leads nowhere. */
   const target = rustLine?.address === null ? null : line?.target ?? null;
   /** In the other views the same instruction is chosen, or the last one before it. */
-  const pick = (place: number) => {
+  const pick = (place: number, more = false) => {
+    setAnchor(more ? anchor ?? rustPlace : undefined);
     setPicked(place);
     const address = rust?.slice(0, place + 1).findLast((line) => line.address !== null)?.address;
     const found = code?.lines.findIndex((line) => line.address === address) ?? -1;
     if (found >= 0) setSelected(found);
+  };
+
+  const select = (place: number, more = false) => {
+    setAnchor(more ? anchor ?? selected : undefined);
+    setSelected(place);
+  };
+
+  const range = rangeOf(anchor, rust ? rustPlace : selected);
+  const [first, last] = range;
+  const chosenLines = () => (rust
+    ? rust.slice(first, last + 1).map(rustText)
+    : (code?.lines.slice(first, last + 1) ?? []).map((line) => lineText(line, full)));
+  const copyLines = async () => {
+    try {
+      await copyText(chosenLines().join('\n'));
+      say(t('Copied'));
+    } catch (reason) { report(reason); }
   };
 
   const rename = (code: FunctionView) => (
@@ -72,19 +113,29 @@ export function CodePage() {
   );
 
   const onKey = (event: KeyboardEvent) => {
-    if (!code || !line || event.ctrlKey || event.altKey) return;
+    if (!code || !line || event.altKey) return;
+    if (isShortcut(event, 'c')) {
+      // Text that was marked with the mouse is copied by the browser.
+      const marked = getSelection();
+      if (marked && !marked.isCollapsed && area.current?.contains(marked.anchorNode)) return;
+      event.preventDefault();
+      void copyLines();
+      return;
+    }
+    if (event.ctrlKey || event.metaKey) return;
     const move = (by: number) => {
       if (rust) {
-        pick(Math.min(Math.max(rustPlace + by, 0), rust.length - 1));
+        pick(Math.min(Math.max(rustPlace + by, 0), rust.length - 1), event.shiftKey);
         return;
       }
-      setSelected(Math.min(Math.max(selected + by, 0), code.lines.length - 1));
+      select(Math.min(Math.max(selected + by, 0), code.lines.length - 1), event.shiftKey);
     };
     switch (event.key) {
       case 'ArrowDown': move(1); break;
       case 'ArrowUp': move(-1); break;
       case 'PageDown': move(25); break;
       case 'PageUp': move(-25); break;
+      case 'Escape': setAnchor(undefined); break;
       case 'Enter': if (target !== null) follow(target); break;
       case ' ': {
         const place = STYLES.findIndex(([style]) => style === codeStyle);
@@ -96,6 +147,16 @@ export function CodePage() {
       default: return;
     }
     event.preventDefault();
+  };
+
+  const copyParts = (code: FunctionView) => {
+    const all = { title: t('The whole function'), facts: functionFacts(overview.machine, code, rust ?? null, full) };
+    const lines = chosenLines();
+    const some = {
+      title: t('Chosen lines: {count}', { count: count(lines.length) }),
+      facts: partFacts(overview.machine, code, lines, !!rust),
+    };
+    return lines.length > 1 ? [some, all] : [all, some];
   };
 
   const subject = line && target !== null
@@ -122,13 +183,17 @@ export function CodePage() {
         {!code
           ? <p className="muted empty">{address === undefined ? t('Choose a function on the left.') : code === null ? t('There is no code here.') : ''}</p>
           : isRust
-            ? rust && <RustCode code={code} lines={rust} selected={rustPlace} onPick={pick} onFollow={follow} />
+            ? rust && <RustCode code={code} lines={rust} selected={rustPlace} range={range} onPick={pick} onFollow={follow} />
           : codeStyle === 'graph'
-            ? <Graph code={code} selected={selected} onSelect={setSelected} onFollow={follow} />
-            : <Listing code={code} selected={selected} onSelect={setSelected} onFollow={follow} />}
+            ? <Graph code={code} selected={selected} range={range} onSelect={select} onFollow={follow} />
+            : <Listing code={code} selected={selected} range={range} onSelect={select} onFollow={follow} />}
       </div>
-      {code && subject && <Details code={code} subject={subject} onRename={() => rename(code)}
+      {code && subject && <Details code={code} subject={subject} onRename={() => rename(code)} onCopy={() => setIsCopying(true)}
         help={rust && rustLine && <LineHelp lines={rust} line={rustLine} />} />}
+      {code && isCopying && (
+        <CopyDialog parts={copyParts(code)} questions={QUESTIONS.map(({ question, title }) => ({ question, title: t(title) }))}
+          onClose={() => { setIsCopying(false); area.current?.focus(); }} />
+      )}
       {editing && (
         <AskDialog title={editing.what === 'name' ? t('Name of the function') : t('Comment at {address}', { address: full(editing.address) })}
           hint={t('Leave it empty to remove it. The inspected file is not changed.')}

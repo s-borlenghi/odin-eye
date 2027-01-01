@@ -5,6 +5,8 @@ Newest first. `/design` adds a line after each decision.
 ## Decided
 | Date | Decision | Reason |
 |---|---|---|
+| 2027-01-01 | "Copy for an AI" in the code and the lists. There is no page for it, and the guide says nothing about it | The engineer wants to choose a part of the code or an import and paste it into an AI. The page writes the text itself, from what it already has |
+| 2027-01-01 | The installer for Windows asks: for everybody (`Program Files`) or for one user (`AppData\Local\Programs`). Notes and settings are in `AppData\Local\Odin Eye`, on Linux in `~/.local/share/odin-eye`, on macOS as before | The engineer wants the usual places of each system. This replaces the installer for one user |
 | 2027-01-01 | The Rust view explains the chosen line in simple words, by fixed rules and in all six languages | The engineer finds the Rust view hard to read. Fixed rules need no AI, send nothing, and always say the same about the same line |
 | 2027-01-01 | A list with the number of arguments of about 4,000 Windows functions is part of the library | Without it, the arguments of calls are only a guess, and the stack of 32-bit programs cannot be followed. It has only names and numbers, and no dependency is needed |
 | 2027-01-01 | Decimal numbers are compared exactly as the processor does it, even if that looks longer | After a comparison the processor also says "less" if one side is no number. Hiding that would be wrong |

@@ -29,7 +29,7 @@ It only reads files. **Nothing in them is ever run.**
 
    | Your computer | File | How to start |
    |---|---|---|
-   | Windows 10 or 11, 64-bit | `…-windows-setup.exe` | Run it. It needs no administrator rights |
+   | Windows 10 or 11, 64-bit | `…-windows-setup.exe` | Run it, and choose whether to install it for everybody or only for you |
    | Windows, without installation | `…-windows-portable.zip` | Unpack it and start `odin-eye-app.exe` |
    | Mac, macOS 13 or newer | `…-macos.dmg` | Open it and drag Odin Eye to Applications |
    | Linux, 64-bit | `…-linux.AppImage` | Allow it to run (`chmod +x`), then start it |
@@ -39,6 +39,8 @@ The files are not signed with a paid certificate, so your system may warn you th
 
 - **Windows:** choose **More info**, then **Run anyway**.
 - **macOS:** try to open the app once. Then open **System Settings > Privacy & Security** and choose **Open Anyway**.
+
+On Windows the app goes to `C:\Program Files\Odin Eye`, or to `AppData\Local\Programs\Odin Eye` if it is only for you. A version before 0.3 is replaced, and your notes stay.
 
 To check your download first, compare its SHA-256 fingerprint with `SHA256SUMS.txt` from the same release.
 
@@ -58,7 +60,8 @@ To check your download first, compare its SHA-256 fingerprint with `SHA256SUMS.t
 - **Signs:** unusual things that are worth a closer look, each with an explanation.
 - **Signature:** who signed the file, as the file says it, and a warning if the signature was made for another file.
 - **Search:** bytes with unknown parts (`48 8B ?? 0?`), texts and numbers.
-- **Notes:** your own names and comments. They are stored apart from the file, which is never changed.
+- **Notes:** your own names and comments. They are stored apart from the file, which is never changed: in `AppData\Local\Odin Eye` on Windows, `~/Library/Application Support/io.github.s-borlenghi.odin-eye` on macOS and `~/.local/share/odin-eye` on Linux.
+- **Copy for an AI (optional):** choose some lines, a function, an import or a text. Odin Eye writes a question with the facts about it, and you paste it into an AI that you already use, such as Claude or ChatGPT.
 - **Guide:** fourteen short lessons for beginners. They explain the app, its signs and reverse engineering, with an exercise in Notepad.
 - **Six languages:** English, Italian, Spanish, French, German and Simplified Chinese. The app starts in the language of your computer, and you can change it at the top right. The command line is in English.
 
@@ -70,9 +73,11 @@ To check your download first, compare its SHA-256 fingerprint with `SHA256SUMS.t
 | Ctrl+O | Open a file. You can also drop it on the window |
 | Ctrl+G | Go to an address or name |
 | Enter, or a double click | Follow |
-| Alt+Left, Alt+Right | Back and forward |
+| Alt+Left, Alt+Right, side buttons of the mouse | Back and forward |
 | Space | Switch between list, graph and Rust |
 | N, `;` | Name the function, comment the line |
+| Shift+arrow keys, Shift+click | Choose several lines |
+| Ctrl+C | Copy the chosen lines |
 | Ctrl+wheel | Zoom the graph |
 
 </details>
@@ -80,6 +85,7 @@ To check your download first, compare its SHA-256 fingerprint with `SHA256SUMS.t
 ## Privacy and security
 
 - **Files stay on your computer.** Odin Eye sends nothing. It has no account.
+- **You decide what an AI sees.** "Copy for an AI" only copies a text, which you can read and change first. The name and folder of the file are not added. What you paste into an online AI leaves your computer.
 - **Study malware in a virtual machine** that has no access to your files and network. Odin Eye does not run the file, but one wrong double click does.
 
 ## Command line

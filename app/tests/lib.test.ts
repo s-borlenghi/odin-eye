@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { buildDate, fullAddress, size } from '../src/lib/format.ts';
 import { type Box, layOut, toPath } from '../src/lib/graph.ts';
@@ -141,11 +141,16 @@ test('each lesson can be found, and damaged progress is no problem', () => {
   }
 });
 
-test('each picture of the guide exists', () => {
+test('each picture of the guide exists and has the size that the page expects', () => {
   const images = LESSONS.flatMap(({ parts }) => parts).filter((part) => part.kind === 'image');
   assert.ok(images.length > 0);
-  for (const { name } of images) {
-    assert.ok(existsSync(new URL(`../public/guide/${name}.webp`, import.meta.url)), name);
+  for (const { name, size } of images) {
+    const bytes = readFileSync(new URL(`../public/guide/${name}.webp`, import.meta.url));
+    // The page keeps free space of this size until a picture is read. WebP has two kinds of head.
+    const real = bytes.toString('latin1', 12, 16) === 'VP8X'
+      ? [bytes.readUIntLE(24, 3) + 1, bytes.readUIntLE(27, 3) + 1]
+      : [bytes.readUInt16LE(26) & 0x3fff, bytes.readUInt16LE(28) & 0x3fff];
+    assert.deepEqual(size, real, name);
   }
 });
 

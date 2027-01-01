@@ -1,19 +1,23 @@
 /** What all parts of the window share: the open file, where the user is, and problems. */
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { open } from '@tauri-apps/plugin-dialog';
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { api, type Overview } from './api.ts';
+import { forgetKept } from './kept.ts';
 import { currentLanguage, type Language, loadLanguage, storeLanguage, t } from './languages/index.ts';
 import { fullAddress } from './lib/format.ts';
 import { back, forward, type History, start, visit } from './lib/history.ts';
 import { readRecent, rememberRecent } from './recent.ts';
 
 export type PageName =
-  'overview' | 'code' | 'texts' | 'imports' | 'exports' | 'search' | 'bytes' | 'guide';
+  'home' | 'overview' | 'code' | 'texts' | 'imports' | 'exports' | 'search' | 'bytes' | 'guide';
 /** How the code of a function is shown. */
 export type CodeStyle = 'list' | 'graph' | 'rust';
 /** `address` belongs to the code, `position` to the bytes of the file. */
 export type View = { page: PageName; address?: number; position?: number };
+
+/** `from` is the address of the view that the line belongs to. */
+export type Mark = { from: number; address: number };
 
 export type Workspace = {
   overview?: Overview;
@@ -30,6 +34,8 @@ export type Workspace = {
   canGoBack: boolean;
   canGoForward: boolean;
   show(view: View): void;
+  /** The code page says which line is chosen, so that going back leads to this line again. */
+  markPlace(mark: Mark | undefined): void;
   goBack(): void;
   goForward(): void;
   /** Goes to a name or address that the user typed. */
@@ -43,6 +49,9 @@ export type Workspace = {
   setName(address: number, name: string): Promise<void>;
   setComment(address: number, comment: string): Promise<void>;
   report(problem: unknown): void;
+  /** A short message in the bar below. It goes away by itself. */
+  message: string;
+  say(message: string): void;
   language: Language;
   setLanguage(language: Language): Promise<void>;
 };
@@ -70,11 +79,14 @@ export function useProgram(): Workspace & { overview: Overview } {
 
 export function useNewWorkspace(): Workspace {
   const [overview, setOverview] = useState<Overview>();
-  const [history, setHistory] = useState<History<View>>(() => start({ page: 'overview' }));
+  const [history, setHistory] = useState<History<View>>(() => start({ page: 'home' }));
   const [codeAddress, setCodeAddress] = useState<number>();
   const [codeStyle, setCodeStyle] = useState<CodeStyle>('list');
   const [busy, setBusy] = useState('');
   const [problem, setProblem] = useState('');
+  const [message, say] = useState('');
+  const mark = useRef<Mark>(undefined);
+  const isOpening = useRef(false);
   const [recent, setRecent] = useState(readRecent);
   const [version, setVersion] = useState(0);
   const [language, showLanguage] = useState(currentLanguage);
@@ -97,14 +109,34 @@ export function useNewWorkspace(): Workspace {
     if (view.page === 'code' && view.address !== undefined) setCodeAddress(view.address);
   }, [view]);
 
-  const show = useCallback((next: View) => {
+  useEffect(() => {
+    if (!message) return undefined;
+    const timer = setTimeout(() => say(''), 2500);
+    return () => clearTimeout(timer);
+  }, [message]);
+
+  const markPlace = useCallback((next: Mark | undefined) => { mark.current = next; }, []);
+  /** Moves in the history, and remembers the chosen line of the code that is left. */
+  const move = useCallback((to: (old: History<View>) => History<View>) => {
     setProblem('');
+    const left = mark.current;
+    if (left) setCodeAddress(left.address);
     setHistory((old) => {
-      const same = old.now.page === next.page && old.now.address === next.address
-        && old.now.position === next.position;
-      return same ? old : visit(old, next);
+      const next = to(old);
+      if (next === old || !left || old.now.page !== 'code' || old.now.address !== left.from) return next;
+      const marked = { ...old, now: { ...old.now, address: left.address } };
+      return to(marked);
     });
   }, []);
+
+  const show = useCallback((next: View) => {
+    move((old) => {
+      const same = old.now.page === next.page && old.now.address === next.address
+        && old.now.position === next.position;
+      // The same place again: no new step, but the page goes there once more.
+      return same ? { ...old, now: next } : visit(old, next);
+    });
+  }, [move]);
 
   const goToText = useCallback(async (text: string) => {
     try {
@@ -119,16 +151,23 @@ export function useNewWorkspace(): Workspace {
   ), [overview]);
 
   const openPath = useCallback(async (path: string, page: PageName = 'overview') => {
+    // Two files at the same time would mix.
+    if (isOpening.current) return;
+    isOpening.current = true;
     setProblem('');
     setBusy(t('Reading the file…'));
     try {
       const next = await api.openFile(path);
+      forgetKept();
       setOverview(next);
       setCodeAddress(next.main ?? next.start ?? undefined);
       setHistory(start({ page }));
       setVersion((old) => old + 1);
       setRecent(rememberRecent(path));
-    } catch (reason) { report(reason); } finally { setBusy(''); }
+    } catch (reason) { report(reason); } finally {
+      isOpening.current = false;
+      setBusy('');
+    }
   }, [report]);
 
   const chooseFile = useCallback(async (page?: PageName) => {
@@ -159,15 +198,15 @@ export function useNewWorkspace(): Workspace {
 
   return useMemo(() => ({
     overview, view, codeAddress, codeStyle, setCodeStyle, busy, problem, recent, version, report,
-    language, setLanguage, show, goToText, full,
-    openPath, chooseFile,
+    language, setLanguage, show, markPlace, goToText, full,
+    openPath, chooseFile, message, say,
     canGoBack: history.past.length > 0,
     canGoForward: history.next.length > 0,
-    goBack: () => setHistory(back),
-    goForward: () => setHistory(forward),
+    goBack: () => move(back),
+    goForward: () => move(forward),
     goTo: (address) => goToText(full(address)),
     setName: (address, name) => change(api.setName(address, name)),
     setComment: (address, comment) => change(api.setComment(address, comment)),
   }), [overview, view, history, codeAddress, codeStyle, busy, problem, recent, version, report, language, setLanguage, show, goToText,
-    full, openPath, chooseFile, change]);
+    full, openPath, chooseFile, change, message, markPlace, move]);
 }

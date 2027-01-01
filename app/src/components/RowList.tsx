@@ -2,6 +2,7 @@ import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { api, type ListName, type Order, type Row } from '../api.ts';
 import { t } from '../languages/index.ts';
 import { count } from '../lib/format.ts';
+import { useKept } from '../kept.ts';
 import { useChunks } from '../useChunks.ts';
 import { useWorkspace } from '../workspace.ts';
 import { LongList } from './LongList.tsx';
@@ -22,10 +23,10 @@ type Props = {
 /** One of the long lists, with a filter and columns that can be sorted. */
 export function RowList({ list, columns, className, cells, isCurrent, onOpen }: Props) {
   const { version, report } = useWorkspace();
-  const [text, setText] = useState('');
-  const [query, setQuery] = useState('');
-  const [order, setOrder] = useState<Order>('place');
-  const [backwards, setBackwards] = useState(false);
+  const [text, setText] = useKept(`${list} filter`, '');
+  const [query, setQuery] = useState(text);
+  const [order, setOrder] = useKept<Order>(`${list} order`, 'place');
+  const [backwards, setBackwards] = useKept(`${list} backwards`, false);
   const [numbers, setNumbers] = useState<number[]>();
 
   useEffect(() => {
@@ -67,7 +68,7 @@ export function RowList({ list, columns, className, cells, isCurrent, onOpen }: 
       </div>
       {numbers?.length === 0
         ? <p className="muted empty">{query ? t('Nothing contains this.') : t('The file has none.')}</p>
-        : <LongList label={list} count={numbers?.length ?? 0} rowHeight={ROW_HEIGHT}
+        : <LongList label={list} name={list} count={numbers?.length ?? 0} rowHeight={ROW_HEIGHT}
           resetKey={`${query} ${order} ${backwards}`} onSeen={want} row={(place) => {
             const row = get(place);
             return (

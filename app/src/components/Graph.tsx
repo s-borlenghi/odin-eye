@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CodeLine, FunctionView } from '../api.ts';
 import { t } from '../languages/index.ts';
 import { layOut, toPath } from '../lib/graph.ts';
+import { keepText, lineClass, type Range } from '../lib/range.ts';
 import { useWorkspace } from '../workspace.ts';
 import { CodeText } from './CodeText.tsx';
 
@@ -13,7 +14,7 @@ const MOST_BLOCKS = 800;
 const MOST_LINES = 6000;
 const ZOOM_STEP = 1.15;
 
-type Props = { code: FunctionView; selected: number; onSelect(line: number): void; onFollow(address: number): void };
+type Props = { code: FunctionView; selected: number; range: Range; onSelect(line: number, more: boolean): void; onFollow(address: number): void };
 
 function width(line: CodeLine): number {
   const letters = line.parts.reduce((sum, [, text]) => sum + text.length, 0)
@@ -30,7 +31,7 @@ export function Graph(props: Props) {
   return <Picture {...props} />;
 }
 
-function Picture({ code, selected, onSelect, onFollow }: Props) {
+function Picture({ code, selected, range, onSelect, onFollow }: Props) {
   const { full } = useWorkspace();
   const area = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(1);
@@ -46,6 +47,15 @@ function Picture({ code, selected, onSelect, onFollow }: Props) {
     const first = layout.boxes[0];
     element.scrollTo(first ? first.x + 100 - element.clientWidth / 2 : 0, 0);
   }, [layout]);
+
+  // With the keys, the chosen line can leave the picture.
+  useEffect(() => {
+    const line = area.current!.querySelector('.line.selected');
+    if (!line) return;
+    const [box, seen] = [line.getBoundingClientRect(), area.current!.getBoundingClientRect()];
+    const isSeen = box.top >= seen.top && box.bottom <= seen.bottom && box.right > seen.left && box.left < seen.right;
+    if (!isSeen) line.scrollIntoView({ block: 'center', inline: 'center' });
+  }, [selected, layout]);
 
   useEffect(() => {
     const element = area.current!;
@@ -87,8 +97,8 @@ function Picture({ code, selected, onSelect, onFollow }: Props) {
             }}>
               <header>{full(code.lines[first]!.address)}</header>
               {code.lines.slice(first, end).map((line, i) => (
-                <div key={line.address} className={first + i === selected ? 'line selected' : 'line'}
-                  onClick={() => onSelect(first + i)}
+                <div key={line.address} className={lineClass(first + i, selected, range)}
+                  onMouseDown={keepText} onClick={(event) => onSelect(first + i, event.shiftKey)}
                   onDoubleClick={() => line.target !== null && onFollow(line.target)}>
                   <CodeText line={line} onFollow={onFollow} />
                 </div>

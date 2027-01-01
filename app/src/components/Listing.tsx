@@ -1,23 +1,23 @@
 import { useMemo } from 'react';
 import type { FunctionView } from '../api.ts';
+import { keepText, lineClass, type Range } from '../lib/range.ts';
 import { useWorkspace } from '../workspace.ts';
 import { CodeText } from './CodeText.tsx';
 import { LongList } from './LongList.tsx';
 
-type Props = { code: FunctionView; selected: number; onSelect(line: number): void; onFollow(address: number): void };
+type Props = { code: FunctionView; selected: number; range: Range; onSelect(line: number, more: boolean): void; onFollow(address: number): void };
 
 /** The code from top to bottom. */
-export function Listing({ code, selected, onSelect, onFollow }: Props) {
-  const { full } = useWorkspace();
+export function Listing({ code, selected, range, onSelect, onFollow }: Props) {
+  const { full, view } = useWorkspace();
   const firsts = useMemo(() => new Set(code.blocks.map((block) => block.first)), [code]);
   return (
-    <LongList label="Code" count={code.lines.length} rowHeight={22} target={selected} resetKey={code.start}
+    <LongList label="Code" count={code.lines.length} rowHeight={22} target={selected} again={view} resetKey={code.start}
       row={(place) => {
         const line = code.lines[place]!;
-        const names = ['line', firsts.has(place) && place > 0 && 'first', place === selected && 'selected'];
         return (
-          <div key={place} className={names.filter(Boolean).join(' ')} role="listitem"
-            onClick={() => onSelect(place)}
+          <div key={place} className={lineClass(place, selected, range) + (firsts.has(place) && place > 0 ? ' first' : '')} role="listitem"
+            onMouseDown={keepText} onClick={(event) => onSelect(place, event.shiftKey)}
             onDoubleClick={() => line.target !== null && onFollow(line.target)}>
             <span className="address">{full(line.address)}</span>
             <span className="bytes">{line.bytes}</span>

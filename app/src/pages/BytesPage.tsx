@@ -16,15 +16,14 @@ export function BytesPage() {
     api.readBytes(first * ROW, count * ROW)
   ), []);
   const { get, want } = useChunks(rows, read, report);
-  const position = view.position ?? 0;
-  const target = Math.floor(position / ROW);
+  const target = view.position === undefined ? undefined : Math.floor(view.position / ROW);
   return (
     <div className="card fill">
       <header><h2>{t('Bytes')}</h2><p className="muted">{t('Position in the file, address in memory, bytes and letters.')}</p></header>
-      <LongList label="Bytes" count={rows} rowHeight={22} target={target} onSeen={want} row={(place) => {
+      <LongList label="Bytes" count={rows} rowHeight={22} target={target} again={view} name="bytes" onSeen={want} row={(place) => {
         const row = get(place);
         return (
-          <div key={place} className={place === target && view.position !== undefined ? 'line selected' : 'line'} role="listitem">
+          <div key={place} className={place === target ? 'line selected' : 'line'} role="listitem">
             <span className="position">{hex(place * ROW, 8)}</span>
             {row && <>
               <span className="address">{row.address === null ? '–' : full(row.address)}</span>

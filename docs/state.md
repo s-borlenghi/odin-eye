@@ -14,6 +14,8 @@ Goal: publish the app for Windows, macOS and Linux.
 | Read and understand the code: `src/pe/`, then `src/analysis/code.rs` | engineer | open |
 
 ## Checked on 2027-01-01
+- Going back, choosing lines and copying were tried in the real app with 40 checks, in all three views. The dialog fits into the smallest window in five languages.
+- GitHub installs and removes the app on Windows for each release, for everybody and for one user.
 - The guide: all 14 lessons were opened in the real app in six languages, in a small and a big window, with their pictures.
 - The help for a line of Rust has an answer for each of 83,226 different lines from four programs. It was tried in the real app in English, German and Italian.
 - Decimal numbers: 826,499 random pieces of code gave the same results as the processor of this computer, before and after simplifying.

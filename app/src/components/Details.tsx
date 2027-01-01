@@ -9,12 +9,13 @@ type Props = {
   /** The address whose uses are shown: where the selected line leads, or else the function. */
   subject: { address: number; name: string };
   onRename(): void;
+  onCopy(): void;
   /** What the chosen line does, where that is known. */
   help?: ReactNode;
 };
 
 /** The panel beside the code: who uses what. */
-export function Details({ code, subject, onRename, help }: Props) {
+export function Details({ code, subject, onRename, onCopy, help }: Props) {
   const { full, goTo, version, report } = useWorkspace();
   const [references, setReferences] = useState<{ total: number; rows: Reference[] }>();
 
@@ -32,6 +33,7 @@ export function Details({ code, subject, onRename, help }: Props) {
         <p className="muted">{full(code.start)} · {size(code.end - code.start)} · {t('{count} lines', { count: count(code.lines.length) })}</p>
         <div className="buttons">
           <button onClick={onRename}>{t('Rename')}</button>
+          <button title={t('Shift and the arrow keys, or Shift and a click, choose several lines.')} onClick={onCopy}>{t('Copy for an AI')}</button>
         </div>
       </section>
       {help}

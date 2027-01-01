@@ -12,6 +12,7 @@ export function Sidebar() {
   const [isAbout, setIsAbout] = useState(false);
   const groups: { title: string; pages: Entry[] }[] = [
     { title: 'The file', pages: [
+      ['home', 'Home'],
       ['overview', 'Overview'],
       ['texts', 'Texts', overview?.texts],
       ['imports', 'Imports', overview?.imports],
@@ -34,10 +35,10 @@ export function Sidebar() {
           <div key={title} role="group" aria-label={t(title)}>
             <h3>{t(title)}</h3>
             {pages.map(([page, name, total]) => {
-              const canOpen = page === 'guide' || !!overview;
+              const canOpen = page === 'home' || page === 'guide' || !!overview;
               return (
                 <button key={page} disabled={!canOpen} aria-current={canOpen && page === view.page ? 'page' : undefined}
-                  onClick={() => show(page === 'code' ? { page, address: codeAddress } : { page })}>
+                  onClick={() => page !== view.page && show(page === 'code' ? { page, address: codeAddress } : { page })}>
                   {t(name)}{total !== undefined && <small>{count(total)}</small>}
                 </button>
               );

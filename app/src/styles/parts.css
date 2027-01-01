@@ -10,7 +10,7 @@
 .card h2 { overflow-wrap: anywhere; }
 .card > header > h2 { flex: 0 0 auto; max-width: 100%; }
 .notice { border-left: 4px solid var(--orange); }
-.notice.error { background: #3d0f2c; border-color: #a3325f; }
+.notice.error { display: flex; justify-content: space-between; gap: 16px; background: #3d0f2c; border-color: #a3325f; }
 .empty { padding: 24px; }
 .buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 
@@ -85,7 +85,10 @@ meter { width: 90px; height: 10px; vertical-align: middle; }
 dialog { width: 440px; padding: 18px 20px; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: var(--round-card); }
 dialog::backdrop { background: #0a0312b3; }
 dialog form { display: grid; gap: 12px; }
-dialog .buttons { justify-content: flex-end; }
+dialog .buttons { align-items: center; justify-content: flex-end; }
+dialog .buttons small { margin-right: auto; }
+dialog.wide { width: min(780px, calc(100vw - 40px)); max-height: calc(100vh - 40px); }
+dialog .switcher { flex-wrap: wrap; justify-self: start; }
 
 /* The guide: the lessons at the left, the open one at the right. */
 .guide { flex: 1; min-height: 0; display: flex; gap: var(--gap); }

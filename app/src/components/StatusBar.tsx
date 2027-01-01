@@ -2,16 +2,16 @@ import { t } from '../languages/index.ts';
 import { useWorkspace } from '../workspace.ts';
 
 const HELP: Partial<Record<string, string>> = {
-  code: 'Enter follow · Space next view · N name · ; comment · Alt+Left back',
+  code: 'Enter follow · Space next view · N name · ; comment · Shift choose more · Ctrl+C copy',
   bytes: 'Go to an address with Ctrl+G',
 };
 
 /** The bar below every page: what is going on, and which keys help here. */
 export function StatusBar() {
-  const { overview, busy, view } = useWorkspace();
+  const { overview, busy, view, message } = useWorkspace();
   return (
     <footer>
-      <p role="status">{busy || (overview ? '' : t('No file is open.'))}</p>
+      <p role="status">{busy || message || (overview ? '' : t('No file is open.'))}</p>
       {busy ? <div className="bar"><div /></div> : overview && <>
         <span>{t(HELP[view.page] ?? '')}</span>
         <span className="tag">{overview.machine}</span>

@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { Sidebar } from './components/Sidebar.tsx';
 import { StatusBar } from './components/StatusBar.tsx';
 import { Titlebar } from './components/Titlebar.tsx';
-import { tell } from './languages/index.ts';
+import { t, tell } from './languages/index.ts';
 import { isShortcut } from './lib/system.ts';
 import { BytesPage } from './pages/BytesPage.tsx';
 import { CodePage } from './pages/CodePage.tsx';
@@ -15,18 +15,31 @@ import { useNewWorkspace, type PageName, WorkspaceProvider } from './workspace.t
 
 export function App() {
   const workspace = useNewWorkspace();
-  const { overview, view, problem, goBack, goForward, chooseFile } = workspace;
+  const { overview, view, problem, goBack, goForward, chooseFile, report } = workspace;
 
   useEffect(() => {
+    const isAsking = () => !!document.querySelector('dialog[open]');
     const onKey = (event: KeyboardEvent) => {
+      // An open dialog comes first.
+      if (isAsking()) return;
       if (event.altKey && event.key === 'ArrowLeft') goBack();
       else if (event.altKey && event.key === 'ArrowRight') goForward();
       else if (isShortcut(event, 'o')) void chooseFile();
       else return;
       event.preventDefault();
     };
+    /** The two buttons at the side of many mice. */
+    const onButton = (event: MouseEvent) => {
+      if (isAsking() || (event.button !== 3 && event.button !== 4)) return;
+      event.preventDefault();
+      if (event.button === 3) goBack(); else goForward();
+    };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('mouseup', onButton);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('mouseup', onButton);
+    };
   }, [goBack, goForward, chooseFile]);
 
   return (
@@ -34,17 +47,20 @@ export function App() {
       <Titlebar />
       <Sidebar />
       <main>
-        {problem && <div className="notice error" role="alert">{tell(problem)}</div>}
+        {problem && <div className="notice error" role="alert">
+          <span>{tell(problem)}</span>
+          <button className="link" onClick={() => report('')}>{t('Close')}</button>
+        </div>}
         {/* Another file means new pages: nothing of the old one may stay. */}
         {view.page === 'guide' ? <GuidePage />
-          : overview ? <Page key={overview.sha256} page={view.page} /> : <WelcomePage />}
+          : overview && view.page !== 'home' ? <Page key={overview.sha256} page={view.page} /> : <WelcomePage />}
       </main>
       <StatusBar />
     </WorkspaceProvider>
   );
 }
 
-function Page({ page }: { page: Exclude<PageName, 'guide'> }) {
+function Page({ page }: { page: Exclude<PageName, 'guide' | 'home'> }) {
   switch (page) {
     case 'overview': return <OverviewPage />;
     case 'code': return <CodePage />;

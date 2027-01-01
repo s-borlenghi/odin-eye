@@ -23,6 +23,7 @@
 .line { display: flex; align-items: center; gap: 14px; height: 22px; padding: 0 14px; font: 12.5px var(--mono); white-space: pre; user-select: text; }
 .line:hover { background: #ffffff0a; }
 .line.selected { background: #7b208f59; }
+.line.chosen { background: #7b208f33; }
 .line.first { box-shadow: 0 -1px #4a247099; }
 .line .address, .line .position { flex: none; color: #a78bbb; }
 .line .address { min-width: 66px; }

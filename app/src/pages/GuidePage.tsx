@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Card } from '../components/Card.tsx';
 import { EXAMPLE, LESSONS, type Part, type Try, WORDS } from '../guide/lessons.ts';
 import { type Progress, readProgress, storeProgress } from '../guide/progress.ts';
@@ -7,6 +7,9 @@ import { systemOf } from '../lib/system.ts';
 import { useWorkspace } from '../workspace.ts';
 
 const isWindows = systemOf(navigator.userAgent) === 'windows';
+
+// Kept while other pages are shown.
+let last: { lesson: string; top: number } | undefined;
 
 export function GuidePage() {
   const { overview, busy, openPath, chooseFile } = useWorkspace();
@@ -21,7 +24,8 @@ export function GuidePage() {
   const place = Math.max(0, LESSONS.findIndex(({ id }) => id === progress.lesson));
   const lesson = LESSONS[place]!;
   const next = LESSONS[place + 1];
-  useEffect(() => { top.current!.scrollTop = 0; }, [lesson]);
+  // Who comes back from an exercise reads on at the same place.
+  useLayoutEffect(() => { top.current!.scrollTop = last?.lesson === lesson.id ? last.top : 0; }, [lesson]);
 
   const finish = () => change({
     done: [...new Set([...progress.done, lesson.id])],
@@ -38,7 +42,8 @@ export function GuidePage() {
           </button>
         ))}
       </nav>
-      <div className="scroll" ref={top}>
+      <div className="scroll" ref={top}
+        onScroll={(event) => { last = { lesson: lesson.id, top: event.currentTarget.scrollTop }; }}>
         <div className="guide-head">
           <span className="muted">{overview ? t('Open file: {name}', { name: overview.name }) : t('No file is open yet.')}</span>
           {isWindows && overview?.path.toLowerCase() !== EXAMPLE.toLowerCase() && (
@@ -71,7 +76,8 @@ function PartView({ part }: { part: Part }) {
     case 'code': return <pre>{part.text}</pre>;
     case 'image': return (
       <figure>
-        <img src={`/guide/${part.name}.webp`} alt={t(part.alt)} loading="lazy" />
+        <img src={`/guide/${part.name}.webp`} alt={t(part.alt)} loading="lazy"
+          width={part.size[0]} height={part.size[1]} />
         <ol>{part.points.map((point) => <li key={point}><span>{t(point)}</span></li>)}</ol>
       </figure>
     );
