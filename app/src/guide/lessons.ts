@@ -123,6 +123,7 @@ export const LESSONS: Lesson[] = [
         ['Can put code into other programs', 'Debuggers need this. For most other programs it is a bad sign.'],
         ['The code looks packed or encrypted', 'You see only the part that unpacks the rest.'],
       ] },
+      { kind: 'text', text: 'The app knows the names of common packers, such as UPX, and names them. The code is then not the real one: do not waste time on it. Look at the texts, the imports and the data behind the program, or get the unpacked file first.' },
       { kind: 'text', text: 'What to do with a sign: copy the name of the function, look for it in the imports, and press it. "Used by" shows the places in the code. Go there and find out what it is used for.' },
       { kind: 'text', text: 'Always ask: does this fit the program? One sign means little. Several signs that do not fit the purpose of the program mean more. And a file without any sign can still be harmful.' },
       { kind: 'try', text: 'Look at the signs of notepad and think of an honest reason for each of them. Then look for OutputDebugStringW in the imports and see who uses it.', to: [{ title: 'Open the overview', page: 'overview' }, { title: 'Open the imports', page: 'imports' }] },

@@ -718,5 +718,15 @@
   "This function belongs to the C or C++ library of the compiler. The author of the program did not write it, so you can mostly skip it.": "Diese Funktion gehört zur C- oder C++-Bibliothek des Compilers. Der Autor des Programms hat sie nicht geschrieben, also kannst du sie meist überspringen.",
   "Grey names belong to the C and C++ libraries that the compiler adds. The box above the list hides them, so that only the code of the author is left.": "Graue Namen gehören zu den C- und C++-Bibliotheken, die der Compiler hinzufügt. Das Kästchen über der Liste blendet sie aus, dann bleibt nur der Code des Autors.",
   "Calculates a function with real values, step by step.": "Berechnet eine Funktion mit echten Werten, Schritt für Schritt.",
-  "Give a variable in the Rust view a name": "Einer Variable in der Rust-Ansicht einen Namen geben"
+  "Give a variable in the Rust view a name": "Einer Variable in der Rust-Ansicht einen Namen geben",
+  "Packed with a known tool": "Mit einem bekannten Werkzeug gepackt",
+  "The real code is compressed or encrypted and only appears in memory while the program runs. What is shown here mostly unpacks the rest. Honest programs do this too, to be smaller or to protect themselves.": "Der echte Code ist komprimiert oder verschlüsselt und erscheint erst im Speicher, während das Programm läuft. Was hier zu sehen ist, entpackt vor allem den Rest. Auch ehrliche Programme tun das, um kleiner zu sein oder sich zu schützen.",
+  "Asks for almost no functions": "Verlangt fast keine Funktionen",
+  "It asks for little more than what is needed to find other functions while it runs. Packed programs look like this, and also programs that hide what they can do.": "Es verlangt kaum mehr als das, womit es andere Funktionen findet, während es läuft. So sehen gepackte Programme aus, und auch solche, die verbergen, was sie können.",
+  "Has more data behind the program": "Hat weitere Daten hinter dem Programm",
+  "Windows does not load it: the program reads it from its own file. Installers keep their files there. Shown is where it is in the file, and what it seems to be.": "Windows lädt sie nicht: Das Programm liest sie aus seiner eigenen Datei. Installationsprogramme bewahren dort ihre Dateien auf. Gezeigt wird, wo sie in der Datei stehen und was sie zu sein scheinen.",
+  "The code is missing in the file": "Der Code fehlt in der Datei",
+  "There is an empty place for code that is only filled while the program runs. Packed programs put their real code there.": "Es gibt einen leeren Platz für Code, der erst gefüllt wird, während das Programm läuft. Gepackte Programme legen dort ihren echten Code ab.",
+  "Starts outside of its parts": "Startet außerhalb seiner Teile",
+  "The app knows the names of common packers, such as UPX, and names them. The code is then not the real one: do not waste time on it. Look at the texts, the imports and the data behind the program, or get the unpacked file first.": "Die App kennt die Namen verbreiteter Packer, etwa UPX, und nennt sie. Der Code ist dann nicht der echte: Verschwende keine Zeit damit. Sieh dir die Texte, die Importe und die Daten hinter dem Programm an, oder besorge zuerst die entpackte Datei."
 }

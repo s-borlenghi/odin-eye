@@ -6,6 +6,7 @@
 mod code;
 mod known;
 mod listing;
+mod packed;
 mod program;
 mod pseudocode;
 mod search;

@@ -60,6 +60,7 @@ A desktop app, command line tool and Rust library that show what is inside Windo
 | `src/analysis/known.rs`, `known.txt` | Recognises functions of the C and C++ libraries that are built into a program |
 | `src/analysis/search.rs` | Searches for bytes, texts and numbers |
 | `src/analysis/signs.rs` | What is unusual, and why it matters |
+| `src/analysis/packed.rs` | Recognises packed programs, and data behind the end of a program |
 | `src/emulator/` | Calculates code on an invented processor: `mod.rs` takes steps forwards and back, `memory.rs` knows who owns each address, `integers.rs` and `decimals.rs` have the instructions, `windows.rs` what a few harmless Windows functions do |
 | `src/options.rs` | Reads the command line |
 | `src/report.rs` | Turns the result into text |

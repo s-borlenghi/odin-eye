@@ -3,7 +3,7 @@
 At most one page. `/check` keeps it up to date.
 
 ## Now
-Version 1.4.0 is published for Windows, macOS and Linux. Goal: see that it works for people on all three.
+Version 1.5.0 is published for Windows, macOS and Linux. Goal: see that it works for people on all three.
 
 | Step | Who | State |
 |---|---|---|
@@ -22,12 +22,13 @@ Each step ends with tests, a hunt for bugs, a merge and a version on GitHub.
 | 3 | Rust view: each value has its own name, and the user can change it | done |
 | 4 | Emulator: calculate one function step by step, with real values, and show why it would crash | done |
 | 5 | Recognise functions of known libraries | done |
-| 6 | Recognise packed programs, and try the signs with more files | next |
-| 7 | Compare two versions of a program. Export and import names and comments | |
+| 6 | Recognise packed programs, and try the signs with more files | done |
+| 7 | Compare two versions of a program. Export and import names and comments | next |
 | 8 | Instructions that work on many numbers at once, and old 32-bit decimal ones | |
 | 9 | ARM code, then Linux programs | |
 
 ## Checked on 2027-01-01
+- Signs: tried with 18,772 honest files of Windows and of installed programs. None got the name of a packer. "Can change its own code" is in 3 of them, before 22; "The code looks packed or encrypted" in 18, before 51. Most of these 18 really hold encrypted code, such as copy protection.
 - Known functions: in two own programs with Microsoft's libraries inside, 632 of about 2,200 functions were recognised, all with the name that the linker wrote. In 6,594 Windows files 33,308 were recognised; the 1,390 that are also exported all had the right name.
 - Emulator: 558,000 random instructions of 275 kinds gave the same result as the processor of this computer, also the flags, and going back restored everything. This was done for 64-bit; 32-bit code uses the same calculations and has only the fixed tests.
 - Emulator: 370,000 functions of Windows files were calculated. Nothing crashed the tool. About 1 of 2,000 (64-bit) and 1 of 200 (32-bit) met an instruction that it does not know.
@@ -80,4 +81,4 @@ Each step ends with tests, a hunt for bugs, a merge and a version on GitHub.
 - Rust view: the name of a variable belongs to an address. If a later version of the app reads a function differently, a name can be lost.
 - Rust view: saved registers are hidden. If a calculated address could lead to them, a note says so, but not if the address was changed in another way than adding or subtracting.
 - 32-bit programs: functions that are only reached in unusual ways can be missing.
-- Not tried: packed programs.
+- Packed programs: recognised by the names and marks that packers are known to leave. Tried with invented files and with one old packed library, not with a file straight from UPX or another packer. Nothing is unpacked.

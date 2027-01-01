@@ -157,7 +157,7 @@ A file is analysed once, in O(n) steps for n bytes plus sorting. After that, eac
 
 ## Limits
 
-- **No running, debugging, unpacking or decrypting.** For a packed program you see only what the packer left visible.
+- **No running, debugging, unpacking or decrypting.** For a packed program you see only what the packer left visible. The signs name the packer if it is a common one.
 - **Intel and AMD code only,** not ARM or .NET.
 - **Some functions can be missing:** those that a program looks up while running, and some in 32-bit programs.
 - **Translations can have mistakes.** They have not been checked by native speakers yet. Corrections are welcome: the texts are in `app/src/languages/`.

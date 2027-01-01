@@ -5,6 +5,7 @@
 use std::collections::HashSet;
 
 use super::Program;
+use super::packed::{find_extra_data, find_packers, is_filled_later};
 use crate::pe::{Function, Section, belongs_to_file};
 
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Clone, Copy)]
@@ -163,6 +164,14 @@ const RULES: &[Rule] = &[
 const RANDOM: f64 = 7.2;
 const SMALLEST_FOR_RANDOM: usize = 4096;
 
+/// A packed program asks for these, and for little else: it looks for the others while it runs.
+const UNPACKER: &[&[&str]] = &[
+    &["GetProcAddress", "LdrGetProcedureAddress"],
+    &["LoadLibrary", "LoadLibraryEx", "LdrLoadDll"],
+    &["VirtualProtect", "VirtualAlloc"],
+];
+const FEW_FUNCTIONS: usize = 25;
+
 /// All signs, the most important first.
 pub fn find_signs(program: &Program) -> Vec<Sign> {
     let mut names = HashSet::new();
@@ -187,6 +196,8 @@ pub fn find_signs(program: &Program) -> Vec<Sign> {
             })
         })
         .collect();
+    // The name of a packer explains the signs of its sections, so it comes first.
+    signs.extend(packer_signs(program, &names));
     signs.extend(section_signs(program));
     if belongs_to_file(&program.bytes, &program.header) == Some(false) {
         let signer = program.signature.as_ref().and_then(|s| s.signer.clone());
@@ -211,6 +222,55 @@ fn find_functions(names: &HashSet<&str>, wanted: &[&str]) -> Vec<String> {
         }
     }
     found
+}
+
+/// What speaks for a packed program, apart from the sections that `section_signs` looks at.
+fn packer_signs(program: &Program, names: &HashSet<&str>) -> Vec<Sign> {
+    let mut signs = Vec::new();
+    let packers = find_packers(program);
+    if !packers.is_empty() {
+        signs.push(Sign {
+            level: Level::Warning,
+            title: "Packed with a known tool",
+            reason: "The real code is compressed or encrypted and only appears in memory while the program runs. What is shown here mostly unpacks the rest. Honest programs do this too, to be smaller or to protect themselves.",
+            found: packers,
+        });
+    }
+
+    let functions = program
+        .imports
+        .iter()
+        .map(|l| l.functions.len())
+        .sum::<usize>();
+    let groups = UNPACKER.iter().map(|group| find_functions(names, group));
+    let found: Vec<_> = groups.collect();
+    if functions <= FEW_FUNCTIONS
+        && found.iter().all(|group| !group.is_empty())
+        && program.header.dotnet.is_none()
+    {
+        signs.push(Sign {
+            level: Level::Look,
+            title: "Asks for almost no functions",
+            reason: "It asks for little more than what is needed to find other functions while it runs. Packed programs look like this, and also programs that hide what they can do.",
+            found: found.concat(),
+        });
+    }
+
+    if let Some(data) = find_extra_data(program) {
+        let mut found = vec![format!(
+            "{:#x}-{:#x}",
+            data.position,
+            data.position + data.size
+        )];
+        found.extend(data.content.map(str::to_string));
+        signs.push(Sign {
+            level: Level::Note,
+            title: "Has more data behind the program",
+            reason: "Windows does not load it: the program reads it from its own file. Installers keep their files there. Shown is where it is in the file, and what it seems to be.",
+            found,
+        });
+    }
+    signs
 }
 
 fn section_signs(program: &Program) -> Vec<Sign> {
@@ -246,6 +306,14 @@ fn section_signs(program: &Program) -> Vec<Sign> {
                 && !is_for_debug_builds(section, program.header.start_address)
         }),
     );
+    add(
+        Level::Warning,
+        "The code is missing in the file",
+        "There is an empty place for code that is only filled while the program runs. Packed programs put their real code there.",
+        names(&|section| {
+            is_filled_later(section) && !is_for_debug_builds(section, program.header.start_address)
+        }),
+    );
     // Sections may share their bytes; reading them again and again would take too long.
     let mut left = program.bytes.len();
     let random = program
@@ -272,10 +340,23 @@ fn section_signs(program: &Program) -> Vec<Sign> {
     );
 
     let start = program.header.start_address;
+    // Some old linkers write no size for the memory.
+    let size = |section: &Section| match section.memory_size {
+        0 => section.file_size,
+        size => size,
+    };
     let start_section = program
         .sections
         .iter()
-        .find(|section| start >= section.address && start - section.address < section.memory_size);
+        .find(|section| start >= section.address && start - section.address < size(section));
+    if start != 0 && start_section.is_none() {
+        add(
+            Level::Warning,
+            "Starts outside of its parts",
+            "Compilers do not do this. The file was probably changed later.",
+            vec![format!("{start:#x}")],
+        );
+    }
     if let Some(section) = start_section.filter(|_| start != 0)
         && !section.can_run()
     {
@@ -402,7 +483,51 @@ mod tests {
         program.sections[0].file_size = 0;
         assert!(titles(&program).is_empty());
         program.header.start_address = 0x1010;
-        assert_eq!(titles(&program), ["Can change its own code"]);
+        let both = ["Can change its own code", "The code is missing in the file"];
+        assert_eq!(titles(&program), both);
+    }
+
+    /// Built like the files of UPX: an empty place for the code, then the packed code.
+    #[test]
+    fn knows_a_packed_program() {
+        let mut program = with_section("UPX0", 0xE000_0080);
+        program.sections[0].file_size = 0;
+        let names = [
+            "LoadLibraryA",
+            "GetProcAddress",
+            "VirtualProtect",
+            "ExitProcess",
+        ];
+        program.imports[0].functions = names
+            .iter()
+            .map(|n| Function::Name(n.to_string()))
+            .collect();
+        let signs = find_signs(&program);
+        let titles: Vec<_> = signs.iter().map(|sign| sign.title).collect();
+        assert_eq!(
+            titles,
+            [
+                "Packed with a known tool",
+                "Can change its own code",
+                "The code is missing in the file",
+                "Asks for almost no functions",
+                "Looks for functions while it runs",
+            ]
+        );
+        assert_eq!(signs[0].found, ["UPX"]);
+
+        let more = (0..30).map(Function::Number);
+        program.imports[0].functions.extend(more);
+        assert!(!find_signs(&program).iter().any(|s| s.title == titles[3]));
+    }
+
+    #[test]
+    fn a_start_outside_of_all_sections_is_a_sign() {
+        let mut program = with_section(".text", 0x6000_0020);
+        program.header.start_address = 0x1010;
+        assert!(titles(&program).is_empty());
+        program.header.start_address = 0x40;
+        assert_eq!(titles(&program), ["Starts outside of its parts"]);
     }
 
     #[test]

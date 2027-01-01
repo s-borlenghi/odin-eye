@@ -80,6 +80,7 @@ The help beside the code comes from the page: `lib/explain.ts` reads the finishe
 
 | You want to | Do this |
 |---|---|
+| Add a packer | Add its section names to `SECTION_NAMES` in `src/analysis/packed.rs` |
 | Add a sign | Add a `Rule` in `src/analysis/signs.rs`: one function of each group must be there. Add its two texts to each file in `app/src/languages/` |
 | Add a text to a page | Write `t('The English text')`, and add it to each language file. `npm test` says what is missing |
 | Explain another Windows function | Add its name to a group in `app/src/lib/windows.ts`. A new group needs a translation |
