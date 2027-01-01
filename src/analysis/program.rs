@@ -146,6 +146,14 @@ impl Program {
         (function.start == address).then(|| format!("{kind}_{place:x}"))
     }
 
+    /// The library whose functions have their addresses around here.
+    pub(super) fn library_at(&self, address: u32) -> Option<&Library> {
+        self.imports.iter().find(|library| {
+            let end = library.slot(library.functions.len(), self.header.kind);
+            (library.first_slot..end).contains(&address)
+        })
+    }
+
     /// Gives an address a name, or takes it back.
     pub fn set_name(&mut self, address: u32, name: Option<String>) {
         match name {

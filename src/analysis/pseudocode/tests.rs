@@ -9,7 +9,13 @@ use crate::analysis::code::testing::code_file;
 use crate::pe::Kind;
 
 fn rust(kind: Kind, code: &[u8]) -> Vec<String> {
-    let program = Program::read(code_file(kind, code)).unwrap();
+    rust_with(kind, code, "Open")
+}
+
+/// `import`: the name of the function that is called from another file.
+fn rust_with(kind: Kind, code: &[u8], import: &str) -> Vec<String> {
+    let mut program = Program::read(code_file(kind, code)).unwrap();
+    program.set_name(0x1080, Some(import.to_string()));
     let lines = write_rust(&program, program.code.functions[0]);
     let lines = lines.iter();
     lines
@@ -536,4 +542,78 @@ fn a_saved_register_is_no_argument() {
     ];
     let lines = rust(Kind::Bits32, &code);
     assert!(lines.iter().any(|l| l.contains("Open(7)")), "{lines:#?}");
+}
+
+#[test]
+fn known_functions_get_as_many_arguments_as_they_take() {
+    let code = [
+        0x31, 0xD2, // xor edx, edx
+        0xFF, 0x15, 0x78, 0xFF, 0xFF, 0xFF, // call [first import]
+        0xC3,
+    ];
+    let lines = rust_with(Kind::Bits64, &code, "Sleep");
+    assert_eq!(lines, ["fn start(rcx) {", "  return Sleep(rcx);", "}"]);
+    let lines = rust(Kind::Bits64, &code);
+    assert!(lines[1].ends_with("Open(rcx, 0);"), "{lines:#?}");
+}
+
+#[test]
+fn what_was_pushed_for_a_later_call_waits_for_it() {
+    let code = [
+        0x6A, 0x07, // push 7
+        0x6A, 0x05, // push 5
+        0xFF, 0x15, 0x80, 0x10, 0x40, 0, // call [first import]
+        0xFF, 0x15, 0x80, 0x10, 0x40, 0, // call [first import]
+        0xC3,
+    ];
+    let lines = rust_with(Kind::Bits32, &code, "Sleep");
+    assert_eq!(lines[1..], ["  Sleep(5);", "  return Sleep(7);", "}"]);
+}
+
+#[test]
+fn the_stack_is_known_after_a_function_removed_its_arguments() {
+    let code = [
+        0x6A, 0x07, // 1100: push 7
+        0xE8, 0x09, 0, 0, 0, // 1102: call 1110
+        0x8B, 0x44, 0x24, 0x04, // 1107: mov eax, [esp+4]
+        0xC3, // 110B: ret
+        0xCC, 0xCC, 0xCC, 0xCC, // 110C
+        0xC2, 0x04, 0x00, // 1110: ret 4
+    ];
+    let lines = rust(Kind::Bits32, &code);
+    assert_eq!(lines[0], "fn start(arg_4) {");
+    assert!(lines[1].ends_with("(7);"), "{lines:#?}");
+    assert_eq!(lines[2], "  return arg_4;");
+}
+
+#[test]
+fn what_an_unknown_function_removes_must_fit_to_the_return() {
+    let call = [0x6A, 0x07, 0xFF, 0x15, 0x80, 0x10, 0x40, 0]; // push 7; call [first import]
+    let fits = [&call[..], &[0x8B, 0x44, 0x24, 0x04, 0xC3]].concat(); // mov eax, [esp+4]; ret
+    assert_eq!(rust(Kind::Bits32, &fits)[2], "  return arg_4;");
+
+    // mov eax, [esp+4]; add esp, 4; ret
+    let differs = [&call[..], &[0x8B, 0x44, 0x24, 0x04, 0x83, 0xC4, 0x04, 0xC3]].concat();
+    let lines = rust(Kind::Bits32, &differs);
+    assert!(lines[2].contains("esp + 4"), "{lines:#?}");
+}
+
+#[test]
+fn helpers_that_prepare_the_stack_are_understood() {
+    let code = [
+        0x6A, 0x08, // 1100: push 8
+        0xE8, 0x09, 0, 0, 0, // 1102: call 1110
+        0x8B, 0x45, 0x08, // 1107: mov eax, [ebp+8]
+        0xC9, 0xC3, // 110A: leave; ret
+        0xCC, 0xCC, 0xCC, 0xCC, // 110C
+        0x50, // 1110: push eax
+        0x8D, 0x44, 0x24, 0x08, // 1111: lea eax, [esp+8]
+        0x2B, 0x64, 0x24, 0x08, // 1115: sub esp, [esp+8]
+        0x89, 0x28, // 1119: mov [eax], ebp
+        0x8B, 0xE8, // 111B: mov ebp, eax
+        0xC3, // 111D: ret
+    ];
+    let lines = rust(Kind::Bits32, &code);
+    assert_eq!(lines[0], "fn start(arg_4) {", "{lines:#?}");
+    assert!(lines.contains(&"  return arg_4;".to_string()), "{lines:#?}");
 }

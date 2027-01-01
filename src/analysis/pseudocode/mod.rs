@@ -8,8 +8,10 @@
 //! Types are not known, and the arguments of calls are guesses. What cannot be translated is shown
 //! as `asm!`, so nothing is left out silently.
 
+mod arguments;
 mod flow;
 mod lift;
+mod stack;
 mod structure;
 mod value;
 mod write;
@@ -71,6 +73,7 @@ pub fn write_rust(program: &Program, function: Function) -> Vec<RustLine> {
         switch.map_or(&[][..], |switch| &switch.cases)
     });
     let mut writer = Writer::new(program, &flow, starts.clone(), switches.collect());
+    writer.is_part = function.is_part;
     let name = as_name(&program.name_of(function.start).unwrap_or_default());
     writer.write_head(&name, flow.used_at_start());
     writer.depth = 1;

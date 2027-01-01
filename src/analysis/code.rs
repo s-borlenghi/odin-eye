@@ -64,6 +64,8 @@ pub struct Code {
     from_order: Vec<Reference>,
     /// Sorted by their jump.
     switches: Vec<Switch>,
+    /// Each `ret` of a 32-bit program, and how many bytes of arguments it removes. Sorted.
+    returns: Vec<(u32, u16)>,
     ranges: Vec<Range>,
 }
 
@@ -156,6 +158,14 @@ impl Code {
         jumps.map(|reference| reference.to)
     }
 
+    /// How many bytes of arguments a function of a 32-bit program removes. Nothing if it never
+    /// returns itself.
+    pub(super) fn cleaned_by(&self, function: Function) -> Option<u16> {
+        let first = self.returns.partition_point(|r| r.0 < function.start);
+        let &(address, removed) = self.returns.get(first)?;
+        (address < function.end).then_some(removed)
+    }
+
     pub(super) fn switch_at(&self, jump: u32) -> Option<&Switch> {
         let place = self.switches.binary_search_by_key(&jump, |s| s.jump).ok()?;
         Some(&self.switches[place])
@@ -224,6 +234,7 @@ pub fn read_code(
     reader.search_gaps();
 
     reader.switches.sort_by_key(|switch| switch.jump);
+    reader.returns.sort_unstable();
     let mut to_order = std::mem::take(&mut reader.references);
     to_order.sort_unstable();
     to_order.dedup();
@@ -234,6 +245,7 @@ pub fn read_code(
         to_order,
         from_order,
         switches: std::mem::take(&mut reader.switches),
+        returns: std::mem::take(&mut reader.returns),
         ranges: std::mem::take(&mut reader.ranges),
     };
     let measurer = Measurer {
@@ -367,6 +379,14 @@ impl Measurer<'_> {
     }
 }
 
+/// How many bytes of arguments a `ret` removes.
+pub(super) fn removed_by(instruction: &Instruction) -> u16 {
+    match instruction.op_count() {
+        1 => instruction.immediate16(),
+        _ => 0,
+    }
+}
+
 /// Whether the program never goes on with the next instruction.
 pub(super) fn ends_way(instruction: &Instruction) -> bool {
     match instruction.flow_control() {
@@ -400,6 +420,7 @@ struct Reader<'a> {
     /// Code whose address is taken, but that does not look like a function.
     pointed: HashSet<u32>,
     switches: Vec<Switch>,
+    returns: Vec<(u32, u16)>,
     table_entries: usize,
 }
 
@@ -480,6 +501,7 @@ impl<'a> Reader<'a> {
             known: HashSet::new(),
             pointed: HashSet::new(),
             switches: Vec::new(),
+            returns: Vec::new(),
             table_entries: 0,
         }
     }
@@ -846,6 +868,9 @@ impl<'a> Reader<'a> {
 
     /// Remembers what an instruction refers to.
     fn note(&mut self, from: u32, instruction: &Instruction) {
+        if self.kind == Kind::Bits32 && instruction.mnemonic() == Mnemonic::Ret {
+            self.returns.push((from, removed_by(instruction)));
+        }
         for (to, kind) in targets(instruction, self.image_base, self.kind) {
             self.references.push(Reference { to, from, kind });
             let starts_function = match kind {

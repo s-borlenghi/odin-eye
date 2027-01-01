@@ -5,6 +5,7 @@
 //! which ones hold the arguments.
 
 use super::lift::{Action, Block, Step, Target};
+use super::stack::Stack;
 use super::structure::Ways;
 use super::value::*;
 
@@ -57,6 +58,8 @@ impl Flow<'_> {
         }
         if self.is_64_bit {
             self.guess_arguments(&before);
+        } else {
+            self.find_cleaned(&before);
         }
         // What the first round makes simpler is a chance for the second one.
         for _ in 0..2 {
@@ -74,40 +77,54 @@ impl Flow<'_> {
         first.map_or(0, |&block| self.used_before(block, live[block], false))
     }
 
-    /// Registers that were written since the last call are taken as its arguments.
+    /// Registers that were written since the last call are taken as its arguments. If it is known
+    /// how many it takes, those that the function got itself and passes on are found too.
     fn guess_arguments(&mut self, before: &[Vec<usize>]) {
         let count = self.blocks.len();
-        let mut at_end = vec![0_u64; count];
+        // Written since the last call, and holding anything that a function can use.
+        let mut at_end = vec![(0_u64, 0_u64); count];
         let mut has_changed = true;
         while has_changed {
             has_changed = false;
             for &block in self.order {
-                let mut written = before[block]
-                    .iter()
-                    .fold(0, |sum, &from| sum | at_end[from]);
+                let is_first = self.order.first() == Some(&block);
+                let at_start = (0, if is_first { bits(&ARGUMENTS) } else { 0 });
+                let (mut written, mut filled) =
+                    before[block].iter().fold(at_start, |sum, &from| {
+                        (sum.0 | at_end[from].0, sum.1 | at_end[from].1)
+                    });
                 for step in &mut self.blocks[block].steps {
                     match &mut step.action {
-                        Action::Set(Variable::Register(place), _) => written |= 1 << *place,
-                        Action::Raw { writes, .. } => written |= *writes,
                         Action::Call {
                             arguments,
+                            count,
                             keeps_all: false,
                             ..
                         } => {
-                            let last = ARGUMENTS.iter().rposition(|&r| written >> r & 1 == 1);
-                            let used = &ARGUMENTS[..last.map_or(0, |last| last + 1)];
+                            // The number is that of 32-bit programs, where long values count twice.
+                            // So it is only the most that is possible.
+                            let (from, most) = match count {
+                                Some(count) => (filled, usize::from(*count)),
+                                None => (written, ARGUMENTS.len()),
+                            };
+                            let possible = &ARGUMENTS[..most.min(ARGUMENTS.len())];
+                            let last = possible.iter().rposition(|&r| from >> r & 1 == 1);
+                            let used = &possible[..last.map_or(0, |last| last + 1)];
                             *arguments = used.iter().map(|&place| register(place)).collect();
-                            written = 0;
+                            (written, filled) = (0, 0);
                         }
-                        _ => {}
+                        action => {
+                            written |= written_by(action);
+                            filled |= written_by(action);
+                        }
                     }
                 }
                 // What a `switch` needs to find its case is no argument.
                 if self.ways[block].len() > 2 {
                     written = 0;
                 }
-                has_changed |= at_end[block] != written;
-                at_end[block] = written;
+                has_changed |= at_end[block] != (written, filled);
+                at_end[block] = (written, filled);
             }
         }
     }
@@ -180,7 +197,26 @@ impl Flow<'_> {
                 let is_simple = matches!(value, Value::Number(_) | Value::Stack(_));
                 known[*place as usize] = is_simple.then_some(value);
             }
-            Action::Call { keeps_all, .. } => forget(self.changed(*keeps_all)),
+            Action::Call {
+                keeps_all, stack, ..
+            } => {
+                let (top, size) = (known[RSP as usize].clone(), known[RAX as usize].clone());
+                let (top, base) = after_call(*stack, top, size);
+                let mut forget = |places: u64| {
+                    for (place, value) in known.iter_mut().enumerate() {
+                        if places >> place & 1 == 1 {
+                            *value = None;
+                        }
+                    }
+                };
+                forget(self.changed(*keeps_all));
+                if !self.is_64_bit {
+                    known[RSP as usize] = top;
+                }
+                if let Stack::Frame { .. } = stack {
+                    known[RBP as usize] = base;
+                }
+            }
             Action::Raw { writes, .. } => forget(*writes),
             Action::Pop(place) => {
                 forget(1 << place);
@@ -273,6 +309,103 @@ impl Flow<'_> {
         }
     }
 
+    /// Finds out how many bytes of arguments the calls remove from which this is not known, in a
+    /// 32-bit program. The first idea is that they take everything that was pushed. It only counts
+    /// if the stack is then where it must be each time the function returns.
+    fn find_cleaned(&mut self, before: &[Vec<usize>]) {
+        let moves_freely = |step: &Step| match &step.action {
+            Action::Set(Variable::Register(RSP), value) => {
+                let mut is_near = false;
+                if let Value::Pair {
+                    operation: Operation::Add,
+                    a,
+                    b,
+                    ..
+                } = value
+                {
+                    is_near =
+                        a.mentions(Variable::Register(RSP)) && matches!(**b, Value::Number(_));
+                }
+                !is_near
+            }
+            _ => false,
+        };
+        let steps = || self.order.iter().flat_map(|&b| &self.blocks[b].steps);
+        // With a fixed place for the variables the return would be right in any case.
+        if steps().any(moves_freely) {
+            return;
+        }
+
+        let written = self.find_written(before);
+        let mut changed = Vec::new();
+        for &block in self.order {
+            let mut written = written[block];
+            let mut pushed = 0_usize;
+            for place in 0..self.blocks[block].steps.len() {
+                let next = self.blocks[block].steps.get(place + 1);
+                let next = next.and_then(|step| cleaned(&step.action));
+                let action = &mut self.blocks[block].steps[place].action;
+                match action {
+                    Action::Push(_) if !saves(action, written) => pushed += 1,
+                    Action::Pop(_) => pushed = pushed.saturating_sub(1),
+                    Action::Call { stack, .. } => {
+                        if *stack == Stack::Unknown {
+                            let size = if next.is_some() { 0 } else { pushed * 4 };
+                            *stack = Stack::Cleans(size.try_into().unwrap_or(0));
+                            changed.push((block, place));
+                        }
+                        pushed = match stack {
+                            Stack::Cleans(size) => pushed.saturating_sub(usize::from(*size) / 4),
+                            _ => 0,
+                        };
+                    }
+                    action => pushed -= cleaned(action).unwrap_or(0).min(pushed),
+                }
+                written |= written_by(&self.blocks[block].steps[place].action);
+            }
+        }
+        if !changed.is_empty() && !self.returns_well() {
+            for (block, place) in changed {
+                if let Action::Call { stack, .. } = &mut self.blocks[block].steps[place].action {
+                    *stack = Stack::Unknown;
+                }
+            }
+        }
+    }
+
+    /// Whether the top of the stack is known to be where it was at the start, each time the
+    /// function returns.
+    fn returns_well(&self) -> bool {
+        let mut known = self.find_known();
+        let mut returns = false;
+        for &block in self.order {
+            let known = &mut known[block];
+            let steps = &self.blocks[block].steps;
+            for (place, step) in steps.iter().enumerate() {
+                let next = steps.get(place + 1).map(|step| &step.action);
+                // A call before a return can be a jump to another function, which returns for
+                // this one. Then it starts where this one did.
+                let is_way_out = match (&step.action, next) {
+                    (Action::Call { .. }, Some(Action::Return(_))) => {
+                        steps[place + 1].address == step.address
+                    }
+                    (Action::Return(_), _) => {
+                        place == 0 || steps[place - 1].address != step.address
+                    }
+                    _ => false,
+                };
+                if is_way_out {
+                    returns = true;
+                    if known[RSP as usize] != Some(Value::Stack(0)) {
+                        return false;
+                    }
+                }
+                self.follow_known(known, &step.action);
+            }
+        }
+        returns
+    }
+
     /// The registers that were written on any way to the start of each block.
     fn find_written(&self, before: &[Vec<usize>]) -> Vec<u64> {
         let mut at_start = vec![0_u64; self.blocks.len()];
@@ -331,12 +464,7 @@ impl Flow<'_> {
             for (place, step) in steps.iter().enumerate() {
                 let action =
                     self.move_into(&mut mover, step, steps.get(place + 1), can_move[place]);
-                let is_saved = match &step.action {
-                    Action::Push(value) => SAVED
-                        .iter()
-                        .any(|&r| *value == cut(4, register(r)) && written >> r & 1 == 0),
-                    _ => false,
-                };
+                let is_saved = saves(&step.action, written);
                 written |= written_by(&step.action);
                 match &action {
                     Action::Push(_) if is_saved => {}
@@ -404,27 +532,41 @@ impl Flow<'_> {
             Action::Call {
                 target,
                 arguments,
+                count,
+                stack,
                 keeps_all,
                 has_result,
             } => {
                 let target = target_of(target, mover);
+                let most = count.map_or(usize::MAX, usize::from);
                 let arguments = if self.is_64_bit {
                     let arguments = arguments.iter().cloned();
                     let mut arguments = arguments.map(|value| mover.put(value)).collect();
-                    mover.take_given(&mut arguments);
+                    mover.take_given(&mut arguments, most);
                     arguments
                 } else if arguments.is_empty() {
-                    mover.take_pushed(next)
+                    mover.take_pushed(next, most)
                 } else {
                     arguments.clone()
                 };
+                let (top, size) = (mover.known(RSP), mover.known(RAX));
+                let (top, base) = after_call(*stack, top, size);
                 mover.forget_registers(self.changed(*keeps_all));
                 mover.forget(reads_memory, &[]);
-                mover.pushed.clear();
+                if let Stack::Frame { .. } = stack {
+                    mover.forget_registers(1 << RBP);
+                }
+                if !self.is_64_bit {
+                    let new = [(RSP, top), (RBP, base)].into_iter();
+                    let new = new.filter_map(|(r, value)| Some((Variable::Register(r), value?)));
+                    mover.values.extend(new);
+                }
                 mover.given.clear();
                 Action::Call {
                     target,
                     arguments,
+                    count: *count,
+                    stack: *stack,
                     keeps_all: *keeps_all,
                     has_result: *has_result,
                 }
@@ -711,6 +853,24 @@ fn written_by(action: &Action) -> u64 {
     }
 }
 
+/// Whether an action only saves a register that belongs to the function that called this one.
+fn saves(action: &Action, written: u64) -> bool {
+    matches!(action, Action::Push(value)
+        if SAVED.iter().any(|&r| *value == cut(4, register(r)) && written >> r & 1 == 0))
+}
+
+/// How many arguments an instruction like `add esp, 8` removes.
+fn cleaned(action: &Action) -> Option<usize> {
+    let Action::Set(Variable::Register(RSP), Value::Pair { operation, b, .. }) = action else {
+        return None;
+    };
+    match (operation, &**b) {
+        // Large numbers are below zero and take more of the stack.
+        (Operation::Add, Value::Number(size)) if *size < 1 << 31 => Some((size / 4) as usize),
+        _ => None,
+    }
+}
+
 struct Mover {
     values: Vec<(Variable, Value)>,
     /// What was pushed since the last call, with the place of the step.
@@ -747,6 +907,13 @@ impl Mover {
         });
     }
 
+    /// What a register holds, if it is a number or a place on the stack.
+    fn known(&self, place: u8) -> Option<Value> {
+        let mut values = self.values.iter();
+        let (_, value) = values.find(|(other, _)| *other == Variable::Register(place))?;
+        matches!(value, Value::Number(_) | Value::Stack(_)).then(|| value.clone())
+    }
+
     /// Moves the top of the stack.
     fn move_top(&mut self, by: i64) {
         let top = Variable::Register(RSP);
@@ -758,9 +925,9 @@ impl Mover {
 
     /// The fifth argument of a call in a 64-bit program and those after it. They stand on the
     /// stack, above the space for the first four.
-    fn take_given(&mut self, arguments: &mut Vec<Value>) {
+    fn take_given(&mut self, arguments: &mut Vec<Value>, most: usize) {
         let top = Value::Variable(Variable::Register(RSP));
-        while arguments.len() >= ARGUMENTS.len()
+        while (ARGUMENTS.len()..most).contains(&arguments.len())
             && let Value::Stack(top) = self.put(top.clone())
         {
             let slot = top + arguments.len() as i64 * 8;
@@ -774,30 +941,47 @@ impl Mover {
     }
 
     /// The arguments of a call in a 32-bit program. If the stack is cleaned after it, this says
-    /// how many there are.
-    fn take_pushed(&mut self, next: Option<&Step>) -> Vec<Value> {
-        let cleaned = match next.map(|step| &step.action) {
-            Some(Action::Set(
-                Variable::Register(RSP),
-                Value::Pair {
-                    operation: Operation::Add,
-                    b,
-                    ..
-                },
-            )) => match **b {
-                Value::Number(size) => (size / 4) as usize,
-                _ => usize::MAX,
-            },
-            _ => usize::MAX,
-        };
-        let taken = self.pushed.drain(..).rev().take(cleaned);
+    /// how many there are. `most`: more are not possible.
+    fn take_pushed(&mut self, next: Option<&Step>, most: usize) -> Vec<Value> {
+        let cleaned = next.and_then(|step| cleaned(&step.action));
+        // The others are for a later call.
+        let count = self
+            .pushed
+            .len()
+            .min(cleaned.unwrap_or(usize::MAX))
+            .min(most);
+        let taken = self.pushed.split_off(self.pushed.len() - count);
         let removed = &mut self.removed;
+        let taken = taken.into_iter().rev();
         taken
             .map(|(place, value)| {
                 removed[place] = true;
                 value
             })
             .collect()
+    }
+}
+
+/// Where the top of the stack and the variables of the function are after a call in a 32-bit
+/// program. `size`: what is known about `eax`.
+fn after_call(
+    stack: Stack,
+    top: Option<Value>,
+    size: Option<Value>,
+) -> (Option<Value>, Option<Value>) {
+    let Some(top) = top else {
+        return (None, None);
+    };
+    match (stack, size) {
+        (Stack::Cleans(size), _) => (Some(moved(top, size.into())), None),
+        (Stack::Takes, Some(Value::Number(size))) => {
+            (Some(moved(top, -((size & mask(4)) as i64))), None)
+        }
+        (Stack::Frame { base, top: after }, _) => (
+            after.map(|after| moved(top.clone(), after)),
+            Some(moved(top, base)),
+        ),
+        _ => (None, None),
     }
 }
 

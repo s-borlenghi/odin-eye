@@ -40,6 +40,8 @@ pub struct Writer<'a> {
     slots: HashMap<i64, u8>,
     /// The stack pointer itself is part of a calculation.
     shows_stack: bool,
+    /// The code belongs to another function, and only that one knows what stands on the stack.
+    pub is_part: bool,
     /// The loops and labelled blocks around the current line. A label only counts for `break`.
     around: Vec<Option<usize>>,
     pub lines: Vec<RustLine>,
@@ -89,6 +91,7 @@ impl<'a> Writer<'a> {
             switches,
             slots,
             shows_stack,
+            is_part: false,
             around: Vec::new(),
             lines: Vec::new(),
             depth: 0,
@@ -118,9 +121,9 @@ impl<'a> Writer<'a> {
         // for the first arguments, there are more of them.
         let first = if word == 8 { 0x28 } else { 4 };
         let mut slots: Vec<i64> = self.slots.keys().copied().collect();
-        slots.retain(|&slot| slot >= first);
+        slots.retain(|&slot| slot >= first && !self.is_part);
         slots.sort_unstable();
-        arguments.extend(slots.into_iter().map(slot_name));
+        arguments.extend(slots.into_iter().map(|slot| self.slot_name(slot)));
         self.add(format!("fn {name}({}) {{", arguments.join(", ")));
     }
 
@@ -545,8 +548,18 @@ impl<'a> Writer<'a> {
     /// The name of a place on the stack, if it is always used with the same size.
     fn slot(&self, place: &Value, size: u8) -> Option<String> {
         match place {
-            Value::Stack(slot) if self.slots.get(slot) == Some(&size) => Some(slot_name(*slot)),
+            Value::Stack(slot) if self.slots.get(slot) == Some(&size) => {
+                Some(self.slot_name(*slot))
+            }
             _ => None,
+        }
+    }
+
+    fn slot_name(&self, slot: i64) -> String {
+        match slot {
+            ..0 => format!("local_{:x}", slot.unsigned_abs()),
+            _ if self.is_part => format!("stack_{slot:x}"),
+            _ => format!("arg_{slot:x}"),
         }
     }
 
@@ -563,7 +576,7 @@ impl<'a> Writer<'a> {
             }
             Value::Variable(Variable::Flag(asker)) => (format!("is_{asker:x}"), WHOLE),
             Value::Unknown(text) => (text.clone(), WHOLE),
-            Value::Stack(slot) => (format!("&{}", slot_name(*slot)), UNARY),
+            Value::Stack(slot) => (format!("&{}", self.slot_name(*slot)), UNARY),
             Value::Read { size, place } => match self.slot(place, *size) {
                 Some(name) => (name, WHOLE),
                 None => (
@@ -838,14 +851,6 @@ fn number_text(number: u64) -> String {
         number.to_string()
     } else {
         format!("{number:#x}")
-    }
-}
-
-fn slot_name(slot: i64) -> String {
-    if slot < 0 {
-        format!("local_{:x}", slot.unsigned_abs())
-    } else {
-        format!("arg_{slot:x}")
     }
 }
 

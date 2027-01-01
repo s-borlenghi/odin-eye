@@ -9,6 +9,8 @@ use iced_x86::{
     Register,
 };
 
+use super::arguments::count_arguments;
+use super::stack::{Stack, behind_jumps, stack_after};
 use super::value::*;
 use crate::analysis::Program;
 use crate::analysis::code::{Switch, targets};
@@ -36,6 +38,10 @@ pub enum Action {
     Call {
         target: Target,
         arguments: Vec<Value>,
+        /// How many arguments it takes, if that is known.
+        count: Option<u8>,
+        /// Only used for 32-bit programs.
+        stack: Stack,
         /// The function changes no register. Only the one that checks the stack is like that.
         keeps_all: bool,
         /// What it returns is used.
@@ -96,6 +102,7 @@ pub fn lift(program: &Program, listing: &Listing) -> Vec<Block> {
         steps: Vec::new(),
         address: 0,
         answered: HashSet::new(),
+        habits: HashMap::new(),
     };
     let lines = listing.lines.iter();
     let instructions: Vec<Option<Instruction>> = lines
@@ -342,6 +349,8 @@ struct Lifter<'a> {
     address: u32,
     /// The instructions whose questions are answered by an earlier one.
     answered: HashSet<u32>,
+    /// What is known about the functions that are called.
+    habits: HashMap<u32, (Option<u8>, Stack)>,
 }
 
 impl Lifter<'_> {
@@ -438,11 +447,35 @@ impl Lifter<'_> {
         }
     }
 
+    /// How many arguments a function takes, and what it does with the stack.
+    fn habits(&mut self, target: &Target) -> (Option<u8>, Stack) {
+        let Target::Place(address) = *target else {
+            return (None, Stack::Unknown);
+        };
+        if let Some(&habits) = self.habits.get(&address) {
+            return habits;
+        }
+        let name = self.program.name_of(behind_jumps(self.program, address));
+        let count = name.and_then(|name| count_arguments(&name));
+        let habits = match self.word {
+            4 => match stack_after(self.program, address) {
+                Stack::Cleans(size) if size > 0 => (Some((size / 4) as u8), Stack::Cleans(size)),
+                stack => (count, stack),
+            },
+            _ => (count, Stack::Unknown),
+        };
+        self.habits.insert(address, habits);
+        habits
+    }
+
     /// A jump out of the function, or to a place that is not known.
     fn jump_away(&mut self, instruction: &Instruction, text: &dyn Fn() -> String) {
         match self.target(instruction) {
             Some(target @ Target::Place(_)) => {
+                let (count, stack) = self.habits(&target);
                 self.add(Action::Call {
+                    count,
+                    stack,
                     target,
                     arguments: Vec::new(),
                     keeps_all: false,
@@ -469,12 +502,17 @@ impl Lifter<'_> {
                     && next.op1_register() == Register::RAX
             });
         match self.target(instruction) {
-            Some(target) => self.add(Action::Call {
-                target,
-                arguments: Vec::new(),
-                keeps_all,
-                has_result: true,
-            }),
+            Some(target) => {
+                let (count, stack) = self.habits(&target);
+                self.add(Action::Call {
+                    count,
+                    stack,
+                    target,
+                    arguments: Vec::new(),
+                    keeps_all,
+                    has_result: true,
+                });
+            }
             None => self.raw(instruction, text()),
         }
     }
