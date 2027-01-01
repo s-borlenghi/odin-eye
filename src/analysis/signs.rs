@@ -5,7 +5,7 @@
 use std::collections::HashSet;
 
 use super::Program;
-use crate::pe::Function;
+use crate::pe::{Function, belongs_to_file};
 
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Clone, Copy)]
 pub enum Level {
@@ -188,6 +188,15 @@ pub fn find_signs(program: &Program) -> Vec<Sign> {
         })
         .collect();
     signs.extend(section_signs(program));
+    if belongs_to_file(&program.bytes, &program.header) == Some(false) {
+        let signer = program.signature.as_ref().and_then(|s| s.signer.clone());
+        signs.push(Sign {
+            level: Level::Warning,
+            title: "The signature does not fit the file",
+            reason: "The file was changed after it was signed, or the signature was copied from another file. Do not trust the name of the signer.",
+            found: signer.into_iter().collect(),
+        });
+    }
     signs.sort_by_key(|sign| std::cmp::Reverse(sign.level));
     signs
 }

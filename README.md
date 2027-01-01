@@ -54,7 +54,7 @@ To check your download first, compare its SHA-256 fingerprint with `SHA256SUMS.t
 - **Three views of each function:** machine code as a list, a graph, or simple Rust code. The Rust view follows fixed rules and needs no AI.
 - **Find your way:** see who uses each function, text and import, follow calls, and go back.
 - **Signs:** unusual things that are worth a closer look, each with an explanation.
-- **Signature:** who signed the file, as the file says it. Odin Eye does not check whether that is true.
+- **Signature:** who signed the file, as the file says it, and a warning if the signature was made for another file.
 - **Search:** bytes with unknown parts (`48 8B ?? 0?`), texts and numbers.
 - **Notes:** your own names and comments. They are stored apart from the file, which is never changed.
 - **Guide:** fifteen short lessons for beginners. They explain the app, its signs and reverse engineering, with an exercise in Notepad.
@@ -150,7 +150,7 @@ A file is analysed once, in O(n) steps for n bytes plus sorting. After that, eac
 - **Intel and AMD code only,** not ARM or .NET.
 - **Some functions can be missing:** those that a program looks up while running, and some in 32-bit programs.
 - **Translations can have mistakes.** They have not been checked by native speakers yet. Corrections are welcome: the texts are in `app/src/languages/`.
-- **Signatures are not checked.** Anyone can copy one from another file. Windows checks it under **Properties > Digital Signatures**.
+- **The signer is not proven.** Odin Eye sees a changed file or a signature that was simply copied, but not a skilled forgery. Windows checks it fully under **Properties > Digital Signatures**.
 - **Signs are not proof.** A file without signs can still be harmful.
 
 ## Contributing

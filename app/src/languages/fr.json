@@ -419,6 +419,8 @@
   "Can put code into other programs": "Peut mettre du code dans d'autres programmes",
   "These functions together write to the memory of another program and start code there. Debuggers do this too, but so does malware that hides in other programs.": "Ensemble, ces fonctions écrivent dans la mémoire d'un autre programme et y lancent du code. Les débogueurs le font aussi, mais également les malwares qui se cachent dans d'autres programmes.",
   "Can write to the memory of other programs": "Peut écrire dans la mémoire d'autres programmes",
+  "The signature does not fit the file": "La signature ne correspond pas au fichier",
+  "The file was changed after it was signed, or the signature was copied from another file. Do not trust the name of the signer.": "Le fichier a été modifié après sa signature, ou la signature a été copiée d'un autre fichier. Ne vous fiez pas au nom du signataire.",
   "Debuggers and tools that change games need this. It is also the first step to put code into another program.": "Les débogueurs et les outils qui modifient des jeux en ont besoin. C'est aussi le premier pas pour mettre du code dans un autre programme.",
   "Can watch the keyboard": "Peut surveiller le clavier",
   "Reading the keys of all windows is needed for shortcuts, and for stealing passwords.": "Lire les touches de toutes les fenêtres sert aux raccourcis, et à voler des mots de passe.",

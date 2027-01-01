@@ -20,6 +20,7 @@ exclude = [".claude", ".github", "app", "docs", "AGENTS.md", "CLAUDE.md"]
 
 [dependencies]
 iced-x86 = { version = "1.21", default-features = false, features = ["std", "decoder", "instr_info", "intel"] }
+sha2 = "0.10"
 
 [profile.release]
 lto = "thin"

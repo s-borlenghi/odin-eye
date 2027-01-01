@@ -7,7 +7,7 @@ Goal: publish the app for Windows, macOS and Linux.
 
 | Step | Who | State |
 |---|---|---|
-| QA of `feature/triage`, above all the line "Signature" in the overview of the app | engineer | open |
+| QA of `feature/triage` | engineer | open |
 | Look at the app on a real Mac and on Linux | engineer | open |
 | Read the translations: Italian by the engineer, the others by people who speak them | engineer | open |
 | Read and understand the code: `src/pe/`, then `src/analysis/code.rs` | engineer | open |
@@ -16,6 +16,8 @@ Goal: publish the app for Windows, macOS and Linux.
 - Libraries that are loaded later: for 285 of 286 Windows files the same as Microsoft's `dumpbin`. The other one is a 16-bit file, which is refused.
 - The signer: the same as Windows says for all 268 files with a signature of their own, of 299 that were read.
 - The warning about code in other programs: 12 of about 4,400 Windows files have it, before 35. Not tried with malware.
+- The warning "The signature does not fit the file": no false alarm in 149 files that Windows calls valid. Of 48 changed copies that Windows refuses, 46 were found. One of the others uses SHA-1, in the other the signature itself was changed.
+- The overview with the signature was looked at in the real app on Windows, in English and Italian.
 - The JSON of 550 Windows files could be read by another program.
 - 61,524 damaged copies, made by `examples/damage.rs`. None crashed the tool.
 - 14,298 damaged copies of 802 small Windows files were read completely, with all views. None crashed the tool.
@@ -35,7 +37,7 @@ Goal: publish the app for Windows, macOS and Linux.
 - Rust view: types, names for values instead of registers, calculations with decimal numbers.
 - Compare two files, or two saved memory snapshots (`.dmp`): what changed?
 - Recognise functions of known libraries. Open: where the patterns come from, and whether their licence allows it.
-- Check the signature, not only show the signer.
+- Prove who signed, not only whether the signature belongs to the file.
 - ARM code, other formats such as ELF.
 
 ## Known problems

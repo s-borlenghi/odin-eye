@@ -1974,6 +1974,7 @@ name = "odin-eye"
 version = "0.2.0"
 dependencies = [
  "iced-x86",
+ "sha2 0.10.9",
 ]
 
 [[package]]

@@ -23,4 +23,4 @@ pub use imports::{Function, Library, read_delayed_imports, read_imports};
 pub use layout::Layout;
 pub use relocations::read_relocations;
 pub use sections::{Section, read_sections};
-pub use signature::{Signature, read_signature};
+pub use signature::{Signature, belongs_to_file, read_signature};

@@ -419,6 +419,8 @@
   "Can put code into other programs": "可以把代码放入其他程序",
   "These functions together write to the memory of another program and start code there. Debuggers do this too, but so does malware that hides in other programs.": "这些函数一起可以写入另一个程序的内存并在那里启动代码。调试器也这样做，但藏身于其他程序的恶意软件也是如此。",
   "Can write to the memory of other programs": "可以写入其他程序的内存",
+  "The signature does not fit the file": "签名与文件不符",
+  "The file was changed after it was signed, or the signature was copied from another file. Do not trust the name of the signer.": "文件在签名后被更改，或者签名是从另一个文件复制来的。不要相信签名者的名字。",
   "Debuggers and tools that change games need this. It is also the first step to put code into another program.": "调试器和修改游戏的工具需要这个。这也是把代码放入另一个程序的第一步。",
   "Can watch the keyboard": "可以监视键盘",
   "Reading the keys of all windows is needed for shortcuts, and for stealing passwords.": "读取所有窗口的按键是快捷键所需的，但也可用来窃取密码。",
