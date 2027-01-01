@@ -12,10 +12,14 @@ mod signs;
 mod start;
 mod texts;
 
+#[cfg(test)]
+pub(crate) use code::testing;
 pub use code::{Code, Function, Reference, ReferenceKind};
 pub use listing::{Block, Line, Listing, Part, PartKind, Way, WayKind, list_function};
 pub use program::Program;
-pub use pseudocode::{Rust, RustLine, RustVariable, write_named_rust, write_rust};
+pub use pseudocode::{
+    Names, Rust, RustLine, RustVariable, count_arguments, names_of, write_named_rust, write_rust,
+};
 pub use search::{Pattern, PatternError};
 pub use signs::{Level, Sign, find_signs, randomness};
 pub use texts::{Text, find_texts, text_at};

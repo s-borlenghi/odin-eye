@@ -1145,7 +1145,7 @@ pub(super) fn targets(
 }
 
 #[cfg(test)]
-pub(super) mod testing {
+pub(crate) mod testing {
     use crate::pe::Kind;
     use crate::pe::bytes::testing::{put, small_file};
 

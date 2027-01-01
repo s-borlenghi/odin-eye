@@ -23,11 +23,13 @@ mod variables;
 mod windows;
 mod write;
 
+pub use arguments::count_arguments;
 use flow::Flow;
 use lift::{Action, has_register_arguments, lift};
 use structure::{Ways, build, reached};
 use value::Value;
 use variables::Variables;
+pub use windows::{Names, names_of};
 use write::{Writer, register_name, slot_id};
 
 use super::{Function, Listing, Program, list_function};
