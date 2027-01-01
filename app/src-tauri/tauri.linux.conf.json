@@ -1,0 +1,12 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "app": {
+    "appDirectoriesOverride": {
+      "config": "$CONFIG/odin-eye",
+      "data": "$DATA/odin-eye",
+      "localData": "$DATA/odin-eye",
+      "cache": "$CACHE/odin-eye",
+      "log": "$DATA/odin-eye/logs"
+    }
+  }
+}

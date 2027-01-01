@@ -4,6 +4,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod folders;
 mod lists;
 mod notes;
 mod session;
@@ -14,6 +15,8 @@ mod views;
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        // A plugin starts before the window, which already needs its folder.
+        .plugin(folders::plugin())
         .manage(session::State::default())
         .invoke_handler(tauri::generate_handler![
             commands::open_file,

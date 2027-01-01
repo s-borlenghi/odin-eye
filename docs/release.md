@@ -8,6 +8,8 @@ Looks inside Windows programs without running them: functions, texts, imports, a
 
 The files ending in `command-line.tar.gz` hold only the command line tool; on Windows it is in the zip file.
 
+On Windows the app is now in the usual folder for programs. The installer removes an older version by itself, and your notes stay.
+
 Did you store an API key in version 0.1 or 0.2? The app does not use it any more. Delete the entry with `claude-api-key` and `odin-eye` in the password store of your system (on Windows: Credential Manager, Windows Credentials).
 
 The files have no paid signature, so your system may show a warning. The [README](https://github.com/s-borlenghi/odin-eye#install) says how to open them. `SHA256SUMS.txt` has the fingerprint of each file.

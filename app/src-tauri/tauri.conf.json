@@ -35,7 +35,7 @@
     "shortDescription": "Looks inside Windows programs without running them",
     "copyright": "Copyright (c) 2026 Salvatore Borlenghi, MIT licence",
     "category": "DeveloperTool",
-    "windows": { "nsis": { "installMode": "currentUser" } },
+    "windows": { "nsis": { "installMode": "both", "installerHooks": "installer.nsh" } },
     "macOS": { "signingIdentity": "-", "minimumSystemVersion": "13.0" }
   }
 }

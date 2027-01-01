@@ -73,10 +73,28 @@ if (system === 'windows') {
   run('tar', ['-czf', name('-command-line.tar.gz'), ...files], out);
 }
 files.forEach((file) => rmSync(join(out, file)));
+if (process.env.CI && system === 'windows') checkInstaller(name('-setup.exe'));
 
 // On GitHub nobody looks at the app, so at least see that it starts and stays open.
 if (process.env.CI) await start(join(made, isMac ? 'bundle/macos/Odin Eye.app/Contents/MacOS/odin-eye-app' : `odin-eye-app${ending}`));
 console.log(`\nMade in ${out}:\n${readdirSync(out).join('\n')}`);
+
+/** Programs belong to "Program Files", or to "Programs" of one user. Only on GitHub: this installs the app. */
+function checkInstaller(setup) {
+  const places = {
+    '/AllUsers': join(process.env.ProgramFiles, 'Odin Eye'),
+    '/CurrentUser': join(process.env.LOCALAPPDATA, 'Programs/Odin Eye'),
+  };
+  for (const [mode, folder] of Object.entries(places)) {
+    run(setup, ['/S', mode]);
+    if (!existsSync(join(folder, 'odin-eye-app.exe'))) throw new Error(`${mode} did not install to ${folder}.`);
+    // With _? it does not copy itself first, so that this waits for its end.
+    run(join(folder, 'uninstall.exe'), ['/S', mode, `_?=${folder}`]);
+    if (existsSync(join(folder, 'odin-eye-app.exe'))) throw new Error(`${folder} was not removed.`);
+    rmSync(folder, { recursive: true, force: true });
+    console.log(`Installed to ${folder}, and removed again.`);
+  }
+}
 
 async function start(program) {
   const running = spawn(program, { stdio: 'inherit' });
