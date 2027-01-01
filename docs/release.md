@@ -1,4 +1,4 @@
-Looks inside Windows programs without running them: functions, texts, imports, a graph, and simple Rust code.
+Looks inside Windows programs without running them: functions, texts, imports, a graph, simple Rust code, and a guide for beginners.
 
 | Your computer | Download |
 |---|---|

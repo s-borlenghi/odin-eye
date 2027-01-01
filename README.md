@@ -44,10 +44,12 @@ To check your download first, compare its SHA-256 fingerprint with `SHA256SUMS.t
 
 ## Features
 
-| | | |
-|---|---|---|
-| ![The overview of a program](docs/images/overview.webp) | ![The graph of a function](docs/images/graph.webp) | ![A search for bytes](docs/images/search.webp) |
-| **Overview:** what the file is, and what is unusual about it | **Graph:** the decisions and loops of a function | **Search:** bytes, texts and numbers in the whole file |
+| | |
+|---|---|
+| ![The overview of a program](docs/images/overview.webp) | ![The graph of a function](docs/images/graph.webp) |
+| **Overview:** what the file is, and what is unusual about it | **Graph:** the decisions and loops of a function |
+| ![A lesson of the guide](docs/images/guide.webp) | ![A search for bytes](docs/images/search.webp) |
+| **Guide:** lessons with pictures, inside the app | **Search:** bytes, texts and numbers in the whole file |
 
 - **Three views of each function:** machine code as a list, a graph, or simple Rust code. The Rust view follows fixed rules.
 - **Help beside the code:** choose a line of Rust to read in simple words what it does, and what the Windows function in it is for.
@@ -57,6 +59,7 @@ To check your download first, compare its SHA-256 fingerprint with `SHA256SUMS.t
 - **Signature:** who signed the file, as the file says it, and a warning if the signature was made for another file.
 - **Search:** bytes with unknown parts (`48 8B ?? 0?`), texts and numbers.
 - **Notes:** your own names and comments. They are stored apart from the file, which is never changed.
+- **Guide:** fourteen short lessons for beginners. They explain the app, its signs and reverse engineering, with an exercise in Notepad.
 - **Six languages:** English, Italian, Spanish, French, German and Simplified Chinese. The app starts in the language of your computer, and you can change it at the top right. The command line is in English.
 
 <details>

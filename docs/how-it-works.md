@@ -67,6 +67,7 @@ The help beside the code comes from the page: `lib/explain.ts` reads the finishe
 | Explain another Windows function | Add its name to a group in `app/src/lib/windows.ts`. A new group needs a translation |
 | Add a language | Add it to `LANGUAGES` and `FILES` in `languages/index.ts`, draw its flag in `components/Flag.tsx`, and translate a copy of `it.json` |
 | Add a question to the Rust side | Write it in `commands.rs`, name it in `main.rs`, and add it to `api.ts` |
+| Add a lesson | Add it to `app/src/guide/lessons.ts`. Its pictures belong in `app/public/guide/` |
 | Read another file format | It becomes a module beside `src/pe`. Write the decision into `docs/decisions.md` first |
 
 ## How it is tested

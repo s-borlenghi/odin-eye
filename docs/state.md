@@ -7,13 +7,14 @@ Goal: publish the app for Windows, macOS and Linux.
 
 | Step | Who | State |
 |---|---|---|
-| QA of `feature/find-main`: overview, Rust view with decimal numbers, help beside the code | engineer | open |
-| Merge `feature/find-main` and publish it | engineer | open |
+| QA of `main`: overview, guide, Rust view with decimal numbers, help beside the code | engineer | open |
+| Publish 0.3.0 | engineer | open |
 | Look at the app on a real Mac and on Linux | engineer | open |
 | Read the translations: Italian by the engineer, the others by people who speak them | engineer | open |
 | Read and understand the code: `src/pe/`, then `src/analysis/code.rs` | engineer | open |
 
 ## Checked on 2027-01-01
+- The guide: all 14 lessons were opened in the real app in six languages, in a small and a big window, with their pictures.
 - The help for a line of Rust has an answer for each of 83,226 different lines from four programs. It was tried in the real app in English, German and Italian.
 - Decimal numbers: 826,499 random pieces of code gave the same results as the processor of this computer, before and after simplifying.
 - Lines that are still machine code: 0.4% in a sample of 64-bit Windows files, before 3.4%; 0.3% in 32-bit ones, before 0.9%.

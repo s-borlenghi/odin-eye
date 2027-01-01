@@ -6,7 +6,7 @@ import { AboutDialog } from './AboutDialog.tsx';
 
 type Entry = [PageName, string, number?];
 
-/** The pages in the order of the work: get an impression, then look inside. */
+/** The pages in the order of the work: get an impression, look inside, and learn how it works. */
 export function Sidebar() {
   const { overview, view, codeAddress, show } = useWorkspace();
   const [isAbout, setIsAbout] = useState(false);
@@ -22,6 +22,7 @@ export function Sidebar() {
       ['search', 'Search'],
       ['bytes', 'Bytes'],
     ] },
+    { title: 'Help', pages: [['guide', 'Guide']] },
   ];
   return (
     <aside>
@@ -33,8 +34,9 @@ export function Sidebar() {
           <div key={title} role="group" aria-label={t(title)}>
             <h3>{t(title)}</h3>
             {pages.map(([page, name, total]) => {
+              const canOpen = page === 'guide' || !!overview;
               return (
-                <button key={page} disabled={!overview} aria-current={overview && page === view.page ? 'page' : undefined}
+                <button key={page} disabled={!canOpen} aria-current={canOpen && page === view.page ? 'page' : undefined}
                   onClick={() => show(page === 'code' ? { page, address: codeAddress } : { page })}>
                   {t(name)}{total !== undefined && <small>{count(total)}</small>}
                 </button>

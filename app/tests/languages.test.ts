@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { globSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { LESSONS, WORDS } from '../src/guide/lessons.ts';
 import {
   FIXED_MESSAGES, LANGUAGES, MESSAGES, pickLanguage, type Texts,
 } from '../src/languages/index.ts';
@@ -22,16 +23,36 @@ function textsOfPages(): string[] {
   return [...direct, ...titles, ...pairs].filter((text) => /[A-Za-z]/.test(text));
 }
 
+function textsOfGuide(): string[] {
+  const parts = LESSONS.flatMap(({ parts }) => parts).flatMap((part) => {
+    switch (part.kind) {
+      case 'text': case 'warning': return [part.text];
+      case 'list': return part.items;
+      // The left side can be code or a key, which is the same in all languages.
+      case 'table': return part.rows.map(([, meaning]) => meaning);
+      case 'image': return [part.alt, ...part.points];
+      case 'try': return [part.text, ...part.to.map(({ title }) => title)];
+      case 'question': return [part.question, part.answer];
+      case 'code': return [];
+    }
+  });
+  return [...LESSONS.flatMap(({ title, goal }) => [title, goal]), ...parts, ...WORDS.map(([, meaning]) => meaning)];
+}
+
 const signs = [...read('src/analysis/signs.rs').split('#[cfg(test)]')[0]!
   .matchAll(/"((?:[^"\\]|\\.)*)",?\n/g)].map(([, text]) => text!).filter((text) => /^[A-Z].* /.test(text));
-const wanted = [...new Set([...textsOfPages(), ...signs, ...Object.values(LANGUAGES).map(({ title }) => title), ...MESSAGES, ...FIXED_MESSAGES])];
+const wanted = [...new Set([...textsOfPages(), ...textsOfGuide(), ...signs, ...Object.values(LANGUAGES).map(({ title }) => title), ...MESSAGES, ...FIXED_MESSAGES])];
+const optional = new Set([
+  ...LESSONS.flatMap(({ parts }) => parts).flatMap((part) => (part.kind === 'table' ? part.rows.map(([name]) => name) : [])),
+  ...WORDS.map(([word]) => word),
+]);
 const holes = (text: string) => [...text.matchAll(/\{\w+\}/g)].map(([hole]) => hole).sort();
 
 for (const language of Object.keys(LANGUAGES).filter((name) => name !== 'en')) {
   test(`every text exists in ${language}`, () => {
     const texts = JSON.parse(read(`app/src/languages/${language}.json`)) as Texts;
     assert.deepEqual(wanted.filter((text) => !texts[text]), [], 'missing');
-    assert.deepEqual(Object.keys(texts).filter((text) => !wanted.includes(text)), [], 'not used any more');
+    assert.deepEqual(Object.keys(texts).filter((text) => !wanted.includes(text) && !optional.has(text)), [], 'not used any more');
     for (const [text, translated] of Object.entries(texts)) assert.deepEqual(holes(translated), holes(text), text);
   });
 }

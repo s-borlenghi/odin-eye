@@ -1,5 +1,6 @@
 import type { Overview, Section } from '../api.ts';
 import { Card } from '../components/Card.tsx';
+import { chooseLesson } from '../guide/progress.ts';
 import { t, tell } from '../languages/index.ts';
 import { buildDate, count, hex, size } from '../lib/format.ts';
 import { useProgram } from '../workspace.ts';
@@ -7,8 +8,12 @@ import { useProgram } from '../workspace.ts';
 const LEVELS = { warning: 'Warning', look: 'Look closer', note: 'Good to know' };
 
 export function OverviewPage() {
-  const { overview, full, goTo, chooseFile } = useProgram();
+  const { overview, full, goTo, chooseFile, show } = useProgram();
   const { signs, sections, problems, start, main } = overview;
+  const explainSigns = () => {
+    chooseLesson('signs');
+    show({ page: 'guide' });
+  };
   return (
     <div className="scroll">
       {problems.map((problem) => <div key={problem} className="notice">{tell(problem)}</div>)}
@@ -39,7 +44,7 @@ export function OverviewPage() {
           </>}
         </dl>
       </Card>
-      <Card title={t('Signs')}>
+      <Card title={t('Signs')} action={<button onClick={explainSigns}>{t('What does this mean?')}</button>}>
         <p className="muted">{t('Reasons to look closer, not proof. Honest programs do many of these things too.')}</p>
         {signs.length === 0 && <p>{t('Nothing unusual was found. That does not mean that the file is safe.')}</p>}
         <ul className="signs">

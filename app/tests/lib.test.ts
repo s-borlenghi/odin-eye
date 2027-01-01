@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { test } from 'node:test';
 import { buildDate, fullAddress, size } from '../src/lib/format.ts';
 import { type Box, layOut, toPath } from '../src/lib/graph.ts';
+import { LESSONS } from '../src/guide/lessons.ts';
+import { parseProgress } from '../src/guide/progress.ts';
 import { Pieces } from '../src/lib/pieces.ts';
 import { colourWords } from '../src/lib/rust.ts';
 import { back, forward, start, visit } from '../src/lib/history.ts';
@@ -125,6 +128,25 @@ test('words of Rust get their colours', () => {
   assert.equal(kinds.get('"a // \\" b"'), 'text');
   assert.equal(kinds.get('0x10'), 'number');
   assert.equal(kinds.get('// why'), 'keyword');
+});
+
+test('each lesson can be found, and damaged progress is no problem', () => {
+  const names = LESSONS.map(({ id }) => id);
+  assert.equal(new Set(names).size, names.length);
+  assert.ok(names.includes('signs'), 'the overview opens this lesson');
+  assert.deepEqual(parseProgress('{"done":["look",5],"lesson":1}', 'start'),
+    { lesson: 'start', done: ['look'] });
+  for (const stored of [null, 'null', '{', '[]', '5']) {
+    assert.deepEqual(parseProgress(stored, 'start'), { lesson: 'start', done: [] });
+  }
+});
+
+test('each picture of the guide exists', () => {
+  const images = LESSONS.flatMap(({ parts }) => parts).filter((part) => part.kind === 'image');
+  assert.ok(images.length > 0);
+  for (const { name } of images) {
+    assert.ok(existsSync(new URL(`../public/guide/${name}.webp`, import.meta.url)), name);
+  }
 });
 
 test('the commit messages decide the next version', () => {
