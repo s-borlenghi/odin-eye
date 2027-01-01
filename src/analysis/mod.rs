@@ -15,7 +15,7 @@ mod texts;
 pub use code::{Code, Function, Reference, ReferenceKind};
 pub use listing::{Block, Line, Listing, Part, PartKind, Way, WayKind, list_function};
 pub use program::Program;
-pub use pseudocode::{RustLine, write_rust};
+pub use pseudocode::{Rust, RustLine, RustVariable, write_named_rust, write_rust};
 pub use search::{Pattern, PatternError};
 pub use signs::{Level, Sign, find_signs, randomness};
 pub use texts::{Text, find_texts, text_at};

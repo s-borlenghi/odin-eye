@@ -6,6 +6,7 @@ use super::lift::{Action, Block, Step, lift};
 use super::stack::Stack;
 use super::structure::{Ways, reached};
 use super::value::*;
+use super::variables::{QUESTION, Variables};
 use super::*;
 use crate::analysis::code::testing::code_file;
 use crate::pe::Kind;
@@ -48,7 +49,7 @@ fn puts_calculations_calls_and_conditions_together() {
         rust(Kind::Bits64, &code),
         [
             "fn start() {",
-            "  rax = Open(5);",
+            "  eax = Open(5);",
             "  ebx = eax + 2;",
             "  if eax != 0 {",
             "    local_20 = ebx;",
@@ -151,6 +152,19 @@ fn arguments_of_32_bit_programs_come_from_the_stack() {
 }
 
 #[test]
+fn registers_can_be_arguments_of_32_bit_functions() {
+    let code = [
+        0x51, 0x52, // push ecx; push edx
+        0xFF, 0x15, 0x80, 0x10, 0x40, 0,    // call [first import]
+        0xC3, // ret
+    ];
+    assert_eq!(
+        rust(Kind::Bits32, &code),
+        ["fn start(ecx, edx) {", "  return Open(edx, ecx);", "}"]
+    );
+}
+
+#[test]
 fn unknown_instructions_stay_as_they_are() {
     let lines = rust(Kind::Bits64, &[0x0F, 0xA2, 0xC3]);
     assert_eq!(lines[1], "  asm!(\"cpuid\");");
@@ -201,6 +215,9 @@ struct Machine {
     lost: HashSet<u64>,
     /// Something read such a place, so the program works with an accidental value.
     found_lost: Cell<bool>,
+    /// The variables of the finished code, and what each of them holds.
+    variables: Option<Variables>,
+    held: HashMap<u32, u128>,
     /// Everything that can be seen from outside: address of the step, and values.
     seen: Vec<(u32, Vec<u128>)>,
 }
@@ -229,6 +246,8 @@ impl Machine {
             found_hidden: Cell::new(false),
             lost: HashSet::new(),
             found_lost: Cell::new(false),
+            variables: None,
+            held: HashMap::new(),
             seen: Vec::new(),
         }
     }
@@ -335,10 +354,30 @@ impl Machine {
         }
     }
 
+    /// What a step reads from its variables must be what the registers hold.
+    fn check_variables(&self, key: (usize, usize)) {
+        for (place, variable) in self.variables.iter().flat_map(|all| all.all_read(key)) {
+            let register = self.registers[usize::from(*place)];
+            assert_eq!(self.held.get(variable), Some(&register), "{key:?} {place}");
+        }
+    }
+
+    fn fill_variables(&mut self, key: Option<(usize, usize)>) {
+        let Some(all) = &self.variables else { return };
+        let written = key.map_or(all.all_first(), |key| all.all_written(key));
+        let values = written
+            .iter()
+            .map(|&(place, variable)| (variable, self.registers[usize::from(place)]));
+        self.held.extend(values);
+    }
+
     fn run(&mut self, blocks: &[Block], ways: &[Ways]) {
         let mut block = 0;
+        self.fill_variables(None);
         for _ in 0..60 {
-            for step in &blocks[block].steps {
+            for (place, step) in blocks[block].steps.iter().enumerate() {
+                let key = (block, place);
+                self.check_variables(key);
                 let address = step.address;
                 let top = self.registers[RSP as usize];
                 match &step.action {
@@ -376,6 +415,7 @@ impl Machine {
                             self.disturb(0x07, self.calls * 1000);
                             self.registers[RSP as usize] += u128::from(*size);
                             self.lose_below_top(top);
+                            self.fill_variables(Some(key));
                             continue;
                         }
                         let mut values: Vec<u128> = arguments.iter().map(|a| self.ask(a)).collect();
@@ -441,7 +481,9 @@ impl Machine {
                     }
                 }
                 self.lose_below_top(top);
+                self.fill_variables(Some(key));
             }
+            self.check_variables((block, QUESTION));
             let answer = blocks[block]
                 .question
                 .as_ref()
@@ -623,6 +665,7 @@ fn simple_code_does_the_same_as_before() {
             let (plain, hidden): (Vec<_>, Vec<_>) = plain.seen.iter().partition(is_kept);
             let places = hidden.iter().map(|seen| seen.1[0] as u64);
             short.hidden = places.flat_map(|place| place..place + 8).collect();
+            short.variables = Some(Variables::find(&flow));
             short.run(&flow.blocks, &ways);
             // A real program does not go from one variable to a saved register.
             if short.found_hidden.get() {
@@ -715,7 +758,14 @@ fn known_functions_get_as_many_arguments_as_they_take() {
         0xC3,
     ];
     let lines = rust_with(Kind::Bits64, &code, "Sleep");
-    assert_eq!(lines, ["fn start(rcx) {", "  return Sleep(rcx);", "}"]);
+    assert_eq!(
+        lines,
+        [
+            "fn start(milliseconds) {",
+            "  return Sleep(milliseconds);",
+            "}"
+        ]
+    );
     let lines = rust(Kind::Bits64, &code);
     assert!(lines[1].ends_with("Open(rcx, 0);"), "{lines:#?}");
 }
@@ -907,6 +957,7 @@ fn simple_32_bit_code_does_the_same_as_before() {
             let mut short = Machine::new(0);
             short.registers = plain.registers;
             plain.run(&blocks, &ways);
+            short.variables = Some(Variables::find(&flow));
             short.run(&flow.blocks, &ways);
             let found_lost = plain.found_lost.get();
             let plain = plain.seen.iter().filter(|seen| kept.contains(&seen.0));
@@ -967,7 +1018,11 @@ fn arguments_can_come_from_two_blocks() {
         0xC3,
     ];
     let lines = rust_with(Kind::Bits32, &code, "Sleep");
-    for line in ["local_4 = 1;", "local_4 = 2;", "return Sleep(local_4);"] {
+    for line in [
+        "milliseconds = 1;",
+        "milliseconds = 2;",
+        "return Sleep(milliseconds);",
+    ] {
         assert!(lines.iter().any(|l| l.trim() == line), "{lines:#?}");
     }
 }
@@ -1206,7 +1261,7 @@ fn an_argument_that_is_changed_on_the_stack_is_not_changed_twice() {
     ];
     let lines = rust_with(Kind::Bits32, &code, "Sleep");
     assert!(
-        lines.contains(&"  return Sleep(local_4);".to_string()),
+        lines.contains(&"  return Sleep(milliseconds);".to_string()),
         "{lines:#?}"
     );
 }
@@ -1256,4 +1311,75 @@ fn a_calculated_address_on_the_stack_makes_hidden_registers_unsure() {
     ];
     let lines = rust(Kind::Bits64, &code);
     assert!(!lines.iter().any(|line| line.contains("//")), "{lines:#?}");
+}
+
+/// The same register for two things: these are two variables. A loop keeps its own.
+#[test]
+fn a_register_can_hold_several_variables() {
+    let code = [
+        0x8B, 0x01, // 1100: mov eax, [rcx]
+        0x89, 0x02, // 1102: mov [rdx], eax
+        0x89, 0x42, 0x04, // 1104: mov [rdx+4], eax
+        0x8B, 0x41, 0x08, // 1107: mov eax, [rcx+8]
+        0x83, 0xC0, 0x01, // 110A: add eax, 1
+        0x83, 0xF8, 0x64, // 110D: cmp eax, 64
+        0x72, 0xF8, // 1110: jb 110A
+        0xC3,
+    ];
+    let lines = rust(Kind::Bits64, &code);
+    for line in [
+        "eax = read::<u32>(rcx);",
+        "eax_2 = read::<u32>(rcx + 8);",
+        "eax_2 += 1;",
+        "return rax_2;",
+    ] {
+        assert!(lines.iter().any(|l| l.trim() == line), "{line}: {lines:#?}");
+    }
+}
+
+#[test]
+fn variables_get_names_from_windows_and_from_the_user() {
+    let code = [
+        0xFF, 0x15, 0x7A, 0xFF, 0xFF, 0xFF, // 1100: call [first import]
+        0x48, 0x89, 0xC3, // 1106: mov rbx, rax
+        0x48, 0x89, 0x03, // 1109: mov [rbx], rax
+        0x89, 0x1D, 0, 0, 0, 0, // 110C: mov [1112], ebx
+        0x48, 0x8B, 0xC6, // 1112: mov rax, rsi
+        0xC3,
+    ];
+    let program = |name: &str| {
+        let mut program = Program::read(code_file(Kind::Bits64, &code)).unwrap();
+        program.set_name(0x1080, Some(name.to_string()));
+        program
+    };
+    let written = |program: &Program, names: &[(&str, &str)]| {
+        let names = names
+            .iter()
+            .map(|(id, name)| (id.to_string(), name.to_string()));
+        write_named_rust(program, program.code.functions[0], &names.collect())
+    };
+    let has = |rust: &Rust, text: &str| {
+        let lines: Vec<&str> = rust.lines.iter().map(|line| line.text.as_str()).collect();
+        assert!(
+            lines.iter().any(|line| line.contains(text)),
+            "{text}: {lines:#?}"
+        );
+    };
+    let heap = program("GetProcessHeap");
+    let first = written(&heap, &[]);
+    has(&first, "heap = GetProcessHeap();");
+    has(&first, "heap as u32");
+    let variable = first.variables.iter().find(|v| v.word == "heap").unwrap();
+    let id = variable.id.clone();
+    has(
+        &written(&heap, &[(&id, "my heap")]),
+        "my_heap = GetProcessHeap();",
+    );
+    // A name that is a register or a word of Rust would be misleading.
+    has(
+        &written(&heap, &[(&id, "rcx")]),
+        "rcx_value = GetProcessHeap();",
+    );
+    // No variable has this any more, so it changes nothing.
+    assert_eq!(written(&heap, &[("9@77", "old")]).lines, first.lines);
 }

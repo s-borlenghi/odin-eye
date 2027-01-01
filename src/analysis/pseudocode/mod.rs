@@ -19,12 +19,16 @@ mod pushes;
 mod stack;
 mod structure;
 mod value;
+mod variables;
+mod windows;
 mod write;
 
 use flow::Flow;
 use lift::{Action, has_register_arguments, lift};
 use structure::{Ways, build, reached};
-use write::{Writer, register_name};
+use value::Value;
+use variables::Variables;
+use write::{Writer, register_name, slot_id};
 
 use super::{Function, Listing, Program, list_function};
 
@@ -43,8 +47,31 @@ pub struct RustLine {
     pub address: Option<u32>,
 }
 
+/// A function as Rust.
+pub struct Rust {
+    pub lines: Vec<RustLine>,
+    pub variables: Vec<RustVariable>,
+}
+
+/// A word in the lines that stands for a variable.
+#[derive(Debug, PartialEq)]
+pub struct RustVariable {
+    pub word: String,
+    /// Stays the same when the file is opened again. Names are given to this.
+    pub id: String,
+}
+
 /// Writes a function as Rust.
 pub fn write_rust(program: &Program, function: Function) -> Vec<RustLine> {
+    write_named_rust(program, function, &HashMap::new()).lines
+}
+
+/// Writes a function as Rust, with names that the user gave to variables: by their `id`.
+pub fn write_named_rust(
+    program: &Program,
+    function: Function,
+    names: &HashMap<String, String>,
+) -> Rust {
     let listing = list_function(program, function);
     let counts = RefCell::new(HashMap::new());
     let blocks = lift(program, &listing, &|address| {
@@ -75,7 +102,28 @@ pub fn write_rust(program: &Program, function: Function) -> Vec<RustLine> {
         let switch = program.code.switch_at(listing.lines[block.end - 1].address);
         switch.map_or(&[][..], |switch| &switch.cases)
     });
-    let mut writer = Writer::new(program, &flow, starts.clone(), switches.collect());
+    let mut variables = Variables::find(&flow);
+    let called = |target: &lift::Target| match target {
+        lift::Target::Place(address) => program.name_of(*address),
+        lift::Target::Value(Value::Read { place, .. }) => match **place {
+            Value::Number(place) => {
+                let address = place.checked_sub(program.header.image_base)?;
+                program.name_of(address.try_into().ok()?)
+            }
+            _ => None,
+        },
+        _ => None,
+    };
+    let slot_names =
+        variables.give_names(&flow, names, called, |slot| slot_id(slot, function.is_part));
+    let mut writer = Writer::new(
+        program,
+        &flow,
+        starts.clone(),
+        switches.collect(),
+        &variables,
+        slot_names,
+    );
     writer.is_part = function.is_part;
     let name = as_name(&program.name_of(function.start).unwrap_or_default());
     writer.write_head(&name, flow.used_at_start());
@@ -109,7 +157,14 @@ pub fn write_rust(program: &Program, function: Function) -> Vec<RustLine> {
     }
     writer.depth = 0;
     writer.add("}");
-    writer.lines
+    let words = writer.words.into_inner().into_iter();
+    let mut variables: Vec<RustVariable> =
+        words.map(|(word, id)| RustVariable { word, id }).collect();
+    variables.sort_by(|a, b| a.word.cmp(&b.word));
+    Rust {
+        lines: writer.lines,
+        variables,
+    }
 }
 
 fn ways_of(program: &Program, listing: &Listing, blocks: &[lift::Block]) -> Vec<Ways> {

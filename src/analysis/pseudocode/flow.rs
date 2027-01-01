@@ -192,6 +192,15 @@ impl Flow<'_> {
         first.map_or(0, |&block| self.used_before(block, live[block], false))
     }
 
+    /// The registers whose values are needed at the start of each block.
+    pub fn needed_at_start(&self) -> Vec<u64> {
+        let at_end = self.find_used(false);
+        let blocks = at_end.iter().enumerate();
+        blocks
+            .map(|(block, &used)| self.used_before(block, used, false))
+            .collect()
+    }
+
     /// Registers that were written since the last call are taken as its arguments. If it is known
     /// how many it takes, those that the function got itself and passes on are found too.
     fn guess_arguments(&mut self, before: &[Vec<usize>]) {
@@ -245,7 +254,7 @@ impl Flow<'_> {
     }
 
     /// Which registers a call may change.
-    fn changed(&self, keeps_all: bool) -> u64 {
+    pub fn changed(&self, keeps_all: bool) -> u64 {
         match (keeps_all, self.is_64_bit) {
             (true, _) => 0,
             (false, true) => CHANGED_64,

@@ -1,0 +1,289 @@
+CreateFile file path access share security creation flags template
+ReadFile ok file buffer size read_count overlapped
+WriteFile ok file buffer size written_count overlapped
+ReadFileEx ok file buffer size overlapped callback
+WriteFileEx ok file buffer size overlapped callback
+CloseHandle ok handle
+GetFileSize file_size file size_high
+GetFileSizeEx ok file file_size
+SetFilePointer position file distance distance_high method
+SetFilePointerEx ok file distance new_position method
+SetEndOfFile ok file
+FlushFileBuffers ok file
+GetFileType file_type file
+GetFileTime ok file created accessed written
+SetFileTime ok file created accessed written
+GetFileAttributes attributes path
+SetFileAttributes ok path attributes
+GetFileAttributesEx ok path level information
+GetFileInformationByHandle ok file information
+DeleteFile ok path
+CopyFile ok old_path new_path fail_if_exists
+CopyFileEx ok old_path new_path progress data cancel flags
+MoveFile ok old_path new_path
+MoveFileEx ok old_path new_path flags
+ReplaceFile ok path replacement backup flags exclude reserved
+CreateDirectory ok path security
+RemoveDirectory ok path
+GetCurrentDirectory length size buffer
+SetCurrentDirectory ok path
+GetTempPath length size buffer
+GetTempFileName temp_number path prefix number temp_path
+GetFullPathName length path size full_path file_part
+GetLongPathName length path long_path size
+GetShortPathName length path short_path size
+SearchPath length path file_name extension size buffer file_part
+FindFirstFile search path found_data
+FindFirstFileEx search path level found_data operation filter flags
+FindNextFile ok search found_data
+FindClose ok search
+GetDriveType drive_type root
+GetLogicalDriveStrings length size buffer
+GetVolumeInformation ok root volume_name volume_name_size serial_number longest_name flags system_name system_name_size
+GetDiskFreeSpaceEx ok path available total free
+CreateFileMapping mapping file security protection size_high size_low name
+OpenFileMapping mapping access inherit name
+MapViewOfFile view mapping access offset_high offset_low size
+UnmapViewOfFile ok view
+CreatePipe ok read_pipe write_pipe security size
+CreateNamedPipe pipe name open_mode pipe_mode instances out_size in_size timeout security
+ConnectNamedPipe ok pipe overlapped
+PeekNamedPipe ok pipe buffer size read_count available message_rest
+DeviceIoControl ok device code in_buffer in_size out_buffer out_size returned overlapped
+VirtualAlloc memory address size type protection
+VirtualAllocEx remote_memory process address size type protection
+VirtualFree ok memory size type
+VirtualFreeEx ok process memory size type
+VirtualProtect ok memory size protection old_protection
+VirtualProtectEx ok process memory size protection old_protection
+VirtualQuery length memory information size
+VirtualQueryEx length process memory information size
+ReadProcessMemory ok process address buffer size read_count
+WriteProcessMemory ok process address buffer size written_count
+HeapCreate heap options size maximum
+HeapDestroy ok heap
+HeapAlloc memory heap flags size
+HeapReAlloc memory heap flags old_memory size
+HeapFree ok heap flags memory
+HeapSize size heap flags memory
+GetProcessHeap heap
+GlobalAlloc memory flags size
+GlobalFree ok memory
+GlobalLock data memory
+GlobalUnlock ok memory
+LocalAlloc memory flags size
+LocalFree ok memory
+CreateProcess ok path command_line process_security thread_security inherit flags environment folder startup process_information
+CreateProcessAsUser ok token path command_line process_security thread_security inherit flags environment folder startup process_information
+OpenProcess process access inherit process_id
+TerminateProcess ok process exit_code
+GetExitCodeProcess ok process exit_code
+ExitProcess - exit_code
+GetCurrentProcess process
+GetCurrentProcessId process_id
+GetProcessId process_id process
+IsWow64Process ok process is_wow64
+CheckRemoteDebuggerPresent ok process is_debugged
+IsDebuggerPresent is_debugged
+OutputDebugString - text
+CreateThread thread security stack_size function parameter flags thread_id
+CreateRemoteThread thread process security stack_size function parameter flags thread_id
+OpenThread thread access inherit thread_id
+GetCurrentThread thread
+GetCurrentThreadId thread_id
+SuspendThread suspend_count thread
+ResumeThread suspend_count thread
+TerminateThread ok thread exit_code
+GetExitCodeThread ok thread exit_code
+GetThreadContext ok thread context
+SetThreadContext ok thread context
+SetThreadPriority ok thread priority
+QueueUserAPC ok function thread data
+Sleep - milliseconds
+SleepEx ok milliseconds alertable
+WaitForSingleObject wait_result handle milliseconds
+WaitForSingleObjectEx wait_result handle milliseconds alertable
+WaitForMultipleObjects wait_result count handles wait_all milliseconds
+CreateEvent event security manual_reset initial_state name
+OpenEvent event access inherit name
+SetEvent ok event
+ResetEvent ok event
+CreateMutex mutex security initial_owner name
+OpenMutex mutex access inherit name
+ReleaseMutex ok mutex
+CreateSemaphore semaphore security initial_count maximum name
+ReleaseSemaphore ok semaphore count previous
+InitializeCriticalSection - section
+InitializeCriticalSectionAndSpinCount ok section spin_count
+EnterCriticalSection - section
+LeaveCriticalSection - section
+DeleteCriticalSection - section
+TlsAlloc tls_index
+TlsGetValue tls_value tls_index
+TlsSetValue ok tls_index tls_value
+TlsFree ok tls_index
+CreateToolhelp32Snapshot snapshot flags process_id
+Process32First ok snapshot entry
+Process32Next ok snapshot entry
+Thread32First ok snapshot entry
+Thread32Next ok snapshot entry
+Module32First ok snapshot entry
+Module32Next ok snapshot entry
+LoadLibrary module path
+LoadLibraryEx module path reserved flags
+FreeLibrary ok module
+GetModuleHandle module module_name
+GetModuleHandleEx ok flags module_name module
+GetModuleFileName length module path size
+GetProcAddress function module function_name
+FindResource resource module name type
+FindResourceEx resource module type name language
+LoadResource resource_data module resource
+LockResource data resource_data
+SizeofResource resource_size module resource
+GetLastError last_error
+SetLastError - last_error
+FormatMessage length flags source message_id language buffer size arguments
+SetUnhandledExceptionFilter old_filter filter
+UnhandledExceptionFilter answer exception
+RaiseException - code flags count arguments
+GetCommandLine command_line
+GetEnvironmentVariable length name buffer size
+SetEnvironmentVariable ok name value
+ExpandEnvironmentStrings length source buffer size
+GetEnvironmentStrings environment
+GetStartupInfo - startup
+GetSystemInfo - system_info
+GetNativeSystemInfo - system_info
+GetVersionEx ok version_info
+GetComputerName ok name size
+GetUserName ok name size
+GetSystemDirectory length buffer size
+GetWindowsDirectory length buffer size
+GetSystemTime - time
+GetLocalTime - time
+GetSystemTimeAsFileTime - file_time
+FileTimeToSystemTime ok file_time time
+SystemTimeToFileTime ok time file_time
+GetTickCount ticks
+GetTickCount64 ticks
+QueryPerformanceCounter ok counter
+QueryPerformanceFrequency ok frequency
+GetStdHandle console number
+GetConsoleMode ok console mode
+SetConsoleMode ok console mode
+WriteConsole ok console buffer length written_count reserved
+ReadConsole ok console buffer length read_count control
+AllocConsole ok
+FreeConsole ok
+MultiByteToWideChar length code_page flags text text_size wide_text wide_size
+WideCharToMultiByte length code_page flags wide_text wide_size text text_size default_char used_default
+GetACP code_page
+GetPrivateProfileString length section key default_value buffer size path
+WritePrivateProfileString ok section key value path
+RegOpenKeyEx error key sub_key options access opened_key
+RegOpenKey error key sub_key opened_key
+RegCreateKeyEx error key sub_key reserved class options access security opened_key disposition
+RegCreateKey error key sub_key opened_key
+RegQueryValueEx error key value_name reserved type data data_size
+RegSetValueEx error key value_name reserved type data data_size
+RegDeleteValue error key value_name
+RegDeleteKey error key sub_key
+RegEnumKeyEx error key index name name_size reserved class class_size written
+RegEnumValue error key index value_name value_name_size reserved type data data_size
+RegCloseKey error key
+OpenProcessToken ok process access token
+OpenThreadToken ok thread access as_self token
+GetTokenInformation ok token class information size returned
+LookupPrivilegeValue ok system privilege_name privilege_id
+AdjustTokenPrivileges ok token disable_all new_state size old_state returned
+DuplicateTokenEx ok token access security level type new_token
+OpenSCManager service_manager machine database access
+OpenService service service_manager name access
+CreateService service service_manager name display_name access type start error_control path group tag dependencies account password
+StartService ok service count arguments
+ControlService ok service control status
+QueryServiceStatus ok service status
+DeleteService ok service
+CloseServiceHandle ok service
+CryptAcquireContext ok provider container provider_name type flags
+CryptReleaseContext ok provider flags
+CryptCreateHash ok provider algorithm key flags hash
+CryptHashData ok hash data size flags
+CryptGetHashParam ok hash parameter data data_size flags
+CryptDestroyHash ok hash
+CryptDeriveKey ok provider algorithm hash flags key
+CryptGenKey ok provider algorithm flags key
+CryptImportKey ok provider data size public_key flags key
+CryptDestroyKey ok key
+CryptEncrypt ok key hash is_final flags data data_size buffer_size
+CryptDecrypt ok key hash is_final flags data data_size
+CryptGenRandom ok provider size buffer
+InternetOpen internet agent access_type proxy bypass flags
+InternetConnect connection internet server port user password service flags context
+InternetOpenUrl request internet url headers headers_size flags context
+InternetReadFile ok request buffer size read_count
+InternetCloseHandle ok internet
+HttpOpenRequest request connection method path version referrer accept_types flags context
+HttpSendRequest ok request headers headers_size data data_size
+URLDownloadToFile error caller url path reserved callback
+WSAStartup error version data
+WSACleanup error
+WSAGetLastError last_error
+socket socket family type protocol
+connect error socket address address_size
+bind error socket address address_size
+listen error socket backlog
+accept client socket address address_size
+send sent_count socket buffer size flags
+recv read_count socket buffer size flags
+closesocket error socket
+htons network_port port
+gethostbyname host name
+inet_addr ip_address text
+CreateWindowEx window extended_style class_name title style x y width height parent menu instance parameter
+ShowWindow ok window command
+UpdateWindow ok window
+DestroyWindow ok window
+FindWindow window class_name title
+FindWindowEx window parent child_after class_name title
+GetWindowText length window text size
+SetWindowText ok window text
+GetWindowThreadProcessId thread_id window process_id
+GetForegroundWindow window
+GetDesktopWindow window
+SendMessage answer window message w_param l_param
+PostMessage ok window message w_param l_param
+DefWindowProc answer window message w_param l_param
+GetMessage has_message message window first last
+PeekMessage has_message message window first last remove
+TranslateMessage ok message
+DispatchMessage answer message
+PostQuitMessage - exit_code
+MessageBox answer window text title type
+RegisterClassEx class_atom class_info
+LoadString length instance string_id buffer size
+LoadIcon icon instance name
+LoadCursor cursor instance name
+SetWindowsHookEx hook hook_type function module thread_id
+UnhookWindowsHookEx ok hook
+CallNextHookEx answer hook code w_param l_param
+GetAsyncKeyState key_state virtual_key
+GetKeyState key_state virtual_key
+GetDC device_context window
+ReleaseDC ok window device_context
+OpenClipboard ok window
+GetClipboardData clipboard_data format
+SetClipboardData ok format data
+SetTimer timer window timer_id milliseconds function
+KillTimer ok window timer_id
+ShellExecute instance window verb path parameters folder show
+SHGetFolderPath error window folder token flags path
+SHGetSpecialFolderPath ok window path folder create
+CoInitialize error reserved
+CoInitializeEx error reserved options
+CoCreateInstance error class_id outer context interface_id object
+CoTaskMemAlloc memory size
+CoTaskMemFree - memory
+SysAllocString string text
+SysFreeString - string

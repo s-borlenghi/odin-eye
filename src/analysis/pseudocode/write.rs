@@ -1,11 +1,13 @@
 //! Writes calculations and steps as Rust.
 
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 
 use super::flow::{Flow, values_in};
 use super::lift::{Action, Block, Step, Target};
 use super::structure::{Node, Test, Ways, has};
 use super::value::*;
+use super::variables::{QUESTION, Variables};
 use super::{RustLine, as_name};
 use crate::analysis::Program;
 
@@ -48,6 +50,12 @@ pub struct Writer<'a> {
     around: Vec<Option<usize>>,
     pub lines: Vec<RustLine>,
     pub depth: usize,
+    variables: &'a Variables,
+    slot_names: HashMap<i64, String>,
+    /// The block and the step that is written now. It decides which variable a register holds.
+    now: Cell<(usize, usize)>,
+    /// The words for variables in the finished text, with what stays the same about each.
+    pub words: RefCell<HashMap<String, String>>,
 }
 
 impl<'a> Writer<'a> {
@@ -56,6 +64,8 @@ impl<'a> Writer<'a> {
         flow: &'a Flow,
         starts: Vec<u64>,
         switches: Vec<&'a [(u32, u32)]>,
+        variables: &'a Variables,
+        slot_names: HashMap<i64, String>,
     ) -> Self {
         let mut slots = HashMap::new();
         let mut shows_stack = false;
@@ -104,7 +114,67 @@ impl<'a> Writer<'a> {
             around: Vec::new(),
             lines: Vec::new(),
             depth: 0,
+            variables,
+            slot_names,
+            now: Cell::new((0, 0)),
+            words: RefCell::default(),
         }
+    }
+
+    /// The word for what a register holds before the present step, or after it.
+    fn variable(&self, place: u8, size: u8, is_written: bool) -> (String, u8) {
+        let key = self.now.get();
+        let variable = match is_written {
+            true => self.variables.written(key, place),
+            false => self.variables.read(key, place),
+        };
+        self.word_for(variable, place, size, is_written)
+    }
+
+    fn word_for(
+        &self,
+        variable: Option<u32>,
+        place: u8,
+        size: u8,
+        is_written: bool,
+    ) -> (String, u8) {
+        let Some(label) = variable.and_then(|variable| self.variables.label_of(variable)) else {
+            return (register_name(place, size), WHOLE);
+        };
+        let word = match &label.name {
+            Some(name) => name.clone(),
+            None if label.number > 1 && !label.is_fixed => {
+                format!("{}_{}", register_name(place, size), label.number)
+            }
+            None => register_name(place, size),
+        };
+        if !label.is_fixed {
+            let mut words = self.words.borrow_mut();
+            words.insert(word.clone(), label.id.clone());
+        }
+        if label.name.is_some() && !is_written && place < XMM0 && size < label.size {
+            return (format!("{word} as {}", unsigned(size)), CAST);
+        }
+        (word, WHOLE)
+    }
+
+    /// The word for a part of a register that is written.
+    fn written_part(&self, place: u8, shift: u8, size: u8) -> String {
+        let part = part_name(place, shift, size);
+        let whole = register_name(place, size);
+        let word = self.variable(place, size, true).0;
+        match word.strip_prefix(&whole) {
+            Some(number) => format!("{part}{number}"),
+            None if place >= XMM0 => word,
+            None => format!("{word}_{part}"),
+        }
+    }
+
+    /// Whether a named variable is longer than what a step writes into it.
+    fn is_longer(&self, place: u8, size: u8) -> bool {
+        let variable = self.variables.written(self.now.get(), place);
+        let label = variable.and_then(|variable| self.variables.label_of(variable));
+        place < XMM0 && label.is_some_and(|label| label.name.is_some() && size < label.size)
     }
 
     pub fn add(&mut self, text: impl Into<String>) {
@@ -130,8 +200,17 @@ impl<'a> Writer<'a> {
             let used = &places[..last.map_or(0, |last| last + 1)];
             arguments.extend(used.iter().map(|&(place, large)| {
                 let is_large = is_used(large) && !is_used(place);
-                register_name(if is_large { large } else { place }, 8)
+                let place = if is_large { large } else { place };
+                let variable = self.variables.first(place);
+                self.word_for(variable, place, 8, true).0
             }));
+        }
+        // Some functions of 32-bit programs get their first arguments in these two.
+        if word == 4 && !self.is_part {
+            for place in [RCX, RDX].into_iter().filter(|&place| is_used(place)) {
+                let variable = self.variables.first(place);
+                arguments.push(self.word_for(variable, place, 4, true).0);
+            }
         }
         // Behind the address where the call goes back to, and in 64-bit programs behind the space
         // for the first arguments, there are more of them.
@@ -162,6 +241,7 @@ impl<'a> Writer<'a> {
         let steps = &blocks[block].steps;
         let mut place = 0;
         while let Some(step) = steps.get(place) {
+            self.now.set((block, place));
             place += 1;
             if self.is_hidden(step) {
                 continue;
@@ -191,6 +271,7 @@ impl<'a> Writer<'a> {
     }
 
     fn question(&self, block: usize, is_opposite: bool) -> String {
+        self.now.set((block, QUESTION));
         match self.blocks[block].question.clone() {
             Some(question) if is_opposite => self.text(&opposite(question)),
             Some(question) => self.text(&question),
@@ -429,7 +510,7 @@ impl<'a> Writer<'a> {
                     value,
                 },
             ) if **whole == register(*place) => {
-                let name = part_name(*place, *shift, *size);
+                let name = self.written_part(*place, *shift, *size);
                 if *place >= XMM0 && !is_decimal(value) {
                     return format!("{name} = {};", self.show_decimal(value, *size).0);
                 }
@@ -439,18 +520,17 @@ impl<'a> Writer<'a> {
                 let mut size = value.size().max(4);
                 let is_zero = *value == Value::Number(0);
                 if *place >= XMM0 && size < 16 && !is_zero && !is_decimal(value) {
-                    let name = register_name(*place, size);
+                    let name = self.variable(*place, size, true).0;
                     return format!("{name} = {};", self.show_decimal(value, size).0);
                 }
                 if *place < XMM0 {
                     size = size.min(self.program.header.kind.address_size() as u8);
                 }
-                self.set(
-                    &register_name(*place, size),
-                    size,
-                    value,
-                    &cut(size, register(*place)),
-                )
+                let name = self.variable(*place, size, true).0;
+                if self.is_longer(*place, size) {
+                    return format!("{name} = {};", self.sized(value, size));
+                }
+                self.set(&name, size, value, &cut(size, register(*place)))
             }
             Action::Write { size, place, value } => {
                 let old = read(*size, place.clone());
@@ -470,15 +550,20 @@ impl<'a> Writer<'a> {
                     ),
                 }
             }
-            Action::Call { has_result, .. } => {
-                let result = register_name(RAX, self.program.header.kind.address_size() as u8);
-                match has_result {
-                    true => format!("{result} = {};", self.call(action)),
-                    false => format!("{};", self.call(action)),
+            Action::Call { has_result, .. } => match has_result {
+                true => {
+                    // As long as what is used of it.
+                    let written = self.variables.written(self.now.get(), RAX);
+                    let label = written.and_then(|written| self.variables.label_of(written));
+                    let whole = self.program.header.kind.address_size() as u8;
+                    let size = label.map_or(whole, |label| label.size.clamp(1, whole));
+                    let result = self.variable(RAX, size, true).0;
+                    format!("{result} = {};", self.call(action))
                 }
-            }
+                false => format!("{};", self.call(action)),
+            },
             Action::Push(value) => format!("push({});", self.text(value)),
-            Action::Pop(place) => format!("{} = pop();", register_name(*place, 4)),
+            Action::Pop(place) => format!("{} = pop();", self.variable(*place, 4, true).0),
             Action::Return(value) if is_large(value) || is_decimal(value) => {
                 format!(
                     "return {};",
@@ -505,7 +590,8 @@ impl<'a> Writer<'a> {
                     0 => String::new(),
                     _ => format!("::<{}>", unsigned(*size)),
                 };
-                let result = result.map(|place| format!("{} = ", register_name(place, *size)));
+                let result =
+                    result.map(|place| format!("{} = ", self.variable(place, *size, true).0));
                 let result = result.unwrap_or_default();
                 format!("{result}{name}{kind}({});", values.join(", "))
             }
@@ -629,11 +715,10 @@ impl<'a> Writer<'a> {
     }
 
     fn slot_name(&self, slot: i64) -> String {
-        match slot {
-            ..0 => format!("local_{:x}", slot.unsigned_abs()),
-            _ if self.is_part => format!("stack_{slot:x}"),
-            _ => format!("arg_{slot:x}"),
-        }
+        let id = slot_id(slot, self.is_part);
+        let word = self.slot_names.get(&slot).unwrap_or(&id).clone();
+        self.words.borrow_mut().insert(word.clone(), id);
+        word
     }
 
     pub fn text(&self, value: &Value) -> String {
@@ -645,7 +730,7 @@ impl<'a> Writer<'a> {
         match value {
             Value::Number(number) => (self.number(*number), WHOLE),
             Value::Variable(Variable::Register(place)) => {
-                (register_name(*place, value.size()), WHOLE)
+                self.variable(*place, value.size(), false)
             }
             Value::Variable(Variable::Flag(asker)) => (format!("is_{asker:x}"), WHOLE),
             Value::Convert {
@@ -673,8 +758,11 @@ impl<'a> Writer<'a> {
             },
             Value::Cut { size, value } => match **value {
                 Value::Variable(Variable::Register(place)) => match (XMM0..FS).contains(&place) {
-                    true => (format!("{}.to_bits()", register_name(place, *size)), WHOLE),
-                    false => (register_name(place, *size), WHOLE),
+                    true => {
+                        let word = self.variable(place, *size, false).0;
+                        (format!("{word}.to_bits()"), WHOLE)
+                    }
+                    false => self.variable(place, *size, false),
                 },
                 _ => (
                     format!("{} as {}", self.within(value, CAST), unsigned(*size)),
@@ -731,7 +819,7 @@ impl<'a> Writer<'a> {
         match value {
             Value::Number(bits) | Value::Decimal { bits, .. } => decimal_text(*bits, size),
             Value::Variable(Variable::Register(place)) if (XMM0..FS).contains(place) => {
-                (register_name(*place, size), WHOLE)
+                self.variable(*place, size, false)
             }
             Value::Cut { value: inner, .. } if is_large(inner) => self.show_decimal(inner, size),
             Value::Read { size, place } => match self.slot(place, *size) {
@@ -1125,6 +1213,15 @@ fn number_text(number: u64) -> String {
         number.to_string()
     } else {
         format!("{number:#x}")
+    }
+}
+
+/// What a place on the stack is called without a better name.
+pub fn slot_id(slot: i64, is_part: bool) -> String {
+    match slot {
+        ..0 => format!("local_{:x}", slot.unsigned_abs()),
+        _ if is_part => format!("stack_{slot:x}"),
+        _ => format!("arg_{slot:x}"),
     }
 }
 
