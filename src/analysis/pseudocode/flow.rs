@@ -1070,7 +1070,10 @@ impl Mover<'_> {
     /// The value that `pop` fetches, if it is known.
     fn take_fetched(&mut self) -> Option<Value> {
         if let Some(pushed) = self.pushes.take_saved() {
-            if pushed.is_used {
+            // Something else can read the place too, also after this if its value was moved.
+            let is_read = matches!(self.known(RSP), Some(Value::Stack(top))
+                if self.looked_at.binary_search(&(top, 4)).is_ok());
+            if pushed.is_used || is_read {
                 self.shown.extend(&pushed.steps);
             } else {
                 pushed

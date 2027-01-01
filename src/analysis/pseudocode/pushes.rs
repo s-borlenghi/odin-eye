@@ -201,6 +201,10 @@ impl Flow<'_> {
             };
             let means_nothing = is_saved || is_room || shown.contains(&step.address);
             match slot {
+                // It already stands there. What the caller put there is worth a line.
+                Some(slot) if slot < 0 && *value == read(4, Value::Stack(slot)) => {
+                    vec![move_stack(-4)]
+                }
                 Some(slot) if is_used(slot) || !means_nothing => {
                     let write = Action::Write {
                         size: 4,

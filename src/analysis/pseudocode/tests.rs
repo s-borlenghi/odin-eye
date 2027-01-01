@@ -903,3 +903,29 @@ fn single_copies_are_translated() {
         ]
     );
 }
+
+/// A saved register whose place something else reads. Without the first line nobody would know
+/// what the place holds.
+#[test]
+fn a_saved_register_that_is_read_stays() {
+    let code = [
+        0x55, // push ebp
+        0x8B, 0x1C, 0x24, // mov ebx, [esp]
+        0x5D, // pop ebp
+        0x8B, 0xC3, // mov eax, ebx
+        0xC3,
+    ];
+    let lines = rust(Kind::Bits32, &code);
+    assert_eq!(lines[1..3], ["  local_4 = ebp;", "  return local_4;"]);
+    // push ebp; push eax; call [first import]; mov ebp, [esp]; pop ecx; push ebp; pop edi;
+    // mov eax, edi; ret
+    let code = [
+        0x55, 0x50, 0xFF, 0x15, 0x80, 0x10, 0x40, 0, 0x8B, 0x2C, 0x24, 0x59, 0x55, 0x5F, 0x8B,
+        0xC7, 0xC3,
+    ];
+    let lines = rust_with(Kind::Bits32, &code, "Sleep");
+    assert!(
+        !lines.contains(&"  local_4 = local_4;".to_string()),
+        "{lines:?}"
+    );
+}
