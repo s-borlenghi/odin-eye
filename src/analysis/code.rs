@@ -864,6 +864,15 @@ impl<'a> Reader<'a> {
             if instruction.is_invalid() || is_outside || is_unusual(&instruction) {
                 return Err(address);
             }
+            // Bytes that are no code can look like a jump, but not like one to good code.
+            let target = target.and_then(|t| to_address(t, self.image_base, self.kind));
+            let next = target.and_then(|target| {
+                let place = find_range(&self.ranges, target)?;
+                Some(self.decoder_at(place, target).decode())
+            });
+            if next.is_some_and(|next| next.is_invalid() || is_unusual(&next)) {
+                return Err(address);
+            }
             if ends_way(&instruction) {
                 return Ok(());
             }
@@ -1288,6 +1297,18 @@ mod tests {
         let program = Program::read(code_file(Kind::Bits64, &code)).unwrap();
 
         assert_eq!(starts(&program), [(0x1100, 0x1108)]);
+    }
+
+    #[test]
+    fn a_jump_into_text_is_no_code() {
+        let mut code = vec![0xC3]; // ret
+        code.resize(0x10, 0xCC);
+        code.extend([0xEB, 0x0E]); // 1110: jmp 1120
+        code.resize(0x20, 0xFF);
+        code.extend(*b"outside of it\0");
+        let program = Program::read(code_file(Kind::Bits64, &code)).unwrap();
+
+        assert_eq!(starts(&program), [(0x1100, 0x1101)]);
     }
 
     #[test]
