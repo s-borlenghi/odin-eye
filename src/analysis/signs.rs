@@ -5,7 +5,7 @@
 use std::collections::HashSet;
 
 use super::Program;
-use crate::pe::{Function, belongs_to_file};
+use crate::pe::{Function, Section, belongs_to_file};
 
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Clone, Copy)]
 pub enum Level {
@@ -225,16 +225,26 @@ fn section_signs(program: &Program) -> Vec<Sign> {
             });
         }
     };
-    let names = |wanted: &dyn Fn(&crate::pe::Section) -> bool| {
+    let names = |wanted: &dyn Fn(&Section) -> bool| {
         let sections = program.sections.iter().filter(|section| wanted(section));
         sections.map(|section| section.name.clone()).collect()
     };
 
+    // Drivers start in a part that may be changed, and Windows drops it afterwards.
+    let is_driver = program.imports.iter().any(|library| {
+        let name = &library.name;
+        name.eq_ignore_ascii_case("ntoskrnl.exe") || name.eq_ignore_ascii_case("hal.dll")
+    });
     add(
         Level::Warning,
         "Can change its own code",
         "A part of the file may be both written and run. Packed programs unpack themselves there.",
-        names(&|section| section.can_write() && section.can_run()),
+        names(&|section| {
+            section.can_write()
+                && section.can_run()
+                && !(is_driver && section.can_be_dropped())
+                && !is_for_debug_builds(section, program.header.start_address)
+        }),
     );
     // Sections may share their bytes; reading them again and again would take too long.
     let mut left = program.bytes.len();
@@ -247,6 +257,8 @@ fn section_signs(program: &Program) -> Vec<Sign> {
             left -= if can_read { bytes.len() } else { 0 };
             can_read
                 && section.can_run()
+                // .NET keeps pictures and other files in the same part as the code.
+                && program.header.dotnet.is_none()
                 && bytes.len() >= SMALLEST_FOR_RANDOM
                 && randomness(bytes) > RANDOM
         })
@@ -283,6 +295,13 @@ fn section_signs(program: &Program) -> Vec<Sign> {
         );
     }
     signs
+}
+
+/// Microsoft's linker leaves this empty place in test versions, to exchange functions while the
+/// program runs. Nothing starts there.
+fn is_for_debug_builds(section: &Section, start: u32) -> bool {
+    let starts_here = start >= section.address && start - section.address < section.memory_size;
+    section.name == ".textbss" && section.file_size == 0 && !starts_here
 }
 
 /// How much the bytes look like chance, from 0 (all the same) to 8. This is Shannon's entropy.
@@ -351,6 +370,54 @@ mod tests {
         let mut program = program;
         program.header.start_address = 0x1010;
         assert_eq!(find_signs(&program)[0].found, [".rdata"]);
+    }
+
+    /// Flags: 0x2000_0000 may run, 0x8000_0000 may be changed, 0x0200_0000 may be dropped.
+    fn with_section(name: &str, flags: u32) -> Program {
+        let mut program = Program::read(small_file(Kind::Bits64)).unwrap();
+        program.header.start_address = 0;
+        program.sections[0].name = name.to_string();
+        program.sections[0].flags = flags;
+        program
+    }
+
+    fn titles(program: &Program) -> Vec<&'static str> {
+        find_signs(program).iter().map(|sign| sign.title).collect()
+    }
+
+    #[test]
+    fn the_start_of_a_driver_is_no_warning() {
+        let mut program = with_section("INIT", 0xA200_0000);
+        assert_eq!(titles(&program), ["Can change its own code"]);
+        program.imports[0].name = "ntoskrnl.exe".to_string();
+        assert!(titles(&program).is_empty());
+        program.sections[0].flags = 0xA000_0000;
+        assert_eq!(titles(&program), ["Can change its own code"]);
+    }
+
+    #[test]
+    fn the_empty_place_of_test_versions_is_no_warning() {
+        let mut program = with_section(".textbss", 0xA000_0000);
+        assert_eq!(titles(&program), ["Can change its own code"]);
+        program.sections[0].file_size = 0;
+        assert!(titles(&program).is_empty());
+        program.header.start_address = 0x1010;
+        assert_eq!(titles(&program), ["Can change its own code"]);
+    }
+
+    #[test]
+    fn pictures_in_a_dotnet_file_are_not_packed_code() {
+        let mut program = with_section(".text", 0x2000_0000);
+        let position = program.bytes.len();
+        // Every byte equally often.
+        program
+            .bytes
+            .extend((0..8192_u32).map(|place| (place * 167) as u8));
+        program.sections[0].file_position = position as u32;
+        program.sections[0].file_size = 8192;
+        assert_eq!(titles(&program), ["The code looks packed or encrypted"]);
+        program.header.dotnet = program.header.imports;
+        assert_eq!(titles(&program), ["Made for .NET"]);
     }
 
     #[test]

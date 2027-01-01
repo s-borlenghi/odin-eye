@@ -12,6 +12,7 @@ const FILE_SIZE: usize = 16;
 const FILE_POSITION: usize = 20;
 const FLAGS: usize = 36;
 
+const CAN_BE_DROPPED: u32 = 0x0200_0000;
 const CAN_RUN: u32 = 0x2000_0000;
 const CAN_READ: u32 = 0x4000_0000;
 const CAN_WRITE: u32 = 0x8000_0000;
@@ -47,6 +48,11 @@ impl Section {
     pub fn bytes<'a>(&self, file: &'a [u8]) -> &'a [u8] {
         let rest = file.get(self.file_position as usize..).unwrap_or(&[]);
         &rest[..rest.len().min(self.file_size as usize)]
+    }
+
+    /// Only needed while Windows loads the file.
+    pub fn can_be_dropped(&self) -> bool {
+        self.flags & CAN_BE_DROPPED != 0
     }
 
     pub fn can_read(&self) -> bool {
