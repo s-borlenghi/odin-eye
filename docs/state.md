@@ -3,18 +3,18 @@
 At most one page. `/check` keeps it up to date.
 
 ## Now
-Goal: publish the app for Windows, macOS and Linux.
+Version 1.0.0 is published for Windows, macOS and Linux. Goal: see that it works for people on all three.
 
 | Step | Who | State |
 |---|---|---|
-| QA of `main`: overview, guide, Rust view with decimal numbers, help beside the code | engineer | open |
-| Publish 1.0.0 | engineer | open |
+| QA of 1.0.0: overview, guide, Rust view with decimal numbers, help beside the code | engineer | open |
 | Look at the app on a real Mac and on Linux | engineer | open |
 | Read the translations: Italian by the engineer, the others by people who speak them | engineer | open |
 | Read and understand the code: `src/pe/`, then `src/analysis/code.rs` | engineer | open |
 
 ## Checked on 2027-01-01
 - Going back, choosing lines and copying were tried in the real app with 40 checks, in all three views. The dialog fits into the smallest window in five languages.
+- The update from 0.2.0 to 1.0.0 was tried on GitHub's computers: on Windows the old program goes away and the notes stay, on Linux the notes move to the new folder. Not tried on a Mac, where nothing has moved.
 - GitHub installs and removes the app on Windows for each release, for everybody and for one user.
 - The guide: all 14 lessons were opened in the real app in six languages, in a small and a big window, with their pictures.
 - The help for a line of Rust has an answer for each of 83,226 different lines from four programs. It was tried in the real app in English, German and Italian.
