@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { CodeLine, FunctionView } from '../src/api.ts';
-import { compose, functionFacts, lineText, partFacts, rowFacts } from '../src/lib/ask.ts';
+import { compose, functionFacts, lineText, partFacts, rowFacts, rustTexts } from '../src/lib/ask.ts';
 import { lineClass, rangeOf } from '../src/lib/range.ts';
 
 const full = (address: number) => (0x1000 + address).toString(16);
@@ -32,6 +32,13 @@ test('a question about a function has its code, its names and a limit', () => {
   assert.ok(facts.endsWith('(Only the first 2000 lines are here. There are more.)'));
   assert.ok(partFacts('x64', code, ['a', 'b'], false).endsWith('Code:\na\nb'));
   assert.equal(lineText({ ...line(1, 'call 5', 'name'), comment: 'mine' }, full), '1001  call 5  ; name  ; mine');
+});
+
+test('the comments of the user are copied with the Rust lines', () => {
+  const noted = { ...code, lines: [{ ...line(0, 'mov'), comment: 'mine' }, line(1, 'ret')] };
+  const rust = [{ depth: 0, text: '{', address: null }, { depth: 1, text: 'eax = 1;', address: 0 }, { depth: 1, text: 'return;', address: 1 }];
+  assert.deepEqual(rustTexts(rust, noted), ['{', '    eax = 1;  // mine', '    return;']);
+  assert.ok(functionFacts('x64', noted, rust, full).includes('eax = 1;  // mine'));
 });
 
 test('a question about an import shows the code around its uses', () => {
