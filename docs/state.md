@@ -7,11 +7,17 @@ Goal: publish the app for Windows, macOS and Linux.
 
 | Step | Who | State |
 |---|---|---|
+| QA of `feature/triage`, above all the line "Signature" in the overview of the app | engineer | open |
 | Look at the app on a real Mac and on Linux | engineer | open |
 | Read the translations: Italian by the engineer, the others by people who speak them | engineer | open |
 | Read and understand the code: `src/pe/`, then `src/analysis/code.rs` | engineer | open |
 
 ## Checked on 2027-01-01
+- Libraries that are loaded later: for 285 of 286 Windows files the same as Microsoft's `dumpbin`. The other one is a 16-bit file, which is refused.
+- The signer: the same as Windows says for all 268 files with a signature of their own, of 299 that were read.
+- The warning about code in other programs: 12 of about 4,400 Windows files have it, before 35. Not tried with malware.
+- The JSON of 550 Windows files could be read by another program.
+- 61,524 damaged copies, made by `examples/damage.rs`. None crashed the tool.
 - 14,298 damaged copies of 802 small Windows files were read completely, with all views. None crashed the tool.
 - The graph of an invented function with 800 blocks is drawn. Before, about 600 could empty the window.
 - The fixes for lists and translations were tried in the real app, in Italian.
@@ -28,8 +34,9 @@ Goal: publish the app for Windows, macOS and Linux.
 ## Ideas, not decided
 - Rust view: types, names for values instead of registers, calculations with decimal numbers.
 - Compare two files, or two saved memory snapshots (`.dmp`): what changed?
-- Look for all signs that a function belongs to a known library.
-- JSON output, delay-loaded functions, ARM code, the file's signature, other formats such as ELF.
+- Recognise functions of known libraries. Open: where the patterns come from, and whether their licence allows it.
+- Check the signature, not only show the signer.
+- ARM code, other formats such as ELF.
 
 ## Known problems
 - Rust view: the simplifying is tested with much random 64-bit code. For 32-bit code only single examples are tested. The translation of single instructions is tested with examples too.

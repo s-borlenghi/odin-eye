@@ -14,7 +14,7 @@ flowchart LR
 ```
 
 - **The library** (`src/pe`, `src/analysis`) does all the work. It prints nothing and knows nothing about the app.
-- **The command line tool** (`src/main.rs`) prints what the library found.
+- **The command line tool** (`src/main.rs`) prints what the library found, as text or as JSON.
 - **The desktop app** has two sides. The Rust side (`app/src-tauri`) keeps the open file in memory. The page (`app/src`) only draws, and asks for what it needs.
 
 ## What happens when a file is opened
@@ -22,7 +22,7 @@ flowchart LR
 `Program::read` in `src/analysis/program.rs` does everything once, in this order:
 
 1. **Header and sections.** If this fails, the file is refused with an `Error`. `other.rs` then says what it is instead, for example a web page.
-2. **Imports and exports.** If one of these lists is damaged, it stays empty, a line goes into `problems`, and the rest goes on. Malware is often damaged on purpose.
+2. **Imports and exports.** Libraries that are loaded later are in a second list, and come last in `imports`. If one of these lists is damaged, it stays empty, a line goes into `problems`, and the rest goes on. Malware is often damaged on purpose.
 3. **Code.** `code.rs` starts from the function table, the start address, the exports and the addresses in data, and follows each call. A bit for each byte remembers what was read, so nothing is read twice.
 4. **Texts.** Letters inside of machine code are left out. That is why this comes after the code.
 5. **Names**, from imports, exports and small functions that only jump to an import.
@@ -60,7 +60,7 @@ A test runs random code before and after step 2 and checks that both do the same
 
 | You want to | Do this |
 |---|---|
-| Add a sign | Add a `Rule` in `src/analysis/signs.rs`, and its two texts to each file in `app/src/languages/` |
+| Add a sign | Add a `Rule` in `src/analysis/signs.rs`: one function of each group must be there. Add its two texts to each file in `app/src/languages/` |
 | Add a text to a page | Write `t('The English text')`, and add it to each language file. `npm test` says what is missing |
 | Add a language | Add it to `LANGUAGES` and `FILES` in `languages/index.ts`, draw its flag in `components/Flag.tsx`, and translate a copy of `it.json` |
 | Add a question to the Rust side | Write it in `commands.rs`, name it in `main.rs`, and add it to `api.ts` |
@@ -70,6 +70,7 @@ A test runs random code before and after step 2 and checks that both do the same
 ## How it is tested
 
 - `cargo test` uses small invented files from `src/pe/bytes.rs` and `src/analysis/code.rs`. Some tests damage each byte of them, one after the other: nothing may crash.
+- `cargo run --release --example damage -- <folder>` reads damaged copies of the programs in a folder. Use it after a change in `src/pe` or `src/analysis`. It prints the number of each copy that crashed; the same folder gives the same copies.
 - `npm test` checks the logic of the page and that each language is complete.
 - GitHub runs all tests on Windows, macOS and Linux after each push to `main`.
 - `run test` runs everything on your computer.

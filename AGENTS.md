@@ -46,6 +46,7 @@ A desktop app, command line tool and Rust library that show what is inside Windo
 | `src/pe/exports.rs` | The functions that a library offers |
 | `src/pe/function_table.rs` | Where the functions of 64-bit programs start and end |
 | `src/pe/relocations.rs` | The places in data that hold an address |
+| `src/pe/signature.rs` | Who signed the file, as the file says it; not checked |
 | `src/pe/other.rs` | Says what a file is that is no Windows program |
 | `src/pe/error.rs` | What can be wrong with a file |
 | `src/analysis/program.rs` | Everything that is known about one file, and its names |
@@ -57,8 +58,10 @@ A desktop app, command line tool and Rust library that show what is inside Windo
 | `src/analysis/signs.rs` | What is unusual, and why it matters |
 | `src/options.rs` | Reads the command line |
 | `src/report.rs` | Turns the result into text |
+| `src/json.rs` | Turns the result into JSON, for other programs |
 | `src/main.rs` | Connects them and sets the exit code |
 | `tests/program.rs` | Runs the finished program |
+| `examples/damage.rs` | Reads damaged copies of real files, to find crashes |
 | `app/src-tauri/src/` | The app behind the window: `commands.rs` answers the page, `lists.rs` the long lists, `notes.rs` stores names and comments, `assistant.rs` writes questions for an AI |
 | `app/src/` | The page: `workspace.ts` is what all parts share, `api.ts` all questions to the app, `lib/` logic without a window, `guide/` the lessons, `languages/` the translations (a new text needs one in each file; a test finds missing ones), then `components/`, `pages/` and `styles/` |
 
@@ -68,6 +71,7 @@ cargo run -- <file>
 cargo test
 cargo fmt
 cargo clippy --workspace --all-targets -- -D warnings
+cargo run --release --example damage -- <folder> [seconds]
 ```
 In `app/`:
 ```

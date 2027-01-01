@@ -8,6 +8,8 @@ mod commands;
 mod lists;
 mod notes;
 mod session;
+#[cfg(test)]
+mod tests;
 mod views;
 
 fn main() {

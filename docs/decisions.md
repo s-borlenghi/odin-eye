@@ -5,6 +5,9 @@ Newest first. `/design` adds a line after each decision.
 ## Decided
 | Date | Decision | Reason |
 |---|---|---|
+| 2027-01-01 | The signer is shown, but the signature is not checked, and the app says so | A real check needs cryptography and the list of trusted companies of each system: new dependencies. Without the warning, a copied signature would look like a proof |
+| 2027-01-01 | The command line writes JSON with a few functions of its own | The library and the tool keep `iced-x86` as their only dependency |
+| 2027-01-01 | The warning about code in other programs needs a function that writes there and one that starts code there | Before, any two of ten functions were enough, also two that only share memory. Only writing is now "look closer" |
 | 2027-01-01 | The app has no API and no key any more. It writes a question, and the user copies it into any AI | The engineer wants it. Most people have an AI with a login but no API key. It also means that the app sends nothing, and needs `anthropic` and `keyring` no longer. The fixed instructions are in the question, because that AI may have tools |
 | 2026-12-31 | The app has six languages, with a small translation of our own: the English text is the key. The library and the command line stay in English | A few lines are enough, so no dependency is needed. The pages stay readable, and a missing text is shown in English |
 | 2026-12-31 | The menu follows the order of the work: the file, look inside, help | The user asked for a more logical order. It is also the order of the lessons |
