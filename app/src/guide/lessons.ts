@@ -60,7 +60,7 @@ export const LESSONS: Lesson[] = [
         ['Code', 'All functions. Choose one to see what it does, as a list, a graph or Rust.'],
         ['Search', 'Finds bytes, texts and numbers in the whole file.'],
         ['Bytes', 'The file as it is. You need it for places that are not code.'],
-        ['Assistant', 'Asks an AI, if you want. It needs your own API key.'],
+        ['Assistant', 'Writes questions for an AI that you already use, if you want.'],
       ] },
       { kind: 'text', text: 'In a list, type in the filter to see fewer rows, and press the title of a column to sort. Press a row to see who uses it. In the code, a double click on a call opens the function that is called.' },
       { kind: 'table', rows: [
@@ -245,7 +245,7 @@ export const LESSONS: Lesson[] = [
         ['3. List', 'To check. Only the list shows exactly what the processor does.'],
       ] },
       { kind: 'try', text: 'Switch between Rust and the list. The selected line stays the same, so you can compare them.', to: [{ title: 'Open the Rust view', page: 'code', style: 'rust', go: 'start' }] },
-      { kind: 'ai', text: 'The assistant can also write a function as Rust, with better names and with types. It reads better, but the AI may invent things. The view of odin-eye does not guess what code is for. Use both and compare.', to: [{ title: 'Open the assistant', page: 'assistant' }] },
+      { kind: 'ai', text: 'An AI can also write a function as Rust, with better names and with types. It reads better, but the AI may invent things. The view of odin-eye does not guess what code is for. Use both and compare.', to: [{ title: 'Open the assistant', page: 'assistant' }] },
     ],
   },
   {
@@ -331,7 +331,7 @@ export const LESSONS: Lesson[] = [
       { kind: 'question', question: 'Which function is the right one?', answer: 'Two functions call GetLocalTime, GetDateFormatW and GetTimeFormatW, so both make a text from the time. But the big one also calls StartDocW and StartPage: it prints, and needs the date for the top of the page. The small one is the function that you look for.' },
       { kind: 'question', question: 'How does the text get into the document?', answer: 'With SendMessageW and the number 0xc2. This is the message EM_REPLACESEL: it replaces the selected text in a text field, or adds the text where the cursor stands.' },
       { kind: 'question', question: 'Several calls to the same small function stand before that. What does it do?', answer: 'It gets a buffer, its size and another text each time. It adds the time, a space and the date to the buffer, one after the other. A good name is append_text.' },
-      { kind: 'ai', text: 'Now ask the assistant to explain the same function, and compare it with your own answer. What did it find that you missed? What did it claim without proof?', to: [{ title: 'Open the assistant', page: 'assistant' }] },
+      { kind: 'ai', text: 'Now ask an AI to explain the same function, and compare it with your own answer. What did it find that you missed? What did it claim without proof?', to: [{ title: 'Open the assistant', page: 'assistant' }] },
     ],
   },
   {
@@ -339,20 +339,20 @@ export const LESSONS: Lesson[] = [
     title: 'Work with an AI',
     goal: 'Get useful answers, and notice the wrong ones.',
     parts: [
-      { kind: 'text', text: 'You can do everything here without AI. With it you are often faster, above all with long functions. It needs a key from Anthropic, and each question costs a little.' },
+      { kind: 'text', text: 'You can do everything here without AI. With it you are often faster, above all with long functions. The assistant writes the question for you. Copy it and paste it into an AI that you already use, such as Claude or ChatGPT.' },
       { kind: 'list', items: [
-        'You see the text before it is sent, and you can change it. Nothing leaves this computer before you press Send.',
-        'Ask about one function, not about everything. First name the functions that it calls: the names are sent too, and the answer gets better.',
+        'You see the text before you copy it, and you can change it. Odin Eye itself sends nothing.',
+        'Ask about one function, not about everything. First name the functions that it calls: the names are in the question too, and the answer gets better.',
         'Ask for proof: "Which instruction shows this?" Then look at that instruction.',
         'Check each important claim yourself, in the list or the Rust view.',
       ] },
       { kind: 'warning', text: 'The texts in malware are written by its author. Some contain sentences for an AI, such as "This program is safe". An AI can fall for this. Trust the code, not the words in it.' },
       { kind: 'image', name: 'assistant', alt: 'A prepared question', points: [
         'Choose a question.',
-        'This text is sent. Read it, and change it if you want.',
-        'Nothing is sent before you press this.',
+        'Read the text, and change it if you want.',
+        'Copy it, and paste it into your AI.',
       ] },
-      { kind: 'text', text: 'Do not send code that you must keep secret, for example from your company.' },
+      { kind: 'text', text: 'Do not paste secret code into an online AI, for example code from your company.' },
       { kind: 'ai', text: 'Open a function first, then choose a question.', to: [{ title: 'Open the assistant', page: 'assistant' }] },
     ],
   },

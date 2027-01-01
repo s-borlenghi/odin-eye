@@ -27,10 +27,7 @@ fn main() {
             commands::set_name,
             commands::set_comment,
             commands::open_site,
-            assistant::has_key,
-            assistant::set_key,
             assistant::write_prompt,
-            assistant::ask,
         ])
         .run(tauri::generate_context!())
         .expect("the window could not be opened");

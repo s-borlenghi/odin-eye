@@ -21,7 +21,7 @@ A desktop app, command line tool and Rust library that show what is inside Windo
 - The library in `src/` prints nothing and knows nothing about the app. Only `src/main.rs` and `src/report.rs` print.
 - Work on a whole file takes O(n) or O(n log n) steps, and a question about one address O(log n). Say it in a comment where it is not obvious.
 - The page in `app/src` shows text from a file only as text, never as HTML.
-- Nothing goes to the internet before the user has seen it and pressed Send. No keys, file names or folders in it.
+- The app sends nothing to the internet. A question for an AI is only shown and copied, without file names or folders in it.
 - No dependencies without a decision in `docs/decisions.md`.
 - Tests use small invented files. Never add real programs, or names and paths from them.
 
@@ -59,7 +59,7 @@ A desktop app, command line tool and Rust library that show what is inside Windo
 | `src/report.rs` | Turns the result into text |
 | `src/main.rs` | Connects them and sets the exit code |
 | `tests/program.rs` | Runs the finished program |
-| `app/src-tauri/src/` | The app behind the window: `commands.rs` answers the page, `lists.rs` the long lists, `notes.rs` stores names and comments, `assistant.rs` asks the AI |
+| `app/src-tauri/src/` | The app behind the window: `commands.rs` answers the page, `lists.rs` the long lists, `notes.rs` stores names and comments, `assistant.rs` writes questions for an AI |
 | `app/src/` | The page: `workspace.ts` is what all parts share, `api.ts` all questions to the app, `lib/` logic without a window, `guide/` the lessons, `languages/` the translations (a new text needs one in each file; a test finds missing ones), then `components/`, `pages/` and `styles/` |
 
 ## Commands

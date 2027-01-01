@@ -60,25 +60,20 @@ export const MESSAGES = [
   'The notes in {path} are damaged: {reason}', 'The notes cannot be read: {reason}',
   'The notes cannot be saved: {reason}', 'The browser could not be opened: {reason}.',
   'The import list cannot be read: {reason}.', 'The export list cannot be read: {reason}.',
-  'Only the first {count} texts are shown.', 'The key cannot be read: {reason}',
-  'The key cannot be stored: {reason}', 'The key cannot be used: {reason}',
-  'Claude reported an error: {reason}', 'The question could not be sent: {reason}',
+  'Only the first {count} texts are shown.',
   'unknown kind of PE file: {kind}', 'not a Windows program: {reason}', 'the address {address} is outside of the file',
   'at most {count} bytes can be searched', '"{word}" is not a byte; write for example 48 8B ?? 0?',
 ];
-/** Messages of the Rust part that are always the same. */
+/** Messages that are always the same, of the Rust part and of `lib/`. */
 export const FIXED_MESSAGES = [
-  'No file is open.', 'The file is bigger than 1 GB.', 'Only code for Intel and AMD processors can be shown.',
+  'The text could not be copied.', 'No file is open.', 'The file is bigger than 1 GB.', 'Only code for Intel and AMD processors can be shown.',
   'it is empty', 'it is a web page; the download probably failed or was blocked',
   'it is an archive; the program may be inside of it', 'it is an installer package (.msi) or an old Office document',
   'it is a program for Linux', 'it is a program for macOS', 'it is a PDF document', 'it is a picture',
   'not a program file (it does not start with MZ)', 'there is no PE header where the file says it is',
   'the file ends too early', 'the file is bigger than 4 GB', 'a list in the file is too long to be real',
   'a name in the file does not end', 'there is nothing to search for', 'this is not a number of that size',
-  'There is no function here.', 'Open a function first.', 'The question is too long. Remove a part of it.',
-  'Store an API key in the settings first.', 'The API key is not accepted.', 'Too many questions. Wait a moment.',
-  'Claude did not answer in time.', 'Claude cannot be reached. Is the internet working?',
-  'Claude did not want to answer this. Try a smaller part or other words.',
+  'There is no function here.', 'Open a function first.',
 ];
 const PATTERNS = MESSAGES.map((text) => ({
   text,

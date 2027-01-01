@@ -58,7 +58,7 @@ To check your download first, compare its SHA-256 fingerprint with `SHA256SUMS.t
 - **Notes:** your own names and comments. They are stored apart from the file, which is never changed.
 - **Guide:** fifteen short lessons for beginners. They explain the app, its signs and reverse engineering, with an exercise in Notepad.
 - **Six languages:** English, Italian, Spanish, French, German and Simplified Chinese. The app starts in the language of your computer, and you can change it at the top right. The command line is in English.
-- **AI assistant (optional):** Claude explains a function, writes it as Rust, or judges the program. It needs your own API key.
+- **Questions for an AI (optional):** Odin Eye writes a question about a function or the whole program, with all the facts. You copy it into an AI that you already use, such as Claude or ChatGPT. No API key is needed.
 
 <details>
 <summary><b>Keyboard shortcuts</b></summary>
@@ -77,8 +77,8 @@ To check your download first, compare its SHA-256 fingerprint with `SHA256SUMS.t
 
 ## Privacy and security
 
-- **Files stay on your computer.** Only the assistant uses the internet, and only when you press **Send**. You see the text and can change it first. It goes to Anthropic with fixed instructions on how to answer. The name and folder of the file are not added.
-- **Your API key stays in the password store of your system:** the Windows credential store, the macOS keychain or the Linux keyring (such as GNOME Keyring or KWallet). It is never in a file of the app. As with every saved password, a harmful program that already runs as your user could still ask for it.
+- **Files stay on your computer.** Odin Eye sends nothing. It has no account, no API key and no connection to an AI.
+- **You decide what an AI sees.** The app only writes a question. You read it, change it if you want, and copy it. The name and folder of the file are not added. What you paste into an online AI leaves your computer, and the rules of that company apply.
 - **Study malware in a virtual machine** that has no access to your files and network. Odin Eye does not run the file, but one wrong double click does.
 
 ## Command line

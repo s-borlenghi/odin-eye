@@ -58,11 +58,8 @@ export const api = {
     invoke<{ rows: Hit[]; isCut: boolean }>('search', { kind, query }),
   setName: (address: number, name: string) => invoke<void>('set_name', { address, name }),
   setComment: (address: number, comment: string) => invoke<void>('set_comment', { address, comment }),
-  hasKey: () => invoke<boolean>('has_key'),
-  setKey: (key: string) => invoke<void>('set_key', { key }),
   writePrompt: (task: Task, address: number | null) =>
     invoke<string>('write_prompt', { task, address }),
   /** Opens one of two fixed web pages in the browser. */
   openSite: (site: 'project' | 'author') => invoke<void>('open_site', { site }),
-  ask: (model: string, prompt: string) => invoke<string>('ask', { model, prompt }),
 };
