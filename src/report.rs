@@ -2,7 +2,7 @@
 
 use std::fmt::Write;
 
-use odin_eye::analysis::{Program, find_signs};
+use odin_eye::analysis::{Comparison, Only, Program, find_signs};
 use odin_eye::pe::{
     self, Error, Export, Function, Header, Kind, Library, Machine, Section, Signature,
 };
@@ -176,6 +176,76 @@ fn exports_text(exports: &[Export], header: &Header) -> String {
                 full(header, export.address)
             ),
         };
+    }
+    text
+}
+
+/// What is different in two versions of a program.
+pub fn write_comparison(comparison: &Comparison, old: &Program, new: &Program) -> String {
+    let changed: Vec<_> = comparison
+        .pairs
+        .iter()
+        .filter(|p| p.likeness < 100)
+        .collect();
+    let mut text = format!(
+        "Functions\n  {} the same, {} changed, {} new, {} gone\n",
+        comparison.pairs.len() - changed.len(),
+        changed.len(),
+        comparison.added.len(),
+        comparison.removed.len(),
+    );
+    let name = |program: &Program, start| program.name_of(start).unwrap_or_default();
+    if !changed.is_empty() {
+        let _ = writeln!(
+            text,
+            "\nChanged functions\n  alike  old        new        name"
+        );
+    }
+    for pair in changed {
+        let (before, after) = (full(&old.header, pair.old), full(&new.header, pair.new));
+        let name = name(new, pair.new);
+        let _ = writeln!(
+            text,
+            "  {:>4}%  {before:08x}  {after:08x}  {name}",
+            pair.likeness
+        );
+    }
+    for (title, program, starts) in [
+        ("New functions", new, &comparison.added),
+        ("Functions that are gone", old, &comparison.removed),
+    ] {
+        if !starts.is_empty() {
+            let _ = writeln!(text, "\n{title}");
+        }
+        for &start in starts {
+            let _ = writeln!(
+                text,
+                "  {:08x}  {}",
+                full(&program.header, start),
+                name(program, start)
+            );
+        }
+    }
+    for (title, only) in [
+        ("Imports", &comparison.imports),
+        ("Exports", &comparison.exports),
+        ("Texts", &comparison.texts),
+    ] {
+        text.push_str(&only_text(title, only));
+    }
+    text
+}
+
+fn only_text(title: &str, only: &Only) -> String {
+    if only.added.is_empty() && only.removed.is_empty() {
+        return String::new();
+    }
+    let mut text = format!("\n{title}\n");
+    for (sign, names) in [('+', &only.added), ('-', &only.removed)] {
+        for name in names {
+            // Texts can hold anything, also commands for the terminal.
+            let _ = writeln!(text, "  {sign} {}", name.escape_debug());
+        }
     }
     text
 }

@@ -7,6 +7,7 @@ pub const HELP: &str = "\
 Looks inside Windows program files (.exe, .dll, .sys). Nothing in them is run.
 
 Usage: odin-eye [options] <file>
+       odin-eye --compare [--json] <old file> <new file>
 
 Options:
   --header     show only the header
@@ -14,6 +15,7 @@ Options:
   --imports    show only the libraries and functions the program asks for
   --exports    show only the functions the file offers to others
   --signs      show only what is unusual about the file
+  --compare    show what is different in two versions of a program
   --json       write the result as JSON, for other programs
   --help       show this text
   --version    show the version
@@ -25,6 +27,11 @@ Exit codes: 0 fine, 1 the file cannot be read, 2 wrong options.
 #[derive(Debug, PartialEq)]
 pub enum Command {
     Inspect(Options),
+    Compare {
+        old: PathBuf,
+        new: PathBuf,
+        json: bool,
+    },
     Help,
     Version,
 }
@@ -43,7 +50,8 @@ pub struct Options {
 pub fn read(words: impl Iterator<Item = OsString>) -> Result<Command, String> {
     let (mut header, mut sections, mut imports) = (false, false, false);
     let (mut exports, mut signs, mut json) = (false, false, false);
-    let mut path = None;
+    let mut compare = false;
+    let mut paths = Vec::new();
 
     for word in words {
         match word.to_str() {
@@ -55,17 +63,31 @@ pub fn read(words: impl Iterator<Item = OsString>) -> Result<Command, String> {
             Some("--exports") => exports = true,
             Some("--signs") => signs = true,
             Some("--json") => json = true,
+            Some("--compare") => compare = true,
             Some(other) if other.starts_with('-') => {
                 return Err(format!("unknown option {other}"));
             }
-            _ if path.is_some() => return Err("only one file at a time".to_string()),
-            _ => path = Some(PathBuf::from(word)),
+            _ => paths.push(PathBuf::from(word)),
         }
     }
 
     let everything = !(header || sections || imports || exports || signs);
+    let mut paths = paths.into_iter();
+    if compare {
+        if !everything {
+            return Err("--compare goes only with --json".to_string());
+        }
+        let (Some(old), Some(new), None) = (paths.next(), paths.next(), paths.next()) else {
+            return Err("--compare needs two files, the old one first".to_string());
+        };
+        return Ok(Command::Compare { old, new, json });
+    }
+    let path = paths.next().ok_or("no file was given")?;
+    if paths.next().is_some() {
+        return Err("only one file at a time".to_string());
+    }
     Ok(Command::Inspect(Options {
-        path: path.ok_or("no file was given")?,
+        path,
         header: header || everything,
         sections: sections || everything,
         imports: imports || everything,
@@ -110,6 +132,19 @@ mod tests {
         };
         let command = read_words(&["--imports", "--json", "a.exe"]);
         assert_eq!(command, Ok(Command::Inspect(expected)));
+    }
+
+    #[test]
+    fn compares_two_files() {
+        let expected = Command::Compare {
+            old: "a.exe".into(),
+            new: "b.exe".into(),
+            json: false,
+        };
+        assert_eq!(read_words(&["--compare", "a.exe", "b.exe"]), Ok(expected));
+        assert!(read_words(&["--compare", "a.exe"]).is_err());
+        assert!(read_words(&["--compare", "a.exe", "b.exe", "c.exe"]).is_err());
+        assert!(read_words(&["--compare", "--signs", "a.exe", "b.exe"]).is_err());
     }
 
     #[test]

@@ -20,6 +20,24 @@ fn reads_itself() {
 }
 
 #[test]
+#[cfg(windows)]
+fn compares_itself() {
+    let output = run(&["--compare", PROGRAM, PROGRAM]);
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert_eq!(output.status.code(), Some(0));
+    assert!(text.contains(" the same, 0 changed, 0 new, 0 gone"));
+    assert!(!text.contains("Texts"));
+
+    let output = run(&["--compare", PROGRAM, "Cargo.toml"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(
+        String::from_utf8(output.stderr)
+            .unwrap()
+            .contains("Cargo.toml: ")
+    );
+}
+
+#[test]
 fn reports_a_file_that_is_no_program() {
     let output = run(&["Cargo.toml"]);
     let error = String::from_utf8(output.stderr).unwrap();

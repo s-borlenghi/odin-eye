@@ -4,6 +4,8 @@
 //! question is a binary search. All addresses are counted from the image base.
 
 mod code;
+mod compare;
+mod difference;
 mod known;
 mod listing;
 mod packed;
@@ -17,6 +19,8 @@ mod texts;
 #[cfg(test)]
 pub(crate) use code::testing;
 pub use code::{Code, Function, Reference, ReferenceKind};
+pub use compare::{Comparison, Only, Pair, compare};
+pub use difference::{Change, ChangedLine, show_difference};
 pub use known::{Print, prints, recognise};
 pub use listing::{Block, Line, Listing, Part, PartKind, Way, WayKind, list_function};
 pub use program::Program;

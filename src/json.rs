@@ -5,7 +5,7 @@
 
 use std::fmt::Write;
 
-use odin_eye::analysis::{Program, Sign, find_signs};
+use odin_eye::analysis::{Comparison, Only, Program, Sign, find_signs};
 use odin_eye::pe::{Error, Export, Function, Library, Section, Signature};
 
 use crate::options::Options;
@@ -35,6 +35,51 @@ pub fn write(bytes: Vec<u8>, options: &Options) -> Result<String, Error> {
     }
     parts.push(("problems", list(program.problems.iter().map(|p| text(p)))));
     Ok(object(&parts) + "\n")
+}
+
+/// What is different in two versions of a program. Functions that are the same are only counted.
+pub fn write_comparison(comparison: &Comparison, old: &Program, new: &Program) -> String {
+    let changed: Vec<_> = comparison
+        .pairs
+        .iter()
+        .filter(|p| p.likeness < 100)
+        .collect();
+    let name = |program: &Program, start| text(&program.name_of(start).unwrap_or_default());
+    let alone = |program: &Program, starts: &[u32]| {
+        list(starts.iter().map(|&start| {
+            object(&[
+                ("address", start.to_string()),
+                ("name", name(program, start)),
+            ])
+        }))
+    };
+    object(&[
+        ("same", (comparison.pairs.len() - changed.len()).to_string()),
+        (
+            "changed",
+            list(changed.iter().map(|pair| {
+                object(&[
+                    ("oldAddress", pair.old.to_string()),
+                    ("newAddress", pair.new.to_string()),
+                    ("name", name(new, pair.new)),
+                    ("likeness", pair.likeness.to_string()),
+                ])
+            })),
+        ),
+        ("added", alone(new, &comparison.added)),
+        ("removed", alone(old, &comparison.removed)),
+        ("imports", only(&comparison.imports)),
+        ("exports", only(&comparison.exports)),
+        ("texts", only(&comparison.texts)),
+    ]) + "\n"
+}
+
+fn only(only: &Only) -> String {
+    let names = |names: &[String]| list(names.iter().map(|name| text(name)));
+    object(&[
+        ("added", names(&only.added)),
+        ("removed", names(&only.removed)),
+    ])
 }
 
 fn header(program: &Program) -> String {
