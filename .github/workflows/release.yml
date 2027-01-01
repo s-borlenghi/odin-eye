@@ -13,9 +13,10 @@ permissions:
 jobs:
   build:
     strategy:
+      fail-fast: false
       matrix:
         # An old Linux, because the programs do not run on older ones than where they were built.
-        os: [windows-latest, macos-latest, ubuntu-22.04]
+        os: [windows-latest, ubuntu-22.04]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -41,7 +42,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          function Check($what, $is) { if ($is) { "ok $what" } else { throw "FAIL $what" } }
+          function Check($what, $is) { if ($is) { "::notice::ok $what" } else { "::error::FAIL $what"; Get-ChildItem $old, "$env:APPDATA\$id", "$env:LOCALAPPDATA\$id" -ErrorAction SilentlyContinue | ForEach-Object { "::notice::has $($_.FullName)" }; throw $what } }
           $old = "$env:LOCALAPPDATA\Odin Eye"; $id = 'io.github.s-borlenghi.odin-eye'
           $setup = (Get-ChildItem target/package/*-setup.exe).FullName
           Invoke-WebRequest https://github.com/s-borlenghi/odin-eye/releases/download/v0.2.0/odin-eye-0.2.0-windows-setup.exe -OutFile old.exe
@@ -56,12 +57,12 @@ jobs:
             Check "$mode new place" (Test-Path "$new\odin-eye-app.exe")
             Check "$mode old program is gone" (-not (Test-Path "$old\odin-eye-app.exe"))
             $keys = Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall, HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall, HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall | Where-Object { $_.GetValue('DisplayName') -eq 'Odin Eye' }
-            $keys | ForEach-Object { "$($_.Name) $($_.GetValue('InstallLocation')) $($_.GetValue('DisplayVersion'))" }
+            $keys | ForEach-Object { "::notice::$($_.Name) $($_.GetValue('InstallLocation')) $($_.GetValue('DisplayVersion'))" }
             Check "$mode listed once" (@($keys).Count -eq 1)
-            Get-ChildItem -Recurse "$env:APPDATA\Microsoft\Windows\Start Menu", "$env:ProgramData\Microsoft\Windows\Start Menu", "$env:USERPROFILE\Desktop", "$env:PUBLIC\Desktop" -Filter 'Odin*' | ForEach-Object FullName
+            Get-ChildItem -Recurse "$env:APPDATA\Microsoft\Windows\Start Menu", "$env:ProgramData\Microsoft\Windows\Start Menu", "$env:USERPROFILE\Desktop", "$env:PUBLIC\Desktop" -Filter 'Odin*' | ForEach-Object { "::notice::link $($_.FullName)" }
             $app = Start-Process "$new\odin-eye-app.exe" -PassThru; Start-Sleep 8; Stop-Process $app; Start-Sleep 3
             Check "$mode notes moved" ((Test-Path "$old\notes\a.json") -and -not (Test-Path "$env:APPDATA\$id"))
-            Get-ChildItem $old | ForEach-Object Name
+            "::notice::folder $((Get-ChildItem $old).Name -join ' ')"
             Start-Process $setup "/S $mode" -Wait
             Check "$mode again: same place, notes stay" ((Test-Path "$new\odin-eye-app.exe") -and (Test-Path "$old\notes\a.json"))
             Start-Process "$new\uninstall.exe" "/S $mode _?=$new" -Wait
@@ -69,9 +70,16 @@ jobs:
           }
       - if: runner.os == 'Linux'
         run: |
-          dpkg -c target/package/*.deb
-          ls -la ~/.local/share/odin-eye
-          test ! -e ~/.local/share/io.github.s-borlenghi.odin-eye
+          echo "::notice::deb $(dpkg -c target/package/*.deb | awk '{print $6}' | tr '\n' ' ')"
+          echo "::notice::HOME=$HOME DATA=$XDG_DATA_HOME CONFIG=$XDG_CONFIG_HOME"
+          echo "::notice::found $(find "$HOME" /root /tmp -maxdepth 5 -iname '*odin-eye*' -not -path '*/work/*' 2>/dev/null | tr '\n' ' ')"
+          echo "::notice::in it $(ls -A ~/.local/share/odin-eye 2>&1 | tr '\n' ' ')"
+          mkdir -p ~/.local/share/io.github.s-borlenghi.odin-eye/notes
+          rm -rf ~/.local/share/odin-eye
+          echo '{}' > ~/.local/share/io.github.s-borlenghi.odin-eye/notes/a.json
+          timeout 10 xvfb-run target/release/odin-eye-app || true
+          echo "::notice::after the move $(find ~/.local/share -maxdepth 3 -iname '*odin*' -o -name a.json | tr '\n' ' ')"
+          test -e ~/.local/share/odin-eye/notes/a.json && test ! -e ~/.local/share/io.github.s-borlenghi.odin-eye && echo "::notice::ok notes moved"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ runner.os }}
