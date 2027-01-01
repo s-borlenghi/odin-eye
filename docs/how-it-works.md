@@ -23,9 +23,9 @@ flowchart LR
 
 1. **Header and sections.** If this fails, the file is refused with an `Error`. `other.rs` then says what it is instead, for example a web page.
 2. **Imports and exports.** Libraries that are loaded later are in a second list, and come last in `imports`. If one of these lists is damaged, it stays empty, a line goes into `problems`, and the rest goes on. Malware is often damaged on purpose.
-3. **Code.** `code.rs` starts from the function table, the start address, the exports and the addresses in data, and follows each call. A bit for each byte remembers what was read, so nothing is read twice.
+3. **Code.** `code.rs` starts from the function table, the start address, the exports, the addresses in data and the functions that Windows lists for its protection (`src/pe/load_config.rs`), and follows each call. Then it looks between the functions; what it finds there must look like code. A bit for each byte remembers what was read, so nothing is read twice.
 4. **Texts.** Letters inside of machine code are left out. That is why this comes after the code.
-5. **Names**, from imports, exports and small functions that only jump to an import.
+5. **Names**, from imports, exports and small functions that only jump to an import. `start.rs` looks for `main` in what runs first.
 
 After that every question is a binary search. The listing, the graph and the Rust view of a function are made only when somebody looks at it.
 
@@ -43,11 +43,13 @@ After that every question is a binary search. The listing, the graph and the Rus
 `src/analysis/pseudocode/` works in steps, by fixed rules:
 
 1. `lift.rs` turns each instruction into simple steps, such as "`eax` becomes `ecx + 4`". What it does not know stays visible as machine code.
-2. `flow.rs` puts calculations together and removes what nobody uses. `value.rs` does the arithmetic.
+2. `flow.rs` puts calculations together and removes what nobody uses. `value.rs` does the arithmetic. In 32-bit programs `stack.rs` and `pushes.rs` follow the stack, and `arguments.rs` knows how many arguments Windows functions take.
 3. `structure.rs` finds `if` and loops in the jumps.
 4. `write.rs` writes the text.
 
-A test runs random code before and after step 2 and checks that both do the same.
+Two tests run random code before and after step 2, one for 64-bit and one for 32-bit programs, and check that both do the same.
+
+The help beside the code comes from the page: `lib/explain.ts` reads the finished line and says what it does, and `lib/windows.ts` knows what common Windows functions do. A new kind of line in `write.rs` needs a rule there.
 
 ## How the page works
 
@@ -62,6 +64,7 @@ A test runs random code before and after step 2 and checks that both do the same
 |---|---|
 | Add a sign | Add a `Rule` in `src/analysis/signs.rs`: one function of each group must be there. Add its two texts to each file in `app/src/languages/` |
 | Add a text to a page | Write `t('The English text')`, and add it to each language file. `npm test` says what is missing |
+| Explain another Windows function | Add its name to a group in `app/src/lib/windows.ts`. A new group needs a translation |
 | Add a language | Add it to `LANGUAGES` and `FILES` in `languages/index.ts`, draw its flag in `components/Flag.tsx`, and translate a copy of `it.json` |
 | Add a question to the Rust side | Write it in `commands.rs`, name it in `main.rs`, and add it to `api.ts` |
 | Read another file format | It becomes a module beside `src/pe`. Write the decision into `docs/decisions.md` first |

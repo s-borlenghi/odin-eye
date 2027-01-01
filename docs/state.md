@@ -7,12 +7,18 @@ Goal: publish the app for Windows, macOS and Linux.
 
 | Step | Who | State |
 |---|---|---|
-| QA of `feature/triage` | engineer | open |
+| QA of `feature/find-main`: overview, Rust view, help beside the code | engineer | open |
+| Merge `feature/find-main` and publish it | engineer | open |
 | Look at the app on a real Mac and on Linux | engineer | open |
 | Read the translations: Italian by the engineer, the others by people who speak them | engineer | open |
 | Read and understand the code: `src/pe/`, then `src/analysis/code.rs` | engineer | open |
 
 ## Checked on 2027-01-01
+- The help for a line of Rust has an answer for each of 27,908 different lines from three Windows programs. It was tried in the real app in English and German.
+- 200,000 random programs were run before and after simplifying. 18 did not do the same: 17 of 80,000 for 64-bit, 1 of 120,000 for 32-bit. Those that were looked at all change an address by an unknown amount until it meets another variable.
+- Functions found in a sample of 32-bit Windows files: 138,876, before 62,930. Nearly all false ones, such as texts, are gone.
+- The Rust view knows where the stack is at the end of about 89% of the 32-bit functions in a sample, before 39%.
+- 43,382 more damaged copies did not crash the tool.
 - Libraries that are loaded later: for 285 of 286 Windows files the same as Microsoft's `dumpbin`. The other one is a 16-bit file, which is refused.
 - The signer: the same as Windows says for all 268 files with a signature of their own, of 299 that were read.
 - The warning about code in other programs: 12 of about 4,400 Windows files have it, before 35. Not tried with malware.
@@ -33,12 +39,15 @@ Goal: publish the app for Windows, macOS and Linux.
 - Every page was opened in all six languages, in a small and a big window. No text is cut off by mistake.
 
 ## Ideas, not decided
-- Rust view: types, names for values instead of registers, calculations with decimal numbers.
+- Rust view: types, better names for values instead of registers, calculations with decimal numbers.
 - Compare two files, or two saved memory snapshots (`.dmp`): what changed?
 - Recognise functions of known libraries. Open: where the patterns come from, and whether their licence allows it.
 - Prove who signed, not only whether the signature belongs to the file.
 - ARM code, other formats such as ELF.
 
 ## Known problems
-- Rust view: the simplifying is tested with much random 64-bit code. For 32-bit code only single examples are tested. The translation of single instructions is tested with examples too.
-- 32-bit programs: functions that are only reached in unusual ways are missing.
+- Rust view: about 3% of the lines are still machine code, mostly calculations with decimal numbers.
+- Rust view: arguments of calls to functions of the program itself are guesses. In 32-bit programs, those in registers are missing.
+- Rust view: a saved register is hidden. If an address that was changed by an unknown amount leads to its place, a line is missing.
+- 32-bit programs: functions that are only reached in unusual ways can be missing.
+- Not tried: packed programs and programs made with MinGW.

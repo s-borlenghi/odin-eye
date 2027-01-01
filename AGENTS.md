@@ -46,13 +46,16 @@ A desktop app, command line tool and Rust library that show what is inside Windo
 | `src/pe/exports.rs` | The functions that a library offers |
 | `src/pe/function_table.rs` | Where the functions of 64-bit programs start and end |
 | `src/pe/relocations.rs` | The places in data that hold an address |
+| `src/pe/debug.rs` | What the compiler left for its debugger |
+| `src/pe/load_config.rs` | The functions that Windows lists for its protection |
 | `src/pe/signature.rs` | Who signed the file, as the file says it; not checked |
 | `src/pe/other.rs` | Says what a file is that is no Windows program |
 | `src/pe/error.rs` | What can be wrong with a file |
 | `src/analysis/program.rs` | Everything that is known about one file, and its names |
 | `src/analysis/code.rs` | Finds functions, and who refers to what |
+| `src/analysis/start.rs` | Finds `main` |
 | `src/analysis/listing.rs` | The lines of one function, and the ways through it |
-| `src/analysis/pseudocode/` | Writes a function as Rust: `lift.rs` translates instructions, `value.rs` calculates, `flow.rs` simplifies, `structure.rs` finds `if` and loops, `write.rs` makes the text |
+| `src/analysis/pseudocode/` | Writes a function as Rust: `lift.rs` translates instructions, `value.rs` calculates, `flow.rs` simplifies, `stack.rs`, `pushes.rs` and `arguments.rs` follow the stack and the arguments, `structure.rs` finds `if` and loops, `write.rs` makes the text |
 | `src/analysis/texts.rs` | Finds readable texts |
 | `src/analysis/search.rs` | Searches for bytes, texts and numbers |
 | `src/analysis/signs.rs` | What is unusual, and why it matters |

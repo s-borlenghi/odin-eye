@@ -50,6 +50,8 @@ To check your download first, compare its SHA-256 fingerprint with `SHA256SUMS.t
 | **Overview:** what the file is, and what is unusual about it | **Graph:** the decisions and loops of a function | **Search:** bytes, texts and numbers in the whole file |
 
 - **Three views of each function:** machine code as a list, a graph, or simple Rust code. The Rust view follows fixed rules.
+- **Help beside the code:** choose a line of Rust to read in simple words what it does, and what the Windows function in it is for.
+- **The main function:** finds where the code of the author starts, behind what the compiler added.
 - **Find your way:** see who uses each function, text and import, follow calls, and go back.
 - **Signs:** unusual things that are worth a closer look, each with an explanation.
 - **Signature:** who signed the file, as the file says it, and a warning if the signature was made for another file.
