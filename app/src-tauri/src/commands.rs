@@ -190,10 +190,8 @@ fn find_name(session: &Session, name: &str) -> Option<u32> {
         return Some(address);
     }
     let functions = program.code.functions.iter().map(|function| function.start);
-    let imports = program.imports.iter().flat_map(|library| {
-        let kind = program.header.kind;
-        (0..library.functions.len()).map(move |place| library.slot(place, kind))
-    });
+    let libraries = program.imports.iter();
+    let imports = libraries.flat_map(|library| library.slots.iter().copied());
     functions
         .chain(imports)
         .find(|&address| program.name_of(address).as_deref() == Some(name))

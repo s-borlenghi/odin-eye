@@ -35,17 +35,16 @@ pub struct Library {
     /// Safe to print: unusual bytes are shown as `\x1b`.
     pub name: String,
     pub functions: Vec<Function>,
-    /// While the program runs, the address of its first function stands here, then the others.
-    pub first_slot: u32,
+    /// For each function the place where its address stands while the program runs.
+    pub slots: Vec<u32>,
     /// Loaded only when one of its functions is used.
     pub is_delayed: bool,
 }
 
 impl Library {
-    /// Where the address of the function with this place in the list stands.
-    pub fn slot(&self, place: usize, kind: Kind) -> u32 {
-        self.first_slot
-            .wrapping_add(place as u32 * kind.address_size() as u32)
+    /// Its functions, and where their addresses stand.
+    pub fn places(&self) -> impl Iterator<Item = (&Function, u32)> {
+        self.functions.iter().zip(self.slots.iter().copied())
     }
 }
 
@@ -79,10 +78,11 @@ pub fn read_imports(bytes: &[u8], header: &Header, layout: &Layout) -> Result<Ve
 
         // Some old programs have only the second table. Both hold the same in a file.
         let functions = if names != 0 { names } else { addresses };
+        let functions = read_functions(bytes, header.kind, &mut reader, functions, 0)?;
         libraries.push(Library {
-            functions: read_functions(bytes, header.kind, &mut reader, functions, 0)?,
+            slots: slots(addresses, functions.len(), header.kind),
+            functions,
             name: reader.read(name)?,
-            first_slot: addresses,
             is_delayed: false,
         });
     }
@@ -117,14 +117,25 @@ pub fn read_delayed_imports(
             _ => 0,
         };
         let functions = field(DELAYED_NAME_TABLE)?.wrapping_sub(base);
+        let functions = read_functions(bytes, header.kind, &mut reader, functions, base)?;
+        let addresses = field(DELAYED_ADDRESS_TABLE)?.wrapping_sub(base);
         libraries.push(Library {
-            functions: read_functions(bytes, header.kind, &mut reader, functions, base)?,
+            slots: slots(addresses, functions.len(), header.kind),
+            functions,
             name: reader.read(name.wrapping_sub(base))?,
-            first_slot: field(DELAYED_ADDRESS_TABLE)?.wrapping_sub(base),
             is_delayed: true,
         });
     }
     Ok(libraries)
+}
+
+/// The addresses of the functions stand one behind the other.
+fn slots(first: u32, count: usize, kind: Kind) -> Vec<u32> {
+    let size = kind.address_size() as u32;
+    let places = 0..count as u32;
+    places
+        .map(|place| first.wrapping_add(place.wrapping_mul(size)))
+        .collect()
 }
 
 /// `base` is what the addresses of the names have too much.
@@ -184,11 +195,11 @@ mod tests {
         read_imports(bytes, &header, &layout)
     }
 
-    fn expected() -> Vec<Library> {
+    fn expected(kind: Kind) -> Vec<Library> {
         vec![Library {
             name: "test.dll".to_string(),
             functions: vec![Function::Name("Open".to_string()), Function::Number(7)],
-            first_slot: 0x1080,
+            slots: vec![0x1080, 0x1080 + kind.address_size() as u32],
             is_delayed: false,
         }]
     }
@@ -223,13 +234,13 @@ mod tests {
 
     #[test]
     fn reads_libraries_that_are_loaded_later() {
-        let mut expected = expected();
-        expected[0].is_delayed = true;
         for (kind, base) in [
             (Kind::Bits32, 0),
             (Kind::Bits64, 0),
             (Kind::Bits32, 0x40_0000),
         ] {
+            let mut expected = expected(kind);
+            expected[0].is_delayed = true;
             let found = delayed_imports(&delayed_file(kind, base));
             assert_eq!(found.as_ref(), Ok(&expected), "{kind:?} {base:#x}");
         }
@@ -238,19 +249,25 @@ mod tests {
 
     #[test]
     fn reads_names_and_numbers_of_64_bit_programs() {
-        assert_eq!(imports(&small_file(Kind::Bits64)), Ok(expected()));
+        assert_eq!(
+            imports(&small_file(Kind::Bits64)),
+            Ok(expected(Kind::Bits64))
+        );
     }
 
     #[test]
     fn reads_names_and_numbers_of_32_bit_programs() {
-        assert_eq!(imports(&small_file(Kind::Bits32)), Ok(expected()));
+        assert_eq!(
+            imports(&small_file(Kind::Bits32)),
+            Ok(expected(Kind::Bits32))
+        );
     }
 
     #[test]
     fn uses_the_second_table_if_the_first_is_missing() {
         let mut bytes = small_file(Kind::Bits64);
         put(&mut bytes, 0x200 + NAME_TABLE, &[0; 4]);
-        assert_eq!(imports(&bytes), Ok(expected()));
+        assert_eq!(imports(&bytes), Ok(expected(Kind::Bits64)));
     }
 
     #[test]

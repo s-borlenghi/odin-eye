@@ -416,7 +416,7 @@ mod tests {
                 .iter()
                 .map(|n| Function::Name(n.to_string()))
                 .collect(),
-            first_slot: 0,
+            slots: vec![0; names.len()],
             is_delayed: false,
         }];
         find_signs(&program)

@@ -10,9 +10,7 @@ use super::listing::instruction_at;
 use super::start::find_main;
 use super::texts::{MOST_TEXTS, Text, find_texts, text_at};
 use crate::pe::{
-    Error, Export, Function, Header, Layout, Library, LoadConfig, Section, Signature,
-    has_real_time, read_delayed_imports, read_exports, read_imports, read_load_config,
-    read_sections, read_signature,
+    Contents, Error, Export, Function, Header, Layout, Library, LoadConfig, Section, Signature,
 };
 
 pub struct Program {
@@ -36,6 +34,8 @@ pub struct Program {
     pub main: Option<u32>,
     /// What could not be read. Malware is often damaged on purpose; the rest is still useful.
     pub problems: Vec<String>,
+    /// For each place with the address of an import, which library it is from.
+    slots: HashMap<u32, usize>,
     /// Names from the file.
     names: HashMap<u32, String>,
     /// Names that the user gave. They count more.
@@ -49,59 +49,37 @@ impl Program {
         if u32::try_from(bytes.len()).is_err() {
             return Err(Error::TooBig);
         }
-        let header = Header::read(&bytes)?;
-        let sections = read_sections(&bytes, &header)?;
-        let layout = Layout::new(&sections);
-
-        let mut problems = Vec::new();
-        let mut imports = read_imports(&bytes, &header, &layout).unwrap_or_else(|error| {
-            problems.push(format!("The import list cannot be read: {error}."));
-            Vec::new()
-        });
-        match read_delayed_imports(&bytes, &header, &layout) {
-            Ok(delayed) => imports.extend(delayed),
-            Err(error) => problems.push(format!(
-                "The list of libraries that are loaded later cannot be read: {error}."
-            )),
-        }
-        let exports = read_exports(&bytes, &header, &layout).unwrap_or_else(|error| {
-            problems.push(format!("The export list cannot be read: {error}."));
-            Vec::new()
-        });
-        if !is_readable(&header) {
-            problems.push("Only code for Intel and AMD processors can be shown.".to_string());
+        let mut contents = Contents::read(&bytes)?;
+        if !is_readable(&contents.header) {
+            contents
+                .problems
+                .push("Only code for Intel and AMD processors can be shown.".to_string());
         }
 
-        let load_config = read_load_config(&bytes, &header, &layout);
-        let code = read_code(
-            &bytes,
-            &header,
-            &sections,
-            &layout,
-            &exports,
-            &load_config.functions,
-        );
+        let code = read_code(&bytes, &contents);
         let texts = find_texts(&bytes, |text| {
-            let address = layout.address_of(text.position);
+            let address = contents.layout.address_of(text.position);
             address.is_none_or(|address| !code.has_instructions(address, text.size()))
         });
         if texts.len() == MOST_TEXTS {
-            problems.push(format!("Only the first {MOST_TEXTS} texts are shown."));
+            let problem = format!("Only the first {MOST_TEXTS} texts are shown.");
+            contents.problems.push(problem);
         }
         let mut program = Program {
-            has_real_time: has_real_time(&bytes, &header, &layout),
-            signature: read_signature(&bytes, &header),
+            slots: slots_of(&contents.imports),
+            has_real_time: contents.has_real_time,
+            signature: contents.signature,
             texts,
             bytes,
-            header,
-            sections,
-            layout,
-            imports,
-            exports,
+            header: contents.header,
+            sections: contents.sections,
+            layout: contents.layout,
+            imports: contents.imports,
+            exports: contents.exports,
             code,
-            load_config,
+            load_config: contents.load_config,
             main: None,
-            problems,
+            problems: contents.problems,
             names: HashMap::new(),
             given_names: HashMap::new(),
             library_functions: Vec::new(),
@@ -142,12 +120,12 @@ impl Program {
             }
         }
         for library in &self.imports {
-            for (place, function) in library.functions.iter().enumerate() {
+            for (function, slot) in library.places() {
                 let name = match function {
                     Function::Name(name) => name.clone(),
                     Function::Number(number) => format!("{}#{number}", library.name),
                 };
-                names.insert(library.slot(place, self.header.kind), name);
+                names.insert(slot, name);
             }
         }
 
@@ -213,12 +191,9 @@ impl Program {
         (function.start == address).then(|| format!("{kind}_{place:x}"))
     }
 
-    /// The library whose functions have their addresses around here.
+    /// The library of the function whose address stands here while the program runs.
     pub(super) fn library_at(&self, address: u32) -> Option<&Library> {
-        self.imports.iter().find(|library| {
-            let end = library.slot(library.functions.len(), self.header.kind);
-            (library.first_slot..end).contains(&address)
-        })
+        self.imports.get(*self.slots.get(&address)?)
     }
 
     /// Gives an address a name, or takes it back.
@@ -234,6 +209,13 @@ impl Program {
         let position = self.layout.position_of(address)?;
         text_at(&self.texts, position.try_into().ok()?)
     }
+}
+
+fn slots_of(imports: &[Library]) -> HashMap<u32, usize> {
+    let libraries = imports.iter().enumerate();
+    let slots =
+        libraries.flat_map(|(place, library)| library.slots.iter().map(move |&s| (s, place)));
+    slots.collect()
 }
 
 #[cfg(test)]

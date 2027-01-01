@@ -10,9 +10,7 @@ use std::collections::HashSet;
 use iced_x86::{Decoder, DecoderOptions, FlowControl, Instruction, Mnemonic, OpKind, Register};
 
 use crate::pe::bytes::{read_u16, read_u32, read_u64};
-use crate::pe::{
-    Export, Header, Kind, Layout, Machine, Section, read_function_table, read_relocations,
-};
+use crate::pe::{Contents, Header, Kind, Layout, Machine};
 
 const MOST_FUNCTIONS: usize = 1_000_000;
 
@@ -193,20 +191,14 @@ pub fn is_readable(header: &Header) -> bool {
     matches!(header.machine, Machine::X86 | Machine::X64)
 }
 
-pub fn read_code(
-    bytes: &[u8],
-    header: &Header,
-    sections: &[Section],
-    layout: &Layout,
-    exports: &[Export],
-    used_functions: &[u32],
-) -> Code {
+pub fn read_code(bytes: &[u8], contents: &Contents) -> Code {
+    let header = &contents.header;
     if !is_readable(header) {
         return Code::default();
     }
-    let mut reader = Reader::new(bytes, header, sections, layout);
+    let mut reader = Reader::new(bytes, contents);
 
-    let table = read_function_table(bytes, header, layout);
+    let table = &contents.functions;
     reader.known = table.iter().map(|entry| entry.start).collect();
     reader.table = table
         .iter()
@@ -225,16 +217,17 @@ pub fn read_code(
     if header.start_address != 0 {
         reader.open.push(header.start_address);
     }
-    for export in exports.iter().filter(|export| export.forward.is_none()) {
+    let exports = contents.exports.iter();
+    for export in exports.filter(|export| export.forward.is_none()) {
         reader.open.push(export.address);
     }
-    for &address in used_functions {
+    for &address in &contents.starts {
         if !reader.is_inside_table(address) && find_range(&reader.ranges, address).is_some() {
             reader.open.push(address);
         }
     }
-    for place in read_relocations(bytes, header, layout) {
-        reader.note_address_in_data(place);
+    for &(from, to) in &contents.addresses {
+        reader.note_address_in_data(from, to);
     }
     reader.follow_open();
     reader.search_gaps();
@@ -465,11 +458,12 @@ impl Recent {
 }
 
 impl<'a> Reader<'a> {
-    fn new(bytes: &'a [u8], header: &Header, sections: &[Section], layout: &'a Layout) -> Self {
+    fn new(bytes: &'a [u8], contents: &'a Contents) -> Self {
+        let sections = contents.sections.iter();
         let mut ranges = Vec::new();
         // Real sections do not share their bytes. Many that do would mean reading them each time.
         let mut left = bytes.len();
-        for section in sections.iter().filter(|section| section.can_run()) {
+        for section in sections.filter(|section| section.can_run()) {
             let position = section.file_position as usize;
             let size = bytes.len().saturating_sub(position);
             let size = size.min(section.file_size as usize).min(left);
@@ -496,9 +490,9 @@ impl<'a> Reader<'a> {
 
         Reader {
             bytes,
-            layout,
-            kind: header.kind,
-            image_base: header.image_base,
+            layout: &contents.layout,
+            kind: contents.header.kind,
+            image_base: contents.header.image_base,
             ranges,
             references: Vec::new(),
             table: Vec::new(),
@@ -914,20 +908,10 @@ impl<'a> Reader<'a> {
     }
 
     /// A place outside of the code that holds an address, for example in a list of functions.
-    fn note_address_in_data(&mut self, from: u32) {
+    fn note_address_in_data(&mut self, from: u32, to: u32) {
         if find_range(&self.ranges, from).is_some() {
             return;
         }
-        let value = self
-            .layout
-            .position_of(from)
-            .and_then(|position| match self.kind {
-                Kind::Bits32 => read_u32(self.bytes, position).map(u64::from),
-                Kind::Bits64 => read_u64(self.bytes, position),
-            });
-        let Some(to) = value.and_then(|value| to_address(value, self.image_base, self.kind)) else {
-            return;
-        };
         self.references.push(Reference {
             to,
             from,

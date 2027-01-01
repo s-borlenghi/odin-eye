@@ -106,12 +106,12 @@ impl<'a> Side<'a> {
     fn new(program: &'a Program) -> Side<'a> {
         let mut imports = HashMap::new();
         for library in &program.imports {
-            for (place, function) in library.functions.iter().enumerate() {
+            for (function, slot) in library.places() {
                 let name = match function {
                     Import::Name(name) => name.clone(),
                     Import::Number(number) => format!("{}#{number}", library.name),
                 };
-                imports.insert(library.slot(place, program.header.kind), name);
+                imports.insert(slot, name);
             }
         }
         let mut side = Side {

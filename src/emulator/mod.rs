@@ -539,8 +539,8 @@ fn connect_imports(
     let kind = program.header.kind;
     let mut windows = HashMap::new();
     let functions = program.imports.iter().flat_map(|library| {
-        let places = library.functions.iter().enumerate();
-        places.map(move |(place, function)| (library, library.slot(place, kind), function))
+        let places = library.places();
+        places.map(move |(function, slot)| (library, slot, function))
     });
     for (number, (library, slot, function)) in functions.enumerate() {
         let address = arena + FUNCTIONS + number as u64 * FUNCTION_STEP;

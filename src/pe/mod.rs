@@ -3,6 +3,7 @@
 //! The map of the format: <https://learn.microsoft.com/windows/win32/debug/pe-format>
 
 pub(crate) mod bytes;
+mod contents;
 mod debug;
 mod error;
 mod exports;
@@ -17,6 +18,7 @@ mod relocations;
 mod sections;
 mod signature;
 
+pub use contents::Contents;
 pub use debug::has_real_time;
 pub use error::Error;
 pub use exports::{Export, read_exports};

@@ -134,7 +134,7 @@ fn row(session: &Session, list: List, number: u32) -> Option<Row> {
         List::Imports => {
             let &(library, place) = session.imports.get(place)?;
             let library = program.imports.get(library as usize)?;
-            let address = library.slot(place as usize, program.header.kind);
+            let address = *library.slots.get(place as usize)?;
             Row {
                 address: Some(address),
                 name: match library.functions.get(place as usize)? {
