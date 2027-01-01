@@ -716,5 +716,11 @@
   "The real program would crash here. The text says why, for example because memory is used that was given back.": "El programa real fallaría aquí. El texto dice por qué, por ejemplo porque usa memoria ya devuelta.",
   "A function that you start in the middle of a program does not know what happened before it. If it crashes at once, it probably only misses an argument or a value that another function sets.": "Una función que empiezas en medio de un programa no sabe qué pasó antes. Si falla enseguida, probablemente solo le falta un argumento o un valor que pone otra función.",
   "Start the first function of notepad in the emulator, press F7 a few times, and watch rsp when something is pushed.": "Inicia la primera función de notepad en el emulador, pulsa F7 varias veces y mira rsp cuando algo se pone en la pila.",
-  "Open the start in the emulator": "Abrir el inicio en el emulador"
+  "Open the start in the emulator": "Abrir el inicio en el emulador",
+  "Functions of the C and C++ libraries that the compiler adds.": "Funciones de las bibliotecas de C y C++ que añade el compilador.",
+  "Hide library functions": "Ocultar funciones de biblioteca",
+  "This function belongs to the C or C++ library of the compiler. The author of the program did not write it, so you can mostly skip it.": "Esta función pertenece a la biblioteca de C o C++ del compilador. No la escribió el autor del programa, así que normalmente puedes saltártela.",
+  "Grey names belong to the C and C++ libraries that the compiler adds. The box above the list hides them, so that only the code of the author is left.": "Los nombres grises pertenecen a las bibliotecas de C y C++ que añade el compilador. La casilla sobre la lista los oculta, y queda solo el código del autor.",
+  "Calculates a function with real values, step by step.": "Calcula una función con valores reales, paso a paso.",
+  "Give a variable in the Rust view a name": "Dar un nombre a una variable en la vista Rust"
 }

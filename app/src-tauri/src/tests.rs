@@ -74,7 +74,7 @@ fn invented_program() -> Vec<u8> {
 }
 
 fn rows(session: &Session, list: List, query: &str, order: Order) -> Value {
-    let numbers = lists::find(session, list, query, order, false);
+    let numbers = lists::find(session, list, query, order, false, false);
     to_value(lists::read(session, list, &numbers)).unwrap()
 }
 

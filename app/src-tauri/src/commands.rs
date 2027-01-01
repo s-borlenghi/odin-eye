@@ -38,8 +38,9 @@ pub fn find_rows(
     query: &str,
     order: Order,
     backwards: bool,
+    is_own: bool,
 ) -> Result<Vec<u32>, String> {
-    state.read(|session| Ok(lists::find(session, list, query, order, backwards)))
+    state.read(|session| Ok(lists::find(session, list, query, order, backwards, is_own)))
 }
 
 #[tauri::command(async)]

@@ -3,6 +3,9 @@
 .code-page { flex: 1; min-height: 0; display: flex; gap: var(--gap); }
 .functions { flex: 0 0 294px; padding: 10px 6px 6px; background: var(--card); border: 1px solid var(--line); border-radius: var(--round-card); }
 .functions .filter { margin: 0 4px 4px; }
+.functions .from-library { color: #a78bbb; }
+.own { display: flex; align-items: center; gap: 8px; margin: 2px 8px 4px; color: var(--soft-text); font-size: .84rem; }
+.own input { width: 15px; height: 15px; margin: 0; accent-color: var(--magenta); }
 .functions .row { grid-template-columns: minmax(0, 1fr) 76px 50px; gap: 8px; font-size: 12.5px; }
 .functions .row > :first-child { font-family: var(--mono); }
 .functions .row.head > :first-child { font-family: var(--heading); }

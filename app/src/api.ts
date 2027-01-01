@@ -33,7 +33,10 @@ export type Block = { first: number; end: number; ways: [number, WayKind][] };
 /** The first of them, and how many there are. */
 export type Links = { total: number; rows: { address: number; name: string }[] };
 export type FunctionView = {
-  start: number; end: number; name: string; lines: CodeLine[]; blocks: Block[]; isCut: boolean;
+  start: number; end: number; name: string;
+  /** It belongs to a well-known library and not to the author's own code. */
+  isKnown: boolean;
+  lines: CodeLine[]; blocks: Block[]; isCut: boolean;
   callers: Links; callees: Links;
 };
 
@@ -70,8 +73,8 @@ export type MemoryRow = { address: string; bytes: string; text: string };
 
 export const api = {
   openFile: (path: string) => invoke<Overview>('open_file', { path }),
-  findRows: (list: ListName, query: string, order: Order, backwards: boolean) =>
-    invoke<number[]>('find_rows', { list, query, order, backwards }),
+  findRows: (list: ListName, query: string, order: Order, backwards: boolean, isOwn: boolean) =>
+    invoke<number[]>('find_rows', { list, query, order, backwards, isOwn }),
   readRows: (list: ListName, numbers: number[]) => invoke<Row[]>('read_rows', { list, numbers }),
   readFunction: (address: number) => invoke<FunctionView | null>('read_function', { address }),
   readRust: (address: number) => invoke<Rust | null>('read_rust', { address }),

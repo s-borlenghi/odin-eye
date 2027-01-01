@@ -3,7 +3,7 @@
 At most one page. `/check` keeps it up to date.
 
 ## Now
-Version 1.3.0 is published for Windows, macOS and Linux. Goal: see that it works for people on all three.
+Version 1.4.0 is published for Windows, macOS and Linux. Goal: see that it works for people on all three.
 
 | Step | Who | State |
 |---|---|---|
@@ -21,13 +21,14 @@ Each step ends with tests, a hunt for bugs, a merge and a version on GitHub.
 | 2 | Rust view: every difference in random programs is fixed or explained, and unsure places are marked | done |
 | 3 | Rust view: each value has its own name, and the user can change it | done |
 | 4 | Emulator: calculate one function step by step, with real values, and show why it would crash | done |
-| 5 | Recognise functions of known libraries | next |
-| 6 | Recognise packed programs, and try the signs with more files | |
+| 5 | Recognise functions of known libraries | done |
+| 6 | Recognise packed programs, and try the signs with more files | next |
 | 7 | Compare two versions of a program. Export and import names and comments | |
 | 8 | Instructions that work on many numbers at once, and old 32-bit decimal ones | |
 | 9 | ARM code, then Linux programs | |
 
 ## Checked on 2027-01-01
+- Known functions: in two own programs with Microsoft's libraries inside, 632 of about 2,200 functions were recognised, all with the name that the linker wrote. In 6,594 Windows files 33,308 were recognised; the 1,390 that are also exported all had the right name.
 - Emulator: 558,000 random instructions of 275 kinds gave the same result as the processor of this computer, also the flags, and going back restored everything. This was done for 64-bit; 32-bit code uses the same calculations and has only the fixed tests.
 - Emulator: 370,000 functions of Windows files were calculated. Nothing crashed the tool. About 1 of 2,000 (64-bit) and 1 of 200 (32-bit) met an instruction that it does not know.
 - Emulator: starting, steps, going back, questions, memory and mistakes in the values were tried in the real app, in six languages and a small window.
@@ -68,7 +69,7 @@ Each step ends with tests, a hunt for bugs, a merge and a version on GitHub.
 ## Ideas, not decided
 - Rust view: types.
 - Compare two files, or two saved memory snapshots (`.dmp`): what changed?
-- Recognise functions of known libraries. Open: where the patterns come from, and whether their licence allows it.
+- Recognise functions of other compilers (MinGW, Rust, Go) and older libraries of Microsoft.
 - Prove who signed, not only whether the signature belongs to the file.
 - ARM code, other formats such as ELF.
 

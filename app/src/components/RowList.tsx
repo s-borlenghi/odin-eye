@@ -15,18 +15,21 @@ type Props = {
   /** Titles of the columns; those with an order can be sorted. */
   columns: { title: string; order?: Order }[];
   className: string;
+  /** Shows a box that hides the functions of well-known libraries. */
+  canHide?: boolean;
   cells(row: Row): ReactNode;
   isCurrent?(row: Row): boolean;
   onOpen(row: Row): void;
 };
 
 /** One of the long lists, with a filter and columns that can be sorted. */
-export function RowList({ list, columns, className, cells, isCurrent, onOpen }: Props) {
+export function RowList({ list, columns, className, canHide, cells, isCurrent, onOpen }: Props) {
   const { version, report } = useWorkspace();
   const [text, setText] = useKept(`${list} filter`, '');
   const [query, setQuery] = useState(text);
   const [order, setOrder] = useKept<Order>(`${list} order`, 'place');
   const [backwards, setBackwards] = useKept(`${list} backwards`, false);
+  const [isOwn, setIsOwn] = useKept(`${list} own`, false);
   const [numbers, setNumbers] = useState<number[]>();
 
   useEffect(() => {
@@ -36,10 +39,10 @@ export function RowList({ list, columns, className, cells, isCurrent, onOpen }: 
 
   useEffect(() => {
     let isOld = false;
-    api.findRows(list, query, order, backwards)
+    api.findRows(list, query, order, backwards, isOwn)
       .then((found) => { if (!isOld) setNumbers(found); }, report);
     return () => { isOld = true; };
-  }, [list, query, order, backwards, version, report]);
+  }, [list, query, order, backwards, isOwn, version, report]);
 
   const read = useCallback((first: number, length: number) => (
     api.readRows(list, (numbers ?? []).slice(first, first + length))
@@ -59,6 +62,9 @@ export function RowList({ list, columns, className, cells, isCurrent, onOpen }: 
           onChange={(event) => setText(event.target.value)} />
         <small>{numbers ? count(numbers.length) : '…'}</small>
       </div>
+      {canHide && <label className="own" title={t('Functions of the C and C++ libraries that the compiler adds.')}>
+        <input type="checkbox" checked={isOwn} onChange={(event) => setIsOwn(event.target.checked)} />{t('Hide library functions')}
+      </label>}
       <div className="row head">
         {columns.map(({ title, order: mine }) => (mine
           ? <button key={title} onClick={() => sort(mine)}>
@@ -67,9 +73,9 @@ export function RowList({ list, columns, className, cells, isCurrent, onOpen }: 
           : <span key={title}>{title}</span>))}
       </div>
       {numbers?.length === 0
-        ? <p className="muted empty">{query ? t('Nothing contains this.') : t('The file has none.')}</p>
+        ? <p className="muted empty">{query || isOwn ? t('Nothing contains this.') : t('The file has none.')}</p>
         : <LongList label={list} name={list} count={numbers?.length ?? 0} rowHeight={ROW_HEIGHT}
-          resetKey={`${query} ${order} ${backwards}`} onSeen={want} row={(place) => {
+          resetKey={`${query} ${order} ${backwards} ${isOwn}`} onSeen={want} row={(place) => {
             const row = get(place);
             return (
               <button key={place} className="row" role="listitem" disabled={!row || row.address === null}

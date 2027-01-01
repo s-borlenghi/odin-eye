@@ -145,6 +145,8 @@ pub struct FunctionView {
     start: u32,
     end: u32,
     name: String,
+    /// It belongs to a well-known library and not to the author's own code.
+    is_known: bool,
     lines: Vec<LineView>,
     blocks: Vec<BlockView>,
     is_cut: bool,
@@ -241,6 +243,7 @@ impl FunctionView {
             start: function.start,
             end: function.end,
             name: name_at(session, function.start),
+            is_known: session.program.is_library_function(function.start),
             lines: listing
                 .lines
                 .into_iter()

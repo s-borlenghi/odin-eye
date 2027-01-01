@@ -712,5 +712,11 @@
   "The real program would crash here. The text says why, for example because memory is used that was given back.": "Das echte Programm würde hier abstürzen. Der Text sagt warum, zum Beispiel weil Speicher benutzt wird, der schon zurückgegeben wurde.",
   "A function that you start in the middle of a program does not know what happened before it. If it crashes at once, it probably only misses an argument or a value that another function sets.": "Eine Funktion, die du mitten in einem Programm startest, weiß nicht, was vorher war. Stürzt sie sofort ab, fehlt ihr wahrscheinlich nur ein Argument oder ein Wert, den eine andere Funktion setzt.",
   "Start the first function of notepad in the emulator, press F7 a few times, and watch rsp when something is pushed.": "Starte die erste Funktion von notepad im Emulator, drücke ein paar Mal F7 und beobachte rsp, wenn etwas auf den Stapel kommt.",
-  "Open the start in the emulator": "Den Anfang im Emulator öffnen"
+  "Open the start in the emulator": "Den Anfang im Emulator öffnen",
+  "Functions of the C and C++ libraries that the compiler adds.": "Funktionen der C- und C++-Bibliotheken, die der Compiler hinzufügt.",
+  "Hide library functions": "Bibliotheksfunktionen ausblenden",
+  "This function belongs to the C or C++ library of the compiler. The author of the program did not write it, so you can mostly skip it.": "Diese Funktion gehört zur C- oder C++-Bibliothek des Compilers. Der Autor des Programms hat sie nicht geschrieben, also kannst du sie meist überspringen.",
+  "Grey names belong to the C and C++ libraries that the compiler adds. The box above the list hides them, so that only the code of the author is left.": "Graue Namen gehören zu den C- und C++-Bibliotheken, die der Compiler hinzufügt. Das Kästchen über der Liste blendet sie aus, dann bleibt nur der Code des Autors.",
+  "Calculates a function with real values, step by step.": "Berechnet eine Funktion mit echten Werten, Schritt für Schritt.",
+  "Give a variable in the Rust view a name": "Einer Variable in der Rust-Ansicht einen Namen geben"
 }

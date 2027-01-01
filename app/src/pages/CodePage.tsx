@@ -202,9 +202,9 @@ export function CodePage() {
 
   return (
     <div className="code-page">
-      <RowList list="functions" className="functions"
+      <RowList list="functions" className="functions" canHide
         columns={[{ title: t('Name'), order: 'name' }, { title: t('Size'), order: 'size' }, { title: t('Uses'), order: 'uses' }]}
-        cells={(row) => <><span title={row.name}>{row.name}</span><span>{hex(row.size)}</span><span>{row.uses}</span></>}
+        cells={(row) => <><span title={row.name} className={row.detail ? 'from-library' : ''}>{row.name}</span><span>{hex(row.size)}</span><span>{row.uses}</span></>}
         isCurrent={(row) => row.address === code?.start}
         onOpen={(row) => row.address !== null && show({ page: 'code', address: row.address })} />
       <div className="code-area" ref={area} tabIndex={0} onKeyDown={onKey}>

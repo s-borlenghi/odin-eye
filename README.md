@@ -55,6 +55,7 @@ To check your download first, compare its SHA-256 fingerprint with `SHA256SUMS.t
 
 - **Three views of each function:** machine code as a list, a graph, or simple Rust code. The Rust view follows fixed rules, names variables after the Windows functions that use them, and lets you rename them.
 - **Emulator:** calculates a function step by step on an invented processor, with values that you choose, and can go back. It says why the program would crash, for example because memory is used that was given back. Nothing in it reaches your files or the internet.
+- **Known functions:** recognises functions of Microsoft's C and C++ libraries inside a program and can hide them, so that the code of the author is left.
 - **Help beside the code:** choose a line of Rust to read in simple words what it does, and what the Windows function in it is for.
 - **The main function:** finds where the code of the author starts, behind what the compiler added.
 - **Find your way:** see who uses each function, text and import, follow calls, and go back.

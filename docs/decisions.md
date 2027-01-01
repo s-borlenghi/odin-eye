@@ -5,6 +5,7 @@ Newest first. `/design` adds a line after each decision.
 ## Decided
 | Date | Decision | Reason |
 |---|---|---|
+| 2027-01-01 | Library functions are recognised by fingerprints that we make ourselves from the libraries of Microsoft's compiler (14.52) and the Windows SDK (10.0.26100). Only a number and a name for each function are in the project | Nobody else's list and licence is needed, and no code of Microsoft is given away. Other versions are only recognised where the code is the same |
 | 2027-01-01 | The emulator does only harmless Windows functions itself (memory, texts, last error). For all others the user says the result | A wrong invented answer would mislead. The user can also try what happens if a function fails |
 | 2027-01-01 | Memory in the emulator is stricter than on real Windows: one byte too far, or memory that was given back, is a mistake at once | This is how hidden mistakes are found |
 | 2027-01-01 | Variables in the Rust view are named after the arguments of about 270 Windows functions, written down by us in `windows.txt`. The user's names are kept with the notes | Names say more than registers. A list of our own needs no dependency and no licence. Full types are left out for now: a wrong type misleads more than none |

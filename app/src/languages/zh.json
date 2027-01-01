@@ -715,5 +715,11 @@
   "The real program would crash here. The text says why, for example because memory is used that was given back.": "真实的程序会在此崩溃。文字会说明原因，例如使用了已归还的内存。",
   "A function that you start in the middle of a program does not know what happened before it. If it crashes at once, it probably only misses an argument or a value that another function sets.": "从程序中间启动的函数不知道之前发生了什么。如果它立刻崩溃，很可能只是缺少一个参数，或缺少由另一个函数设置的值。",
   "Start the first function of notepad in the emulator, press F7 a few times, and watch rsp when something is pushed.": "在模拟器中启动 notepad 的第一个函数，按几次 F7，观察压栈时 rsp 的变化。",
-  "Open the start in the emulator": "在模拟器中打开起始函数"
+  "Open the start in the emulator": "在模拟器中打开起始函数",
+  "Functions of the C and C++ libraries that the compiler adds.": "编译器添加的 C 和 C++ 库函数。",
+  "Hide library functions": "隐藏库函数",
+  "This function belongs to the C or C++ library of the compiler. The author of the program did not write it, so you can mostly skip it.": "此函数属于编译器的 C 或 C++ 库。它不是程序作者写的，因此通常可以跳过。",
+  "Grey names belong to the C and C++ libraries that the compiler adds. The box above the list hides them, so that only the code of the author is left.": "灰色的名称属于编译器添加的 C 和 C++ 库。列表上方的复选框可将其隐藏，只留下作者的代码。",
+  "Calculates a function with real values, step by step.": "用真实的值逐步计算函数。",
+  "Give a variable in the Rust view a name": "为 Rust 视图中的变量命名"
 }

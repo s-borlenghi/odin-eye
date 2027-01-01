@@ -38,6 +38,12 @@ After that every question is a binary search. The listing, the graph and the Rus
 
 `src/pe/layout.rs` turns one into the other. The image base is only added when an address is shown. A 64-bit address does not fit into a number of JavaScript, so the page gets the image base as text and adds it with `BigInt` (`lib/format.ts`).
 
+## How library functions are recognised
+
+`known.rs` calculates a number from the bytes of a function and looks it up. Addresses in the code are left out, because they differ in each program. A function that only passes its arguments on looks like many others, so it needs more bytes of its own. What the file itself says (exports, imports) counts more, and a name of the user counts most.
+
+For another version of a library: `cargo run --release --example learn -- 64 <libraries> 32 <libraries> > src/analysis/known.txt`. Then check the names against the map of a linker (`/MAP`) and against the exports of Windows files: a wrong name is worse than none.
+
 ## How the Rust view is made
 
 `src/analysis/pseudocode/` works in steps, by fixed rules:

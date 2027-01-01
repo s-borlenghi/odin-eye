@@ -43,7 +43,15 @@ pub struct Row {
 }
 
 /// The numbers of all rows whose name contains `query`, in upper or lower case.
-pub fn find(session: &Session, list: List, query: &str, order: Order, backwards: bool) -> Vec<u32> {
+/// With `is_own`, functions of well-known libraries are left out.
+pub fn find(
+    session: &Session,
+    list: List,
+    query: &str,
+    order: Order,
+    backwards: bool,
+    is_own: bool,
+) -> Vec<u32> {
     let program = &session.program;
     let count = match list {
         List::Functions => program.code.functions.len(),
@@ -53,6 +61,12 @@ pub fn find(session: &Session, list: List, query: &str, order: Order, backwards:
     };
     let query = query.trim().to_lowercase();
     let mut rows: Vec<u32> = (0..count as u32).collect();
+    if is_own && matches!(list, List::Functions) {
+        rows.retain(|&number| {
+            let function = program.code.functions.get(number as usize);
+            function.is_some_and(|function| !program.is_library_function(function.start))
+        });
+    }
     if !query.is_empty() {
         rows.retain(|&number| {
             row(session, list, number).is_some_and(|row| {
@@ -98,7 +112,10 @@ fn row(session: &Session, list: List, number: u32) -> Option<Row> {
             Row {
                 address: Some(function.start),
                 name: program.name_of(function.start)?,
-                detail: String::new(),
+                detail: match program.is_library_function(function.start) {
+                    true => "library".to_string(),
+                    false => String::new(),
+                },
                 size: function.end - function.start,
                 uses: uses(function.start),
             }
