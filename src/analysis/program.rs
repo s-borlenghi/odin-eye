@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use iced_x86::Mnemonic;
 
 use super::code::{Code, is_readable, read_code};
+use super::known::recognise;
 use super::listing::instruction_at;
 use super::start::find_main;
 use super::texts::{MOST_TEXTS, Text, find_texts, text_at};
@@ -39,6 +40,8 @@ pub struct Program {
     names: HashMap<u32, String>,
     /// Names that the user gave. They count more.
     given_names: HashMap<u32, String>,
+    /// Functions of well-known libraries that were built into the program, sorted.
+    library_functions: Vec<u32>,
 }
 
 impl Program {
@@ -101,9 +104,11 @@ impl Program {
             problems,
             names: HashMap::new(),
             given_names: HashMap::new(),
+            library_functions: Vec::new(),
         };
         program.names = program.find_names();
         program.main = find_main(&program);
+        program.name_library_functions();
         if let Some(main) = program.main {
             program
                 .names
@@ -168,6 +173,32 @@ impl Program {
             }
         }
         names
+    }
+
+    /// Gives the functions of well-known libraries their names. What the file says counts more.
+    /// Takes O(n) steps for n bytes of code.
+    fn name_library_functions(&mut self) {
+        let sections = self.sections.iter();
+        let ends = sections.map(|section| section.address.saturating_add(section.memory_size));
+        let base = self.header.image_base;
+        let inside = base..base.saturating_add(ends.max().unwrap_or(0).into());
+        for function in &self.code.functions {
+            let position = self.layout.position_of(function.start);
+            let code = position.and_then(|position| self.bytes.get(position..));
+            let name = code.and_then(|code| recognise(code, self.header.kind, inside.clone()));
+            if let Some(name) = name
+                && !function.is_part
+            {
+                self.library_functions.push(function.start);
+                let names = self.names.entry(function.start);
+                names.or_insert_with(|| name.to_string());
+            }
+        }
+    }
+
+    /// The function that starts here belongs to a well-known library and not to the program itself.
+    pub fn is_library_function(&self, address: u32) -> bool {
+        self.library_functions.binary_search(&address).is_ok()
     }
 
     /// The name of exactly this address, if it has one.
