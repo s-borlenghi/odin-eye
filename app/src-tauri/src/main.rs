@@ -30,6 +30,7 @@ fn main() {
             commands::search,
             commands::set_name,
             commands::set_comment,
+            commands::set_variable,
             commands::open_site,
         ])
         .run(tauri::generate_context!())

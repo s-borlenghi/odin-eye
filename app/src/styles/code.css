@@ -29,7 +29,9 @@
 .line .address { min-width: 66px; }
 .line .bytes { flex: 0 0 150px; overflow: hidden; text-overflow: ellipsis; color: #80639a; }
 .mnemonic { color: var(--orange); }
-.register { color: #9fd3ff; }
+.register, .variable { color: #9fd3ff; }
+.variable { cursor: pointer; }
+.variable.same { border-radius: 3px; background: #6a4b0a; color: #ffe9b0; }
 .number { color: #d7a8ff; }
 .name { color: var(--yellow); }
 .keyword { color: #a78bbb; }

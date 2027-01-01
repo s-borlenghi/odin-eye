@@ -6,7 +6,7 @@ import { type Box, layOut, toPath } from '../src/lib/graph.ts';
 import { LESSONS } from '../src/guide/lessons.ts';
 import { parseProgress } from '../src/guide/progress.ts';
 import { Pieces } from '../src/lib/pieces.ts';
-import { colourWords } from '../src/lib/rust.ts';
+import { colourWords, variablesIn } from '../src/lib/rust.ts';
 import { back, forward, start, visit } from '../src/lib/history.ts';
 import { nextVersion, stepFor } from '../release.ts';
 import { isShortcut, systemOf } from '../src/lib/system.ts';
@@ -174,4 +174,11 @@ test('each system is known by its web view', () => {
   assert.equal(systemOf('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'), 'windows');
   assert.equal(systemOf('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15'), 'mac');
   assert.equal(systemOf('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15'), 'linux');
+});
+
+test('a variable of a line is found once, also if it is written in two widths', () => {
+  const variables = new Map([['rcx', '1@start'], ['ecx', '1@start'], ['file', '0@10'], ['text', '2@10']]);
+  assert.deepEqual(variablesIn('file = Open(ecx, rcx, "text"); // text', variables), ['file', 'ecx']);
+  assert.deepEqual(variablesIn('return 5;', variables), []);
+  assert.deepEqual(colourWords('rax_2 = 1;')[0], ['register', 'rax_2']);
 });

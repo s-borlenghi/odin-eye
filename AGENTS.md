@@ -55,7 +55,7 @@ A desktop app, command line tool and Rust library that show what is inside Windo
 | `src/analysis/code.rs` | Finds functions, and who refers to what |
 | `src/analysis/start.rs` | Finds `main` |
 | `src/analysis/listing.rs` | The lines of one function, and the ways through it |
-| `src/analysis/pseudocode/` | Writes a function as Rust: `lift.rs` translates instructions, `decimals.rs` those for decimal numbers, `value.rs` calculates, `flow.rs` simplifies, `stack.rs`, `pushes.rs` and `arguments.rs` follow the stack and the arguments, `structure.rs` finds `if` and loops, `write.rs` makes the text |
+| `src/analysis/pseudocode/` | Writes a function as Rust: `lift.rs` translates instructions, `decimals.rs` those for decimal numbers, `value.rs` calculates, `flow.rs` simplifies, `stack.rs`, `pushes.rs` and `arguments.rs` follow the stack and the arguments, `structure.rs` finds `if` and loops, `variables.rs` separates and names the variables, `windows.rs` and `windows.txt` know the arguments of Windows functions, `write.rs` makes the text |
 | `src/analysis/texts.rs` | Finds readable texts |
 | `src/analysis/search.rs` | Searches for bytes, texts and numbers |
 | `src/analysis/signs.rs` | What is unusual, and why it matters |

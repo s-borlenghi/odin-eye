@@ -6,12 +6,22 @@ const WORDS = /"(?:[^"\\]|\\.)*"|\/\/.*|'(?:at|to)_[0-9a-f]+|\b0x[0-9a-f]+\b|\b\
 const KEYWORDS = new Set([
   'as', 'break', 'continue', 'else', 'fn', 'if', 'let', 'loop', 'match', 'mut', 'return', 'while',
 ]);
-const REGISTER = /^(?:[re]?(?:ax|bx|cx|dx|si|di|sp|bp)|[abcd][lh]|(?:si|di|sp|bp)l|r(?:8|9|1[0-5])[dwb]?|xmm\d+|[fg]s)$/;
+const REGISTER = /^(?:[re]?(?:ax|bx|cx|dx|si|di|sp|bp)|[abcd][lh]|(?:si|di|sp|bp)l|r(?:8|9|1[0-5])[dwb]?|xmm\d+|[fg]s)(?:_\d+)?$/;
 
 /** O(n) steps for n letters. */
 export function colourWords(line: string): [WordKind, string][] {
   const words = line.match(WORDS) ?? [];
   return words.map((word, place) => [kindOf(word, words[place + 1]), word]);
+}
+
+/** The variables in a line, each one once: ecx can be a part of the variable rcx. */
+export function variablesIn(line: string, variables: ReadonlyMap<string, string>): string[] {
+  const found = new Map<string, string>();
+  for (const [, word] of colourWords(line)) {
+    const id = variables.get(word);
+    if (id !== undefined && !found.has(id)) found.set(id, word);
+  }
+  return [...found.values()];
 }
 
 function kindOf(word: string, next?: string): WordKind {

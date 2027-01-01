@@ -238,7 +238,7 @@ function words(text: string): string[] {
   const own = all(/(?<!&)\blocal_[0-9a-f]+\b/g);
   const given = all(/\barg_[0-9a-f]+\b/g);
   const outer = all(/\bstack_[0-9a-f]+\b/g);
-  const registers = all(/\b(?:[re](?:ax|bx|cx|dx|si|di|sp|bp)|[abcd][xlh]|[sd]il?|[sb]pl?|r(?:8|9|1[0-5])[dwb]?|xmm\d+)\b/g);
+  const registers = all(/\b(?:[re](?:ax|bx|cx|dx|si|di|sp|bp)|[abcd][xlh]|[sd]il?|[sb]pl?|r(?:8|9|1[0-5])[dwb]?|xmm\d+)(?:_\d+)?\b/g);
   const places = all(/&(?:local|arg|stack)_[0-9a-f]+\b/g);
   if (registers) notes.push(t('Registers, where the processor keeps values while it works: {names}.', { names: registers }));
   if (own) notes.push(t('Variables of this function: {names}.', { names: own }));

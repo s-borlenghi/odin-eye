@@ -38,6 +38,8 @@ export type FunctionView = {
 };
 
 export type RustLine = { depth: number; text: string; address: number | null };
+/** `id` stays the same when the name changes. */
+export type Rust = { lines: RustLine[]; variables: { word: string; id: string }[] };
 
 export type Reference = { from: number; name: string; kind: 'call' | 'jump' | 'address' | 'data' };
 export type ByteRow = { position: number; address: number | null; bytes: string; text: string };
@@ -53,7 +55,7 @@ export const api = {
     invoke<number[]>('find_rows', { list, query, order, backwards }),
   readRows: (list: ListName, numbers: number[]) => invoke<Row[]>('read_rows', { list, numbers }),
   readFunction: (address: number) => invoke<FunctionView | null>('read_function', { address }),
-  readRust: (address: number) => invoke<RustLine[] | null>('read_rust', { address }),
+  readRust: (address: number) => invoke<Rust | null>('read_rust', { address }),
   readReferences: (address: number) =>
     invoke<{ total: number; rows: Reference[] }>('read_references', { address }),
   readBytes: (position: number, count: number) => invoke<ByteRow[]>('read_bytes', { position, count }),
@@ -61,6 +63,7 @@ export const api = {
   search: (kind: SearchKind, query: string) =>
     invoke<{ rows: Hit[]; isCut: boolean }>('search', { kind, query }),
   setName: (address: number, name: string) => invoke<void>('set_name', { address, name }),
+  setVariable: (start: number, id: string, name: string) => invoke<void>('set_variable', { function: start, id, name }),
   setComment: (address: number, comment: string) => invoke<void>('set_comment', { address, comment }),
   /** Opens one of two fixed web pages in the browser. */
   openSite: (site: 'project' | 'author') => invoke<void>('open_site', { site }),

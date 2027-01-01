@@ -1,8 +1,10 @@
 //! What the page gets, as JSON. Addresses are counted from the image base; the page adds it.
 
+use std::collections::HashMap;
+
 use odin_eye::analysis::{
     Block, Function, Level, Line, Part, PartKind, ReferenceKind, RustLine, WayKind, find_signs,
-    list_function, randomness,
+    list_function, randomness, write_named_rust,
 };
 use odin_eye::pe::{Kind, Machine, Section};
 use serde::Serialize;
@@ -170,11 +172,42 @@ struct BlockView {
 }
 
 #[derive(Serialize)]
-pub struct RustLineView {
+struct RustLineView {
     depth: usize,
     text: String,
     /// The instruction that it was made from.
     address: Option<u32>,
+}
+
+/// A word in the Rust view that stands for a variable, and what its name belongs to.
+#[derive(Serialize)]
+struct RustVariableView {
+    word: String,
+    id: String,
+}
+
+#[derive(Serialize)]
+pub struct RustView {
+    lines: Vec<RustLineView>,
+    variables: Vec<RustVariableView>,
+}
+
+impl RustView {
+    pub fn new(session: &Session, function: Function) -> RustView {
+        let none = HashMap::new();
+        let names = session.notes.variables.get(&function.start);
+        let rust = write_named_rust(&session.program, function, names.unwrap_or(&none));
+        let variables = rust.variables.into_iter();
+        RustView {
+            lines: rust.lines.into_iter().map(RustLineView::from).collect(),
+            variables: variables
+                .map(|variable| RustVariableView {
+                    word: variable.word,
+                    id: variable.id,
+                })
+                .collect(),
+        }
+    }
 }
 
 impl From<RustLine> for RustLineView {

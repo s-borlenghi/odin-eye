@@ -2,13 +2,13 @@
 
 use std::path::Path;
 
-use odin_eye::analysis::{Pattern, ReferenceKind, write_rust};
+use odin_eye::analysis::{Pattern, ReferenceKind};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
 use crate::lists::{self, List, Order, Row};
 use crate::session::{Session, State};
-use crate::views::{FunctionView, Overview, RustLineView, hex, name_at};
+use crate::views::{FunctionView, Overview, RustView, hex, name_at};
 
 const MOST_REFERENCES: usize = 2000;
 const MOST_HITS: usize = 5000;
@@ -64,14 +64,10 @@ pub fn read_function(
 
 /// The same function as Rust, or nothing if there is none.
 #[tauri::command(async)]
-pub fn read_rust(
-    state: tauri::State<State>,
-    address: u32,
-) -> Result<Option<Vec<RustLineView>>, String> {
+pub fn read_rust(state: tauri::State<State>, address: u32) -> Result<Option<RustView>, String> {
     state.read(|session| {
         let function = session.program.code.function_at(address);
-        let lines = function.map(|function| write_rust(&session.program, function));
-        Ok(lines.map(|lines| lines.into_iter().map(RustLineView::from).collect()))
+        Ok(function.map(|function| RustView::new(session, function)))
     })
 }
 
@@ -281,6 +277,17 @@ pub fn set_name(state: tauri::State<State>, address: u32, name: &str) -> Result<
 #[tauri::command(async)]
 pub fn set_comment(state: tauri::State<State>, address: u32, comment: &str) -> Result<(), String> {
     state.change(|session| session.notes.set_comment(address, comment))
+}
+
+/// Names a variable in the Rust view of the function that starts at an address.
+#[tauri::command(async)]
+pub fn set_variable(
+    state: tauri::State<State>,
+    function: u32,
+    id: &str,
+    name: &str,
+) -> Result<(), String> {
+    state.change(|session| session.notes.set_variable(function, id, name))
 }
 
 /// The web pages that the app can open. No address ever comes from the page or from a file.

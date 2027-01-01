@@ -12,10 +12,13 @@ import { t } from '../languages/index.ts';
 import { functionFacts, lineText, partFacts, type Question, rustTexts } from '../lib/ask.ts';
 import { count, hex } from '../lib/format.ts';
 import { rangeOf } from '../lib/range.ts';
+import { variablesIn } from '../lib/rust.ts';
 import { copyText, isShortcut } from '../lib/system.ts';
 import { type CodeStyle, useProgram } from '../workspace.ts';
 
-type Editing = { what: 'name' | 'comment'; address: number; value: string };
+type Editing = { what: 'name' | 'comment' | 'variable'; address: number; value: string };
+
+const NO_VARIABLES: ReadonlyMap<string, string> = new Map();
 
 const STYLES: [CodeStyle, string][] = [['list', 'List'], ['graph', 'Graph'], ['rust', 'Rust']];
 
@@ -27,10 +30,13 @@ const QUESTIONS: { question: Question | null; title: string }[] = [
 ];
 
 export function CodePage() {
-  const { overview, markPlace, say, view, version, report, show, goTo, full, setName, setComment, codeStyle, setCodeStyle } = useProgram();
+  const { overview, markPlace, say, view, version, report, show, goTo, full, setName, setComment, setVariable, codeStyle, setCodeStyle } = useProgram();
   const [code, setCode] = useState<FunctionView | null>();
   const [selected, setSelected] = useState(0);
   const [rust, setRust] = useState<RustLine[] | null>();
+  // The words of the Rust view that are variables, and the one that was pressed.
+  const [variables, setVariables] = useState(NO_VARIABLES);
+  const [word, setWord] = useState<string>();
   // A line of the Rust view that was chosen there. Many lines only give order and belong to no instruction.
   const [picked, setPicked] = useState<number>();
   // The other end, if several lines are chosen.
@@ -50,11 +56,16 @@ export function CodePage() {
   const isRust = codeStyle === 'rust';
   useEffect(() => {
     setRust(undefined);
+    setWord(undefined);
     setPicked(undefined);
     setAnchor(undefined);
     if (!isRust || address === undefined) return undefined;
     let isOld = false;
-    api.readRust(address).then((found) => { if (!isOld) setRust(found); }, report);
+    api.readRust(address).then((found) => {
+      if (isOld) return;
+      setRust(found && found.lines);
+      setVariables(new Map(found?.variables.map(({ word, id }) => [word, id])));
+    }, report);
     return () => { isOld = true; };
   }, [isRust, address, version, report]);
 
@@ -112,6 +123,26 @@ export function CodePage() {
     setEditing({ what: 'name', address: code.start, value: code.name })
   );
 
+  const nameVariable = (word: string) => {
+    if (code) setEditing({ what: 'variable', address: code.start, value: word });
+  };
+  const save = (text: string) => {
+    if (!editing || text === editing.value) return;
+    const { what, address, value } = editing;
+    if (what === 'variable') {
+      const id = variables.get(value);
+      if (id !== undefined) void setVariable(address, id, text);
+    } else {
+      // The old name, saved again, would only copy what the file says.
+      void (what === 'name' ? setName : setComment)(address, text);
+    }
+  };
+  const titles = {
+    name: () => t('Name of the function'),
+    comment: (address: number) => t('Comment at {address}', { address: full(address) }),
+    variable: (_: number, word: string) => t('Name of the variable {name}', { name: word }),
+  };
+
   const onKey = (event: KeyboardEvent) => {
     if (!code || !line || event.altKey) return;
     if (isShortcut(event, 'c')) {
@@ -143,6 +174,12 @@ export function CodePage() {
         break;
       }
       case 'n': rename(code); break;
+      case 'v': {
+        const first = rustLine && (word ?? variablesIn(rustLine.text, variables)[0]);
+        if (!first) return;
+        nameVariable(first);
+        break;
+      }
       case ';': setEditing({ what: 'comment', address: line.address, value: line.comment ?? '' }); break;
       default: return;
     }
@@ -183,27 +220,23 @@ export function CodePage() {
         {!code
           ? <p className="muted empty">{address === undefined ? t('Choose a function on the left.') : code === null ? t('There is no code here.') : ''}</p>
           : isRust
-            ? rust && <RustCode code={code} lines={rust} selected={rustPlace} range={range} onPick={pick} onFollow={follow} />
+            ? rust && <RustCode code={code} lines={rust} selected={rustPlace} range={range} variables={variables} word={word} onWord={setWord}
+                onPick={pick} onFollow={follow} />
           : codeStyle === 'graph'
             ? <Graph code={code} selected={selected} range={range} onSelect={select} onFollow={follow} />
             : <Listing code={code} selected={selected} range={range} onSelect={select} onFollow={follow} />}
       </div>
       {code && subject && <Details code={code} subject={subject} onRename={() => rename(code)} onCopy={() => setIsCopying(true)}
-        help={rust && rustLine && <LineHelp lines={rust} line={rustLine} />} />}
+        help={rust && rustLine && <LineHelp lines={rust} line={rustLine} variables={variables} onName={nameVariable} />} />}
       {code && isCopying && (
         <CopyDialog parts={copyParts(code)} questions={QUESTIONS.map(({ question, title }) => ({ question, title: t(title) }))}
           onClose={() => { setIsCopying(false); area.current?.focus(); }} />
       )}
       {editing && (
-        <AskDialog title={editing.what === 'name' ? t('Name of the function') : t('Comment at {address}', { address: full(editing.address) })}
+        <AskDialog title={titles[editing.what](editing.address, editing.value)}
           hint={t('Leave it empty to remove it. The inspected file is not changed.')}
           value={editing.value}
-          onSave={(text) => {
-            // The old name, saved again, would only copy what the file says.
-            if (text !== editing.value) {
-              void (editing.what === 'name' ? setName : setComment)(editing.address, text);
-            }
-          }}
+          onSave={save}
           onClose={() => { setEditing(undefined); area.current?.focus(); }} />
       )}
     </div>

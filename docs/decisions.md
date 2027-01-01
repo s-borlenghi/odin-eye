@@ -5,6 +5,7 @@ Newest first. `/design` adds a line after each decision.
 ## Decided
 | Date | Decision | Reason |
 |---|---|---|
+| 2027-01-01 | Variables in the Rust view are named after the arguments of about 270 Windows functions, written down by us in `windows.txt`. The user's names are kept with the notes | Names say more than registers. A list of our own needs no dependency and no licence. Full types are left out for now: a wrong type misleads more than none |
 | 2027-01-01 | An emulator will be added after the Rust view is readable: code from a file is then calculated on an invented processor, when the user asks. It never runs on the real one | The engineer wants to see real values, find the reason of a crash and go through a function step by step. This will replace "never run" in the rules when it is built |
 | 2027-01-01 | 32-bit programs stay. Mistakes in them are fixed, but new work starts with 64-bit | Much malware and old software is 32-bit. Nearly all new programs are 64-bit |
 | 2027-01-01 | The Rust view says when it left out a saved register that the function could still read | It happens in less than 1 of 100 functions. Leaving it out silently could mislead |

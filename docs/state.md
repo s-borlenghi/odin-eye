@@ -19,8 +19,8 @@ Each step ends with tests, a hunt for bugs, a merge and a version on GitHub.
 |---|---|---|
 | 1 | Use 1.0.0 on real programs, a real Mac and a real Linux desktop | open, engineer |
 | 2 | Rust view: every difference in random programs is fixed or explained, and unsure places are marked | done |
-| 3 | Rust view: better names and types, and the user can change them | next |
-| 4 | Emulator: calculate one function step by step, with real values, and show why it would crash | |
+| 3 | Rust view: each value has its own name, and the user can change it | done |
+| 4 | Emulator: calculate one function step by step, with real values, and show why it would crash | next |
 | 5 | Recognise functions of known libraries | |
 | 6 | Recognise packed programs, and try the signs with more files | |
 | 7 | Compare two versions of a program. Export and import names and comments | |
@@ -28,6 +28,8 @@ Each step ends with tests, a hunt for bugs, a merge and a version on GitHub.
 | 9 | ARM code, then Linux programs | |
 
 ## Checked on 2027-01-01
+- Variables: 1,080,000 random programs did the same before and after simplifying, and no variable was mixed up with another. All functions of the Windows files were written again without a crash, and 38,114 damaged copies too.
+- Naming a variable, taking the name back and seeing it everywhere were tried in the real app, also with a name that looks like HTML.
 - Going back, choosing lines and copying were tried in the real app with 40 checks, in all three views. The dialog fits into the smallest window in five languages.
 - The update from 0.2.0 to 1.0.0 was tried on GitHub's computers: on Windows the old program goes away and the notes stay, on Linux the notes move to the new folder. Not tried on a Mac, where nothing has moved.
 - GitHub installs and removes the app on Windows for each release, for everybody and for one user.
@@ -61,7 +63,7 @@ Each step ends with tests, a hunt for bugs, a merge and a version on GitHub.
 - Every page was opened in all six languages, in a small and a big window. No text is cut off by mistake.
 
 ## Ideas, not decided
-- Rust view: types, better names for values instead of registers.
+- Rust view: types.
 - Compare two files, or two saved memory snapshots (`.dmp`): what changed?
 - Recognise functions of known libraries. Open: where the patterns come from, and whether their licence allows it.
 - Prove who signed, not only whether the signature belongs to the file.
@@ -69,7 +71,8 @@ Each step ends with tests, a hunt for bugs, a merge and a version on GitHub.
 
 ## Known problems
 - Rust view: instructions that work on many numbers at once, and the old decimal instructions of 32-bit programs (`fld`), are still machine code. Decimal arguments and results of calls are not shown at the call.
-- Rust view: arguments of calls to functions of the program itself are guesses. In 32-bit programs, those in registers are missing.
+- Rust view: arguments of calls to functions of the program itself are guesses. In 32-bit programs, those in registers are missing at the call.
+- Rust view: the name of a variable belongs to an address. If a later version of the app reads a function differently, a name can be lost.
 - Rust view: saved registers are hidden. If a calculated address could lead to them, a note says so, but not if the address was changed in another way than adding or subtracting.
 - 32-bit programs: functions that are only reached in unusual ways can be missing.
 - Not tried: packed programs.

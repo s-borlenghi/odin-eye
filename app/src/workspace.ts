@@ -48,6 +48,8 @@ export type Workspace = {
   chooseFile(page?: PageName): Promise<void>;
   setName(address: number, name: string): Promise<void>;
   setComment(address: number, comment: string): Promise<void>;
+  /** Names a variable in the Rust view of a function. */
+  setVariable(start: number, id: string, name: string): Promise<void>;
   report(problem: unknown): void;
   /** A short message in the bar below. It goes away by itself. */
   message: string;
@@ -207,6 +209,7 @@ export function useNewWorkspace(): Workspace {
     goTo: (address) => goToText(full(address)),
     setName: (address, name) => change(api.setName(address, name)),
     setComment: (address, comment) => change(api.setComment(address, comment)),
+    setVariable: (start, id, name) => change(api.setVariable(start, id, name)),
   }), [overview, view, history, codeAddress, codeStyle, busy, problem, recent, version, report, language, setLanguage, show, goToText,
     full, openPath, chooseFile, change, message, markPlace, move]);
 }

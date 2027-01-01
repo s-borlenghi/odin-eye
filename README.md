@@ -53,7 +53,7 @@ To check your download first, compare its SHA-256 fingerprint with `SHA256SUMS.t
 | ![A lesson of the guide](docs/images/guide.webp) | ![A search for bytes](docs/images/search.webp) |
 | **Guide:** lessons with pictures, inside the app | **Search:** bytes, texts and numbers in the whole file |
 
-- **Three views of each function:** machine code as a list, a graph, or simple Rust code. The Rust view follows fixed rules.
+- **Three views of each function:** machine code as a list, a graph, or simple Rust code. The Rust view follows fixed rules, names variables after the Windows functions that use them, and lets you rename them.
 - **Help beside the code:** choose a line of Rust to read in simple words what it does, and what the Windows function in it is for.
 - **The main function:** finds where the code of the author starts, behind what the compiler added.
 - **Find your way:** see who uses each function, text and import, follow calls, and go back.
@@ -76,6 +76,7 @@ To check your download first, compare its SHA-256 fingerprint with `SHA256SUMS.t
 | Alt+Left, Alt+Right, side buttons of the mouse | Back and forward |
 | Space | Switch between list, graph and Rust |
 | N, `;` | Name the function, comment the line |
+| V | Name a variable in the Rust view |
 | Shift+arrow keys, Shift+click | Choose several lines |
 | Ctrl+C | Copy the chosen lines |
 | Ctrl+wheel | Zoom the graph |

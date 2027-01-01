@@ -45,9 +45,10 @@ After that every question is a binary search. The listing, the graph and the Rus
 1. `lift.rs` turns each instruction into simple steps, such as "`eax` becomes `ecx + 4`". What it does not know stays visible as machine code. `decimals.rs` does the same for decimal numbers in `xmm0` to `xmm15`. Such a register can hold several numbers, so it first finds out which parts are still needed.
 2. `flow.rs` puts calculations together and removes what nobody uses. `value.rs` does the arithmetic. In 32-bit programs `stack.rs` and `pushes.rs` follow the stack, and `arguments.rs` knows how many arguments Windows functions take.
 3. `structure.rs` finds `if` and loops in the jumps.
-4. `write.rs` writes the text.
+4. `variables.rs` finds out which values belong together: `rax` can hold a file first and a number later, and those are two variables. It names them after the Windows functions that use them (`windows.txt`), otherwise after their register. The user's own names come from the notes. A name belongs to the place where the variable gets its first value, so it survives when other names change.
+5. `write.rs` writes the text.
 
-Two tests run random code before and after step 2, one for 64-bit and one for 32-bit programs, and check that both do the same.
+Two tests run random code before and after step 2, one for 64-bit and one for 32-bit programs, and check that both do the same. They also check that no value is ever read from the wrong variable.
 
 The help beside the code comes from the page: `lib/explain.ts` reads the finished line and says what it does, and `lib/windows.ts` knows what common Windows functions do. A new kind of line in `write.rs` needs a rule there.
 

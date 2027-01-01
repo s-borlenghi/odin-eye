@@ -230,8 +230,10 @@ export const LESSONS: Lesson[] = [
         'What the chosen line does, in simple words.',
       ] },
       { kind: 'text', text: 'Press a line, or move with the arrow keys. At the right, "This line" says what it does and what its words mean.' },
+      { kind: 'text', text: 'Press a variable to see it everywhere in the function. Press v to give it a name that you understand.' },
       { kind: 'table', rows: [
-        ['rax, ecx …', 'Still registers. One register can hold different things, one after the other.'],
+        ['file, path …', 'Variables whose name comes from a Windows function that uses them.'],
+        ['rax, rax_2 …', 'Variables without a better name. They are called like the register where they are. rax_2 is another value that is in rax later.'],
         ['local_20', 'A variable on the stack. arg_ is an argument that was given on the stack.'],
         ['read::<u32>(rcx + 8)', 'Read 4 bytes from memory. Often this is one field of a structure.'],
         ['xmm0 * 2.5', 'A calculation with decimal numbers. They stand in the registers xmm0 to xmm15.'],
