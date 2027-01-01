@@ -49,19 +49,36 @@ fn bring(old: &Path, new: &Path) -> io::Result<()> {
     }
     if fs::rename(old, new).is_err() {
         // They can be on different disks. The old files stay, so nothing can get lost.
-        fs::create_dir_all(new)?;
-        for entry in fs::read_dir(old)? {
-            let entry = entry?;
-            if entry.file_type()?.is_file() {
-                fs::copy(entry.path(), new.join(entry.file_name()))?;
-            }
-        }
+        copy_whole(old, new)?;
     }
     // Only goes if it is empty.
     if let Some(parent) = old.parent() {
         let _ = fs::remove_dir(parent);
     }
     Ok(())
+}
+
+/// Copies a folder. The new one only appears when it is complete: after a problem, the next start
+/// tries again.
+fn copy_whole(old: &Path, new: &Path) -> io::Result<()> {
+    let unfinished = new.with_extension("unfinished");
+    if unfinished.exists() {
+        fs::remove_dir_all(&unfinished)?;
+    }
+    let mut folders = vec![(old.to_path_buf(), unfinished.clone())];
+    while let Some((from, to)) = folders.pop() {
+        fs::create_dir_all(&to)?;
+        for entry in fs::read_dir(from)? {
+            let entry = entry?;
+            let (kind, place) = (entry.file_type()?, to.join(entry.file_name()));
+            if kind.is_dir() {
+                folders.push((entry.path(), place));
+            } else if kind.is_file() {
+                fs::copy(entry.path(), place)?;
+            }
+        }
+    }
+    fs::rename(unfinished, new)
 }
 
 #[cfg(test)]
@@ -86,6 +103,22 @@ mod tests {
         bring(&old, &new).unwrap();
         assert_eq!(fs::read(new.join("a.json")).unwrap(), b"first");
         assert!(old.join("a.json").exists());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_copy_has_all_folders_and_replaces_an_unfinished_one() {
+        let root = std::env::temp_dir().join(format!("odin-eye-copy-{}", std::process::id()));
+        let (old, new) = (root.join("old"), root.join("new"));
+        fs::create_dir_all(old.join("a/b")).unwrap();
+        fs::write(old.join("a/b/c.json"), "deep").unwrap();
+        fs::create_dir_all(root.join("new.unfinished")).unwrap();
+        fs::write(root.join("new.unfinished/half"), "").unwrap();
+
+        copy_whole(&old, &new).unwrap();
+        assert_eq!(fs::read(new.join("a/b/c.json")).unwrap(), b"deep");
+        assert!(old.join("a/b/c.json").exists());
+        assert!(!new.join("half").exists() && !root.join("new.unfinished").exists());
         fs::remove_dir_all(root).unwrap();
     }
 }
