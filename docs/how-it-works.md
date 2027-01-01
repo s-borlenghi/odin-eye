@@ -42,7 +42,7 @@ After that every question is a binary search. The listing, the graph and the Rus
 
 `src/analysis/pseudocode/` works in steps, by fixed rules:
 
-1. `lift.rs` turns each instruction into simple steps, such as "`eax` becomes `ecx + 4`". What it does not know stays visible as machine code.
+1. `lift.rs` turns each instruction into simple steps, such as "`eax` becomes `ecx + 4`". What it does not know stays visible as machine code. `decimals.rs` does the same for decimal numbers in `xmm0` to `xmm15`. Such a register can hold several numbers, so it first finds out which parts are still needed.
 2. `flow.rs` puts calculations together and removes what nobody uses. `value.rs` does the arithmetic. In 32-bit programs `stack.rs` and `pushes.rs` follow the stack, and `arguments.rs` knows how many arguments Windows functions take.
 3. `structure.rs` finds `if` and loops in the jumps.
 4. `write.rs` writes the text.
