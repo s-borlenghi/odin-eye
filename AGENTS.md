@@ -72,6 +72,7 @@ A desktop app, command line tool and Rust library that show what is inside progr
 | `debugger/src/lib.rs` | What can be asked, and what is known about the running program |
 | `debugger/src/windows/` | `mod.rs` is the thread that controls the program: breakpoints, steps, errors. `process.rs` has all calls to Windows |
 | `debugger/src/frames.rs` | Finds the functions that are not finished, from the stack |
+| `debugger/src/search.rs` | Searches memory for a value, and searches again in what was found |
 | `debugger/src/lines.rs` | Writes instructions from memory, and knows where a call leads to |
 | `debugger/src/bin/target.rs` | The small invented program that the tests in `debugger/tests/` run |
 | `src/cli/` | The command line: `options.rs` reads it, `report.rs` turns the result into text, `json.rs` into JSON for other programs |
@@ -79,7 +80,7 @@ A desktop app, command line tool and Rust library that show what is inside progr
 | `tests/program.rs` | Runs the finished program |
 | `examples/learn.rs` | Makes `known.txt` from the libraries of a compiler |
 | `examples/damage.rs` | Reads damaged copies of real files, to find crashes |
-| `app/src-tauri/src/` | The app behind the window: `commands.rs` answers the page, `lists.rs` the long lists, `machine.rs` moves the emulator, `debug.rs` the debugger, `values.rs` says what a value could mean, `notes.rs` stores names and comments, `versions.rs` compares with an older file, `folders.rs` brings notes of old versions to their new folder. `installer.nsh` adds to the installer for Windows |
+| `app/src-tauri/src/` | The app behind the window: `commands.rs` answers the page, `lists.rs` the long lists, `machine.rs` moves the emulator, `debug.rs` the debugger, `memory.rs` searches and holds values in its memory, `values.rs` says what a value could mean, `notes.rs` stores names and comments, `versions.rs` compares with an older file, `folders.rs` brings notes of old versions to their new folder. `installer.nsh` adds to the installer for Windows |
 | `app/practice/` | The small program that the tutorial is about, and its source |
 | `app/src/` | The page: `api.ts` has all questions to the app, `pages/` one file for each page, `guide/` the lessons and the tasks of the tutorial, `languages/` the translations (a new text needs one in each file; a test finds missing ones), `styles/` the looks |
 | `app/src/state/` | `workspace.ts` is what all parts share, `kept.ts` what a page remembers, `recent.ts` the last files, `useChunks.ts` reads long lists piece by piece |

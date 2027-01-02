@@ -96,6 +96,13 @@ export type DebugView = {
 };
 /** Without an address it is a function of a library. */
 export type BreakpointView = { name: string; address: number | null };
+/** A value in the memory of the running program. */
+export type MemorySort = 'u8' | 'u16' | 'u32' | 'u64' | 'f32' | 'f64' | 'text' | 'wide';
+export type MemoryQuestion = 'is' | 'any' | 'changed' | 'same' | 'grown' | 'shrunk';
+/** `old` is the value at the last search. Without `now`, the memory is gone. */
+export type MemoryMatch = { address: string; name: string | null; old: string; now: string | null; isHeld: boolean };
+/** Only the first places are in `rows`. Without `sort`, nothing was searched yet. */
+export type MemoryView = { sort: MemorySort | null; count: number; isCut: boolean; rows: MemoryMatch[]; held: MemoryMatch[] };
 export type DebugMove = 'step' | 'over' | 'out' | 'to' | 'run';
 
 /** How an older version and the open file compare. The numbers say how many there are. */
@@ -158,6 +165,11 @@ export const api = {
   setRegister: (name: string, value: string) => invoke<DebugView>('set_register', { name, value }),
   lookDebugger: (place: string) => invoke<MemoryRow[]>('look_debugger', { place }),
   writeDebugger: (place: string, bytes: string) => invoke<DebugView>('write_debugger', { place, bytes }),
+  searchMemory: (sort: MemorySort, question: MemoryQuestion, value: string, isNew: boolean) =>
+    invoke<MemoryView>('search_memory', { sort, question, value, isNew }),
+  readMatches: () => invoke<MemoryView>('read_matches'),
+  changeMemory: (address: string, value: string) => invoke<MemoryView>('change_memory', { address, value }),
+  holdMemory: (address: string, isHeld: boolean) => invoke<MemoryView>('hold_memory', { address, isHeld }),
   /** Opens one of two fixed web pages in the browser. */
   openSite: (site: 'project' | 'author') => invoke<void>('open_site', { site }),
 };

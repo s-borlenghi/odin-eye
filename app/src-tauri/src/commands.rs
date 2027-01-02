@@ -9,6 +9,7 @@ use tauri::{AppHandle, Manager};
 use crate::debug::{self, BreakpointView, DebugMove, DebugView};
 use crate::lists::{self, List, Order, Row};
 use crate::machine::{self, MachineView, Move};
+use crate::memory::{self, MemoryView};
 use crate::notes::Added;
 use crate::session::{Session, State};
 use crate::values::MemoryRow;
@@ -497,6 +498,41 @@ pub fn write_debugger(
     bytes: &str,
 ) -> Result<DebugView, String> {
     state.read(|session| debug::write(session, place, bytes))
+}
+
+/// Searches the memory of the running program, or only in what was found before.
+#[tauri::command(async)]
+pub fn search_memory(
+    state: tauri::State<State>,
+    sort: memory::Sort,
+    question: memory::Question,
+    value: &str,
+    is_new: bool,
+) -> Result<MemoryView, String> {
+    state.read(|session| memory::search(session, sort, question, value, is_new))
+}
+
+#[tauri::command(async)]
+pub fn read_matches(state: tauri::State<State>) -> Result<MemoryView, String> {
+    state.read(memory::view)
+}
+
+#[tauri::command(async)]
+pub fn change_memory(
+    state: tauri::State<State>,
+    address: &str,
+    value: &str,
+) -> Result<MemoryView, String> {
+    state.read(|session| memory::change(session, address, value))
+}
+
+#[tauri::command(async)]
+pub fn hold_memory(
+    state: tauri::State<State>,
+    address: &str,
+    is_held: bool,
+) -> Result<MemoryView, String> {
+    state.read(|session| memory::hold(session, address, is_held))
 }
 
 /// The web pages that the app can open. No address ever comes from the page or from a file.

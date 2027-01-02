@@ -1,6 +1,7 @@
 import { type FormEvent, type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, type BreakpointView, type Cell, type DebugMove, type DebugView, type FunctionView, type MemoryRow } from '../api.ts';
 import { Listing } from '../components/code/Listing.tsx';
+import { MemorySearch } from '../components/code/MemorySearch.tsx';
 import { Values } from '../components/code/Values.tsx';
 import { AskDialog } from '../components/shared/AskDialog.tsx';
 import { RunDialog } from '../components/shared/RunDialog.tsx';
@@ -255,6 +256,8 @@ export function DebuggerPage() {
             </>)}
           </section>
         </>}
+        {!isOver && <MemorySearch key={now.process} isRunning={isRunning} moment={now}
+          onOpen={isPaused ? (address) => { setPlace(address); void look(address).catch(report); } : undefined} />}
         <section>
           <h3>{t('Breakpoints')}</h3>
           <p className="muted">{t('The program stops there. Click beside a line of the code, press F2, or write the name of a function of the system.')}</p>

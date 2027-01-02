@@ -16,6 +16,7 @@ use odin_eye_debugger::{
 };
 use serde::{Deserialize, Serialize};
 
+use crate::memory::Hunt;
 use crate::session::{Session, is_same_file};
 use crate::values::{
     Cell, LONGEST_NOTE, MOST_LOOKED_AT, MemoryRow, SHOWN_STACK, address_of, decimal_cells, flags,
@@ -43,7 +44,7 @@ type Names = Vec<(u32, String)>;
 
 /// The running program, and what the page needs to remember about it.
 pub struct Debugging {
-    debugger: Debugger,
+    pub debugger: Debugger,
     arguments: String,
     /// The values before the last command, to show what has changed.
     before: Registers,
@@ -51,6 +52,7 @@ pub struct Debugging {
     libraries: usize,
     /// The names in the libraries that were needed already.
     names: Mutex<BTreeMap<u64, Names>>,
+    pub hunt: Mutex<Hunt>,
 }
 
 /// Where the program stops.
@@ -189,6 +191,7 @@ pub fn start(
         before: now.registers.clone(),
         libraries: now.modules.len(),
         names: Mutex::default(),
+        hunt: Mutex::default(),
     };
     session.debugging = Some(debugging);
     for breakpoint in session.breakpoints.clone() {
@@ -219,11 +222,11 @@ fn why_not(session: &Session) -> Option<&'static str> {
     None
 }
 
-fn not_started() -> String {
+pub fn not_started() -> String {
     "The program is not running.".to_string()
 }
 
-fn debugging(session: &Session) -> Result<&Debugging, String> {
+pub fn debugging(session: &Session) -> Result<&Debugging, String> {
     session.debugging.as_ref().ok_or_else(not_started)
 }
 
@@ -620,10 +623,10 @@ fn state_view(state: State) -> StateView {
 }
 
 /// Finds out what addresses and values mean, at one moment.
-struct Look<'a> {
-    session: &'a Session,
-    debugging: &'a Debugging,
-    now: &'a Snapshot,
+pub struct Look<'a> {
+    pub session: &'a Session,
+    pub debugging: &'a Debugging,
+    pub now: &'a Snapshot,
 }
 
 impl Look<'_> {
@@ -631,7 +634,7 @@ impl Look<'_> {
         if self.now.is_64_bit { 8 } else { 4 }
     }
 
-    fn module_around(&self, address: u64) -> Option<&Module> {
+    pub fn module_around(&self, address: u64) -> Option<&Module> {
         let mut modules = self.now.modules.iter();
         modules.find(|module| {
             address
@@ -645,7 +648,7 @@ impl Look<'_> {
         (module.base == self.now.base).then(|| (address - module.base) as u32)
     }
 
-    fn name(&self, address: u64) -> String {
+    pub fn name(&self, address: u64) -> String {
         if let Some(place) = self.place_in_file(address) {
             return name_at(self.session, place);
         }

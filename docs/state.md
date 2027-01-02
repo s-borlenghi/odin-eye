@@ -3,7 +3,7 @@
 At most one page. `/check` keeps it up to date.
 
 ## Now
-Goal: a complete tool. A Rust view that reads like written code came in 2.1.0, a debugger that the user has to choose in 3.0.0, an easier tutorial and a calmer window in 3.1.0, a right-click menu, wider panels and a list of all keys in 3.2.0, and structures, lists and types in the Rust view in 3.3.0. Since then the texts speak of "the system" where they do not mean only Windows. The next goal is depth: what people use Ghidra, x64dbg and Cheat Engine for.
+Goal: a complete tool. A Rust view that reads like written code came in 2.1.0, a debugger that the user has to choose in 3.0.0, an easier tutorial and a calmer window in 3.1.0, a right-click menu, wider panels and a list of all keys in 3.2.0, structures, lists and types in the Rust view in 3.3.0, and the search for values in the memory of a running program in 3.4.0. Since 3.3.0 the texts speak of "the system" where they do not mean only Windows. The next goal is depth: what people use Ghidra, x64dbg and Cheat Engine for.
 
 | Step | Who | State |
 |---|---|---|
@@ -35,8 +35,8 @@ Each step ends with tests, a hunt for bugs, a merge and a version on GitHub.
 | 16 | Easier tutorial, a calmer window with a menu that can be folded, and an installer that updates | done |
 | 17 | Window: right-click menu, panels that can be made wider, a list of all keys, only the texts that code uses | done |
 | 18 | Texts that are not only about Windows | done |
-| 19 | Debugger: search the memory of the program for a value, and search again for what changed, grew or stayed. Change a value, or hold it | next |
-| 20 | Debugger: stop when a place in memory is read or written, and breakpoints with a condition | open |
+| 19 | Debugger: search the memory of the program for a value, and search again for what changed, grew or stayed. Change a value, or hold it | done |
+| 20 | Debugger: stop when a place in memory is read or written, and breakpoints with a condition | next |
 | 21 | Debugger: join a program that already runs, after a question | open |
 | 22 | Rust view: rename structures and fields, and know them again in other functions | open |
 | 23 | Programs for the Mac (Mach-O) | open |
@@ -53,6 +53,7 @@ On this computer with Windows, in eight languages and a small window. Older numb
 - **Window, 3.2.0:** 1,700 random clicks, keys, right clicks and texts in the real window, with files for Windows and Linux: no error and no empty page.
 - **Emulator:** random instructions of 275 kinds gave the same as the processor of this computer, for 64-bit code. 32-bit code has only fixed tests.
 - **Debugger:** all its tests 300 times in a row, each with 120 stops of a program with four busy threads. Eleven tools of Windows, with 64 and 32 bits, hidden or not: each ended with the same number as without the debugger, three of them also after 3,000 single steps. Notepad in the real window.
+- **Finding a value, 3.4.0:** in the real window with an invented program that counts: found without knowing the value, changed, held, and ended by a changed number. The character map of Windows, also with 3 million places. 64-bit and 32-bit programs in the tests.
 - **Tutorial:** played from the first to the last task in the real app by pressing only what the pointer shows, in English, Italian, German and Chinese, and in a small window.
 - **Names:** 50,606 of 52,962 functions got the right partner in another version of their file, 271 a wrong one. All recognised library functions that could be checked had the right name.
 - **Signs:** tried with 18,772 honest Windows files, not with malware. Those for Linux only with a few honest files.
