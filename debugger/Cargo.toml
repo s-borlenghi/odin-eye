@@ -1,6 +1,6 @@
 [package]
 name = "odin-eye-debugger"
-version = "3.1.0"
+version = "3.2.0"
 edition = "2024"
 description = "Runs a program step by step, for the desktop app of odin-eye."
 license = "MIT"
