@@ -9,21 +9,22 @@ use std::collections::{HashMap, HashSet};
 
 use iced_x86::{Decoder, DecoderOptions, FlowControl, Instruction, Mnemonic, OpKind, Register};
 
+use super::arm;
 use crate::pe::bytes::{read_u16, read_u32, read_u64};
 use crate::pe::{Contents, Header, Kind, Layout, Machine};
 
-const MOST_FUNCTIONS: usize = 1_000_000;
+pub(super) const MOST_FUNCTIONS: usize = 1_000_000;
 
 // Limits for the address tables of `switch`: for one of them, and for the whole file.
-const LONGEST_JUMP_TABLE: usize = 1024;
-const MOST_TABLE_ENTRIES: usize = 4_000_000;
+pub(super) const LONGEST_JUMP_TABLE: usize = 1024;
+pub(super) const MOST_TABLE_ENTRIES: usize = 4_000_000;
 /// How far back from a jump the instructions are kept that prepare it.
 const KEPT: usize = 16;
 
 /// So many good instructions in a row are code, also without an end.
 const ENOUGH_INSTRUCTIONS: usize = 200;
 /// A section where so many places in the gaps are no code is probably packed.
-const MOST_MISSES: usize = 32;
+pub(super) const MOST_MISSES: usize = 32;
 
 #[derive(Debug, PartialEq, Clone, Copy)]
 pub struct Function {
@@ -57,14 +58,14 @@ pub struct Code {
     /// Sorted by their start.
     pub functions: Vec<Function>,
     /// Sorted by `to`, then by `from`.
-    to_order: Vec<Reference>,
+    pub(super) to_order: Vec<Reference>,
     /// The same, sorted by `from`.
-    from_order: Vec<Reference>,
+    pub(super) from_order: Vec<Reference>,
     /// Sorted by their jump.
-    switches: Vec<Switch>,
+    pub(super) switches: Vec<Switch>,
     /// Each `ret` of a 32-bit program, and how many bytes of arguments it removes. Sorted.
-    returns: Vec<(u32, u16)>,
-    ranges: Vec<Range>,
+    pub(super) returns: Vec<(u32, u16)>,
+    pub(super) ranges: Vec<Range>,
 }
 
 /// A jump through a table that was understood.
@@ -73,17 +74,24 @@ pub(super) struct Switch {
     pub jump: u32,
     /// The instruction that uses the number, and the register that it is in.
     pub asks: u32,
-    pub number: Register,
+    pub number: Holder,
     /// Each number and where it leads. Empty if only the targets are known.
     pub cases: Vec<(u32, u32)>,
 }
 
+/// A register of one of the processors.
+#[derive(Debug, Clone, Copy)]
+pub(super) enum Holder {
+    Intel(Register),
+    Arm(u8),
+}
+
 /// A section with code. The maps have one bit for each byte.
 #[derive(Debug)]
-struct Range {
-    address: u32,
-    position: usize,
-    size: u32,
+pub(super) struct Range {
+    pub address: u32,
+    pub position: usize,
+    pub size: u32,
     /// The first bytes of instructions.
     starts: Vec<u64>,
     /// All bytes that are known: instructions and tables.
@@ -91,20 +99,20 @@ struct Range {
 }
 
 impl Range {
-    fn end(&self) -> u32 {
+    pub fn end(&self) -> u32 {
         self.address + self.size
     }
 
-    fn is_start(&self, address: u32) -> bool {
+    pub fn is_start(&self, address: u32) -> bool {
         has_bit(&self.starts, address - self.address)
     }
 
-    fn is_known(&self, address: u32) -> bool {
+    pub fn is_known(&self, address: u32) -> bool {
         has_bit(&self.known, address - self.address)
     }
 
     /// Marks an instruction. `false` if it was marked before.
-    fn mark(&mut self, address: u32, size: usize) -> bool {
+    pub fn mark(&mut self, address: u32, size: usize) -> bool {
         if self.is_start(address) {
             return false;
         }
@@ -114,7 +122,7 @@ impl Range {
         true
     }
 
-    fn mark_known(&mut self, address: u32, size: usize) {
+    pub fn mark_known(&mut self, address: u32, size: usize) {
         let first = (address - self.address) as usize;
         for place in first..(first + size).min(self.size as usize) {
             self.known[place / 64] |= 1 << (place % 64);
@@ -180,21 +188,24 @@ impl Code {
     }
 }
 
-fn find_range(ranges: &[Range], address: u32) -> Option<usize> {
+pub(super) fn find_range(ranges: &[Range], address: u32) -> Option<usize> {
     let place = ranges.partition_point(|range| range.address <= address);
     let range = ranges[..place].last()?;
     (address - range.address < range.size).then_some(place - 1)
 }
 
-/// Whether the machine code can be read. Only the processors of Intel and AMD are known.
+/// Whether the machine code can be read.
 pub fn is_readable(header: &Header) -> bool {
-    matches!(header.machine, Machine::X86 | Machine::X64)
+    matches!(header.machine, Machine::X86 | Machine::X64 | Machine::Arm64)
 }
 
 pub fn read_code(bytes: &[u8], contents: &Contents) -> Code {
     let header = &contents.header;
     if !is_readable(header) {
         return Code::default();
+    }
+    if header.machine == Machine::Arm64 {
+        return arm::read_arm_code(bytes, contents);
     }
     let mut reader = Reader::new(bytes, contents);
 
@@ -238,28 +249,67 @@ pub fn read_code(bytes: &[u8], contents: &Contents) -> Code {
         kind: ReferenceKind::Jump,
     }));
 
-    reader.switches.sort_by_key(|switch| switch.jump);
-    reader.returns.sort_unstable();
-    let mut to_order = std::mem::take(&mut reader.references);
-    to_order.sort_unstable();
-    to_order.dedup();
-    let mut from_order = to_order.clone();
-    from_order.sort_unstable_by_key(|reference| (reference.from, reference.to));
-    let mut code = Code {
-        functions: std::mem::take(&mut reader.table),
-        to_order,
-        from_order,
-        switches: std::mem::take(&mut reader.switches),
-        returns: std::mem::take(&mut reader.returns),
-        ranges: std::mem::take(&mut reader.ranges),
+    let code = Code {
+        functions: reader.table,
+        to_order: reader.references,
+        from_order: Vec::new(),
+        switches: reader.switches,
+        returns: reader.returns,
+        ranges: reader.ranges,
     };
+    finish(code, &reader.starts, bytes, header)
+}
+
+/// Sorts everything that was found, and measures the functions that are in no table: `starts`.
+pub(super) fn finish(mut code: Code, starts: &[u32], bytes: &[u8], header: &Header) -> Code {
+    code.switches.sort_by_key(|switch| switch.jump);
+    code.returns.sort_unstable();
+    code.to_order.sort_unstable();
+    code.to_order.dedup();
+    code.from_order = code.to_order.clone();
+    code.from_order
+        .sort_unstable_by_key(|reference| (reference.from, reference.to));
     let measurer = Measurer {
         bytes,
         kind: header.kind,
         image_base: header.image_base,
+        is_arm: header.machine == Machine::Arm64,
     };
-    code.functions = measurer.find_ends(&code, &reader.starts);
+    code.functions = measurer.find_ends(&code, starts);
     code
+}
+
+/// The sections with code.
+pub(super) fn ranges_of(bytes: &[u8], contents: &Contents) -> Vec<Range> {
+    let sections = contents.sections.iter();
+    let mut ranges = Vec::new();
+    // Real sections do not share their bytes. Many that do would mean reading them each time.
+    let mut left = bytes.len();
+    for section in sections.filter(|section| section.can_run()) {
+        let position = section.file_position as usize;
+        let size = bytes.len().saturating_sub(position);
+        let size = size.min(section.file_size as usize).min(left);
+        let size = size.min((u32::MAX - section.address) as usize);
+        if size == 0 {
+            continue;
+        }
+        left -= size;
+        ranges.push(Range {
+            address: section.address,
+            position,
+            size: size as u32,
+            starts: vec![0; size.div_ceil(64)],
+            known: vec![0; size.div_ceil(64)],
+        });
+    }
+    ranges.sort_by_key(|range| range.address);
+    // Where sections overlap in memory, the later one wins.
+    for place in 1..ranges.len() {
+        let next = ranges[place].address;
+        let range = &mut ranges[place - 1];
+        range.size = range.size.min(next - range.address);
+    }
+    ranges
 }
 
 /// Finds where the functions end that are in no table.
@@ -267,6 +317,7 @@ struct Measurer<'a> {
     bytes: &'a [u8],
     kind: Kind,
     image_base: u64,
+    is_arm: bool,
 }
 
 impl Measurer<'_> {
@@ -328,8 +379,21 @@ impl Measurer<'_> {
     }
 
     fn is_conditional(&self, code: &Code, address: u32) -> bool {
+        if self.is_arm {
+            let word = self.word(code, address);
+            return word.is_some_and(|word| matches!(arm::way(word, 0), arm::Way::Branch(_)));
+        }
         self.read(code, address)
             .is_some_and(|i| i.flow_control() == FlowControl::ConditionalBranch)
+    }
+
+    /// The same for ARM.
+    fn word(&self, code: &Code, address: u32) -> Option<u32> {
+        let range = &code.ranges[find_range(&code.ranges, address)?];
+        let position = range.position + (address - range.address) as usize;
+        range
+            .is_start(address)
+            .then(|| read_u32(self.bytes, position))?
     }
 
     /// Reads from the start as long as something before leads on, at most until `next`.
@@ -356,25 +420,37 @@ impl Measurer<'_> {
                 address += 1;
                 continue;
             }
-            let position = (address - range.address) as usize + range.position;
-            let begin = decoder_start(range, start);
-            if decoder.set_position(position - begin).is_err() {
-                break;
+            let (size, is_end, jumps, is_indirect);
+            if self.is_arm {
+                let word = self.word(code, address).unwrap_or_default();
+                let way = arm::way(word, 0);
+                (size, is_end) = (arm::SIZE, way.ends());
+                jumps = way != arm::Way::Next && !way.is_call();
+                is_indirect = matches!(way, arm::Way::JumpTo(_));
+            } else {
+                let position = (address - range.address) as usize + range.position;
+                let begin = decoder_start(range, start);
+                if decoder.set_position(position - begin).is_err() {
+                    break;
+                }
+                decoder.set_ip(self.image_base.wrapping_add(address.into()));
+                let instruction = decoder.decode();
+                let flow = instruction.flow_control();
+                (size, is_end) = (instruction.len() as u32, ends_way(&instruction));
+                jumps = !matches!(
+                    flow,
+                    FlowControl::Next | FlowControl::Call | FlowControl::IndirectCall
+                );
+                is_indirect = flow == FlowControl::IndirectBranch;
             }
-            decoder.set_ip(self.image_base.wrapping_add(address.into()));
-            let instruction = decoder.decode();
-            let is_end = ends_way(&instruction);
-            if !matches!(
-                instruction.flow_control(),
-                FlowControl::Next | FlowControl::Call | FlowControl::IndirectCall
-            ) {
+            if jumps {
                 let inside = code.jumps_from(address).filter(|&to| to < next);
                 wanted = wanted.max(inside.max().unwrap_or(0));
-                if instruction.flow_control() == FlowControl::IndirectBranch {
+                if is_indirect {
                     last_case = last_case.max(wanted);
                 }
             }
-            address += (instruction.len() as u32).max(1);
+            address = address.saturating_add(size.max(1));
             end = address;
             if !is_end {
                 wanted = wanted.max(address);
@@ -487,42 +563,13 @@ fn writes(instruction: &Instruction, register: Register) -> bool {
 
 impl<'a> Reader<'a> {
     fn new(bytes: &'a [u8], contents: &'a Contents) -> Self {
-        let sections = contents.sections.iter();
-        let mut ranges = Vec::new();
-        // Real sections do not share their bytes. Many that do would mean reading them each time.
-        let mut left = bytes.len();
-        for section in sections.filter(|section| section.can_run()) {
-            let position = section.file_position as usize;
-            let size = bytes.len().saturating_sub(position);
-            let size = size.min(section.file_size as usize).min(left);
-            let size = size.min((u32::MAX - section.address) as usize);
-            if size == 0 {
-                continue;
-            }
-            left -= size;
-            ranges.push(Range {
-                address: section.address,
-                position,
-                size: size as u32,
-                starts: vec![0; size.div_ceil(64)],
-                known: vec![0; size.div_ceil(64)],
-            });
-        }
-        ranges.sort_by_key(|range| range.address);
-        // Where sections overlap in memory, the later one wins.
-        for place in 1..ranges.len() {
-            let next = ranges[place].address;
-            let range = &mut ranges[place - 1];
-            range.size = range.size.min(next - range.address);
-        }
-
         Reader {
             bytes,
             layout: &contents.layout,
             pointers: &contents.extra.pointers,
             kind: contents.header.kind,
             image_base: contents.header.image_base,
-            ranges,
+            ranges: ranges_of(bytes, contents),
             references: Vec::new(),
             table: Vec::new(),
             starts: Vec::new(),
@@ -810,7 +857,7 @@ impl<'a> Reader<'a> {
         let switch = Switch {
             jump: to_address(jump.ip(), self.image_base, self.kind)?,
             asks: to_address(asks, self.image_base, self.kind)?,
-            number: asked,
+            number: Holder::Intel(asked),
             cases: cases.unwrap_or_default(),
         };
         targets.sort_unstable();
@@ -1206,6 +1253,14 @@ pub(crate) mod testing {
         put(&mut bytes, optional + 16, &0x1100_u32.to_le_bytes());
         put(&mut bytes, section + 36, &0x6000_0020_u32.to_le_bytes());
         put(&mut bytes, 0x300, code);
+        bytes
+    }
+
+    /// The same for ARM.
+    pub fn arm_file(words: &[u32]) -> Vec<u8> {
+        let code: Vec<u8> = words.iter().flat_map(|word| word.to_le_bytes()).collect();
+        let mut bytes = code_file(Kind::Bits64, &code);
+        put(&mut bytes, 0x44, &0xAA64_u16.to_le_bytes());
         bytes
     }
 }

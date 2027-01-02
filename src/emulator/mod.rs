@@ -107,8 +107,11 @@ pub struct Machine {
 
 impl Machine {
     /// A machine that is about to start the function at an address. `None` if the file leaves no
-    /// room in memory. Takes O(n) steps for n imports.
+    /// room in memory, or has code for ARM. Takes O(n) steps for n imports.
     pub fn new(program: &Program, start: u32, arguments: &[Argument]) -> Option<Machine> {
+        if program.has_arm_code() {
+            return None;
+        }
         let kind = program.header.kind;
         let mut memory = Memory::new(program);
         let places: &[u64] = match kind {

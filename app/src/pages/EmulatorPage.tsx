@@ -21,7 +21,7 @@ const FIRST_ARGUMENTS = ['', '', '', ''];
 
 /** Calculates a function step by step, with real values. */
 export function EmulatorPage() {
-  const { view, codeAddress, version, full, show, report } = useProgram();
+  const { view, overview, codeAddress, version, full, show, report } = useProgram();
   const [machine, setMachine] = useState<MachineView | null>();
   const [code, setCode] = useState<FunctionView | null>();
   const [selected, setSelected] = useState(0);
@@ -93,6 +93,7 @@ export function EmulatorPage() {
   };
   const submit = (work: () => void) => (event: FormEvent) => { event.preventDefault(); work(); };
 
+  if (overview.machine === 'ARM64') return <p className="muted empty">{t('The emulator only knows the processors of Intel and AMD.')}</p>;
   if (start === undefined) return <p className="muted empty">{t('Open a function on the page Code first.')}</p>;
   const stop = machine?.stop;
   const note = stop?.kind === 'question' ? noteOf(stop.name) : undefined;

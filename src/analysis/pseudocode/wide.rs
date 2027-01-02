@@ -33,7 +33,7 @@ fn lanes(kind: &str, size: usize) -> String {
 }
 
 /// The bytes of a constant as numbers of a kind.
-fn constant_text(kind: &str, bytes: &[u8]) -> String {
+pub fn constant_text(kind: &str, bytes: &[u8]) -> String {
     let size = (kind[1..].parse().unwrap_or(128) / 8).clamp(1, bytes.len());
     let number = |part: &[u8]| {
         let bits = part

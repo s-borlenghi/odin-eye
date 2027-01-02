@@ -131,7 +131,7 @@ impl Pushes {
 
 impl Flow<'_> {
     /// If nobody uses what `pop` puts into one of these registers, only the top of the stack moves.
-    pub fn remove_dead_pops(&mut self, registers: u64) {
+    pub fn remove_dead_pops(&mut self, registers: Places) {
         let at_end = self.find_used(true);
         for &block in self.order {
             let mut steps = std::mem::take(&mut self.blocks[block].steps);
@@ -153,7 +153,7 @@ impl Flow<'_> {
     /// What is still pushed in the end. If something uses it, it becomes a variable; if it only
     /// keeps a register for the function that called this one, it means nothing to the reader.
     pub fn settle_pushes(&mut self, before: &[Vec<usize>]) {
-        self.remove_dead_pops(u64::MAX);
+        self.remove_dead_pops(Places::MAX);
         // First the values that are fetched again. Afterwards it is clear which places are used.
         // Something is used of which it is not known where on the stack it is.
         let mut is_open = false;
@@ -277,7 +277,7 @@ impl Flow<'_> {
 
 /// Whether an action only saves a register that belongs to the function that called this one.
 /// `written`: the registers that were changed before it.
-pub fn saves(action: &Action, written: u64) -> bool {
+pub fn saves(action: &Action, written: Places) -> bool {
     matches!(action, Action::Push(value)
         if SAVED.iter().any(|&r| *value == cut(4, register(r)) && written >> r & 1 == 0))
 }

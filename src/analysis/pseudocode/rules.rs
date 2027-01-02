@@ -5,8 +5,15 @@ use super::flow::bits;
 use super::value::*;
 
 /// The first registers for large numbers, as many as needed.
-const LARGE: [u8; 16] = [
-    16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31,
+const LARGE: [u8; 8] = [
+    XMM0,
+    XMM0 + 1,
+    XMM0 + 2,
+    XMM0 + 3,
+    XMM0 + 4,
+    XMM0 + 5,
+    XMM0 + 6,
+    XMM0 + 7,
 ];
 const RSI: u8 = 6;
 const RDI: u8 = 7;
@@ -20,17 +27,19 @@ pub struct Rules {
     /// numbers are counted for themselves.
     shares_places: bool,
     /// All registers in which a function could get something.
-    pub given: u64,
+    pub given: Places,
     /// Registers that a called function may change.
-    pub changed: u64,
+    pub changed: Places,
     /// The same only for `xmm0` to `xmm15`, one bit for each.
     pub changed_large: u16,
     /// Of these, the ones that a function must give back as they were.
     pub kept_large: u16,
     /// Results that are not shown at `return`.
-    pub results: u64,
+    pub results: Places,
     /// Where the first argument on the stack is when a function starts.
     pub first_on_stack: i64,
+    /// The register that says how much of the stack a function will take.
+    pub taken: u8,
 }
 
 impl Rules {
@@ -46,6 +55,7 @@ impl Rules {
         kept_large: !0x3F,
         results: bits(&[XMM0]),
         first_on_stack: 0x28,
+        taken: RAX,
     };
 
     /// `rdi`, `rsi`, `rdx`, `rcx`, `r8` and `r9`. The second half of a large result is in `rdx`.
@@ -59,6 +69,7 @@ impl Rules {
         kept_large: 0,
         results: bits(&[XMM0, XMM0 + 1, RDX]),
         first_on_stack: 8,
+        taken: RAX,
     };
 
     /// 32-bit programs, where the arguments are on the stack. Functions often also remove them. Some
@@ -73,6 +84,26 @@ impl Rules {
         kept_large: 0,
         results: bits(&[XMM0]),
         first_on_stack: 4,
+        taken: RAX,
+    };
+
+    /// `x0` to `x7`, and `v0` to `v7` for decimal numbers, on all systems. A function that is called
+    /// also changes `x30`, but only the way back stands there.
+    pub const ARM: Rules = Rules {
+        arguments: &[RAX, RCX, RDX, 3, 31, 29, 6, 7],
+        decimals: 8,
+        shares_places: false,
+        given: bits(&[RAX, RCX, RDX, 3, 31, 29, 6, 7, 8]) | large(8),
+        changed: bits(&[
+            RAX, RCX, RDX, 3, 31, 29, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17,
+        ]) | large(8)
+            | 0xFFFF << (XMM0 + 16),
+        // Only for `xmm0` to `xmm15`.
+        changed_large: 0,
+        kept_large: 0,
+        results: bits(&[RCX, XMM0, XMM0 + 1, XMM0 + 2, XMM0 + 3]),
+        first_on_stack: 0,
+        taken: 15,
     };
 
     /// The registers with the arguments of a function, if it uses these at its start.
@@ -100,6 +131,6 @@ impl Rules {
     }
 }
 
-const fn large(count: u8) -> u64 {
+const fn large(count: u8) -> Places {
     ((1 << count) - 1) << XMM0
 }

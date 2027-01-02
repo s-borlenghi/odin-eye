@@ -6,7 +6,7 @@ const WORDS = /"(?:[^"\\]|\\.)*"|\/\/.*|'(?:at|to)_[0-9a-f]+|\b0x[0-9a-f]+\b|\b\
 const KEYWORDS = new Set([
   'as', 'break', 'continue', 'else', 'fn', 'if', 'let', 'loop', 'match', 'mut', 'return', 'while',
 ]);
-const REGISTER = /^(?:[re]?(?:ax|bx|cx|dx|si|di|sp|bp)|[abcd][lh]|(?:si|di|sp|bp)l|r(?:8|9|1[0-5])[dwb]?|[xy]?mm\d+|float_\d|[fg]s)(?:_\d+)?$/;
+const REGISTER = /^(?:[re]?(?:ax|bx|cx|dx|si|di|sp|bp)|[abcd][lh]|(?:si|di|sp|bp)l|r(?:8|9|1[0-5])[dwb]?|[xy]?mm\d+|float_\d|[fg]s|[xwqdsvhb](?:[12]?\d|3[01])|lr)(?:_\d+)?$/;
 
 /** O(n) steps for n letters. */
 export function colourWords(line: string): [WordKind, string][] {

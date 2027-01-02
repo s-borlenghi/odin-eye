@@ -1,5 +1,5 @@
 use super::*;
-use crate::analysis::testing::code_file;
+use crate::analysis::testing::{arm_file, code_file};
 use crate::elf::testing::small_elf;
 
 const START: u64 = 0x1100;
@@ -392,4 +392,11 @@ fn damaged_programs_for_linux_do_no_harm() {
             }
         }
     }
+}
+
+#[test]
+fn code_for_arm_is_refused() {
+    let file = arm_file(&[0xD65F_03C0]);
+    let program = Program::read(file).unwrap();
+    assert!(Machine::new(&program, 0x1100, &[]).is_none());
 }

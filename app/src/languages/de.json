@@ -168,7 +168,6 @@
   "at most {count} bytes can be searched": "höchstens {count} Bytes können gesucht werden",
   "\"{word}\" is not a byte; write for example 48 8B ?? 0?": "\"{word}\" ist kein Byte; schreibe zum Beispiel 48 8B ?? 0?",
   "The file is bigger than 1 GB.": "Die Datei ist größer als 1 GB.",
-  "Only code for Intel and AMD processors can be shown.": "Nur Code für Prozessoren von Intel und AMD kann gezeigt werden.",
   "there is no PE header where the file says it is": "wo die Datei es angibt, ist kein PE-Header",
   "the file ends too early": "die Datei endet zu früh",
   "the file is bigger than 4 GB": "die Datei ist größer als 4 GB",
@@ -939,5 +938,8 @@
   "A program shows \"Your trial is over\". Where do you look to find out how it knows that?": "Ein Programm zeigt \"Your trial is over\". Wo siehst du nach, woher es das weiß?",
   "In the texts. The place that uses this message is behind a condition, and above it the program compares a date or a number. Look at where this value comes from: a file, the registry or a server.": "In den Texten. Die Stelle, die diese Meldung benutzt, steht hinter einer Bedingung, und darüber vergleicht das Programm ein Datum oder eine Zahl. Sieh nach, woher dieser Wert kommt: aus einer Datei, der Registry oder von einem Server.",
   "The lessons": "Die Lektionen",
-  "The lessons explain everything behind it, one thing at a time. You can read them before or after the practice.": "Die Lektionen erklären alles, was dahintersteckt, eins nach dem anderen. Du kannst sie vor oder nach der Übung lesen."
+  "The lessons explain everything behind it, one thing at a time. You can read them before or after the practice.": "Die Lektionen erklären alles, was dahintersteckt, eins nach dem anderen. Du kannst sie vor oder nach der Übung lesen.",
+  "Only code for Intel, AMD and 64-bit ARM processors can be shown.": "Nur Code für Prozessoren von Intel und AMD und für 64-Bit-ARM kann gezeigt werden.",
+  "The emulator only knows the processors of Intel and AMD.": "Der Emulator kennt nur die Prozessoren von Intel und AMD.",
+  "Programs for ARM processors have other names for all this. The registers are x0 to x30, and w0 is the lower half of x0. The first eight arguments are in x0 to x7, and the result is in x0. ldr reads from memory, str writes to it, bl calls a function and ret goes back. The Rust view looks nearly the same for all processors.": "Programme für ARM-Prozessoren haben andere Namen für all das. Die Register heißen x0 bis x30, und w0 ist die untere Hälfte von x0. Die ersten acht Argumente stehen in x0 bis x7, und das Ergebnis steht in x0. ldr liest aus dem Speicher, str schreibt hinein, bl ruft eine Funktion auf und ret geht zurück. Die Rust-Ansicht sieht für alle Prozessoren fast gleich aus."
 }

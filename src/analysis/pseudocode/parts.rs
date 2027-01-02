@@ -8,8 +8,8 @@ use super::flow::Flow;
 use super::lift::Action;
 use super::value::*;
 
-/// One bit for each byte of each of the 16 registers.
-type Bytes = [u8; 16];
+/// One bit for each byte of each register.
+type Bytes = [u8; XMM0 as usize];
 
 const WHOLE: u8 = 0xFF;
 
@@ -106,7 +106,7 @@ impl Flow<'_> {
             }
             let mut steps = std::mem::take(&mut self.blocks[block].steps);
             for step in steps.iter_mut().rev() {
-                if let Action::Set(Variable::Register(place @ 0..16), value) = &mut step.action
+                if let Action::Set(Variable::Register(place @ 0..XMM0), value) = &mut step.action
                     && let Value::Insert {
                         shift: 0,
                         size,
@@ -126,7 +126,7 @@ impl Flow<'_> {
     /// From what is needed after an action to what is needed before it.
     fn needed_before(&self, action: &Action, needed: &mut Bytes) {
         match action {
-            Action::Set(Variable::Register(place @ 0..16), value) => {
+            Action::Set(Variable::Register(place @ 0..XMM0), value) => {
                 let bytes = std::mem::take(&mut needed[usize::from(*place)]);
                 need(value, bytes, needed);
             }
@@ -136,7 +136,7 @@ impl Flow<'_> {
             }
             action => {
                 let read = self.used_by(action, 0, true);
-                let kept = self.used_by(action, u64::MAX, true);
+                let kept = self.used_by(action, Places::MAX, true);
                 for (place, bytes) in needed.iter_mut().enumerate() {
                     if read >> place & 1 == 1 {
                         *bytes = WHOLE;

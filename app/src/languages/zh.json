@@ -168,7 +168,6 @@
   "at most {count} bytes can be searched": "最多可以搜索 {count} 个字节",
   "\"{word}\" is not a byte; write for example 48 8B ?? 0?": "“{word}”不是字节；请这样写：48 8B ?? 0?",
   "The file is bigger than 1 GB.": "文件大于 1 GB。",
-  "Only code for Intel and AMD processors can be shown.": "只能显示 Intel 和 AMD 处理器的代码。",
   "there is no PE header where the file says it is": "文件所指的位置没有 PE 头",
   "the file ends too early": "文件过早结束",
   "the file is bigger than 4 GB": "文件大于 4 GB",
@@ -942,5 +941,8 @@
   "A program shows \"Your trial is over\". Where do you look to find out how it knows that?": "一个程序显示 \"Your trial is over\"。你会看哪里来弄清它是怎么知道的？",
   "In the texts. The place that uses this message is behind a condition, and above it the program compares a date or a number. Look at where this value comes from: a file, the registry or a server.": "在文本中。使用这条消息的位置在一个条件之后，在它上方程序会比较日期或数字。看看这个值来自哪里：文件、注册表还是服务器。",
   "The lessons": "课程",
-  "The lessons explain everything behind it, one thing at a time. You can read them before or after the practice.": "课程逐一讲解背后的知识。你可以在练习之前或之后阅读。"
+  "The lessons explain everything behind it, one thing at a time. You can read them before or after the practice.": "课程逐一讲解背后的知识。你可以在练习之前或之后阅读。",
+  "Only code for Intel, AMD and 64-bit ARM processors can be shown.": "只能显示 Intel、AMD 和 64 位 ARM 处理器的代码。",
+  "The emulator only knows the processors of Intel and AMD.": "模拟器只支持 Intel 和 AMD 的处理器。",
+  "Programs for ARM processors have other names for all this. The registers are x0 to x30, and w0 is the lower half of x0. The first eight arguments are in x0 to x7, and the result is in x0. ldr reads from memory, str writes to it, bl calls a function and ret goes back. The Rust view looks nearly the same for all processors.": "ARM 处理器的程序对这些有另外的名称。寄存器是 x0 到 x30，w0 是 x0 的低半部分。前八个参数在 x0 到 x7 中，结果在 x0 中。ldr 从内存读取，str 写入内存，bl 调用函数，ret 返回。Rust 视图对所有处理器几乎都一样。"
 }

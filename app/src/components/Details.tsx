@@ -10,8 +10,8 @@ type Props = {
   subject: { address: number; name: string };
   onRename(): void;
   onCopy(): void;
-  /** Opens the function in the emulator. */
-  onCalculate(): void;
+  /** Opens the function in the emulator, if that knows the processor. */
+  onCalculate?(): void;
   /** What the chosen line does, where that is known. */
   help?: ReactNode;
 };
@@ -37,7 +37,7 @@ export function Details({ code, subject, onRename, onCopy, onCalculate, help }: 
         <div className="buttons">
           <button data-tour="rename" onClick={onRename}>{t('Rename')}</button>
           <button title={t('Shift and the arrow keys, or Shift and a click, choose several lines.')} onClick={onCopy}>{t('Copy for an AI')}</button>
-          <button data-tour="calculate" title={t('Calculates the function step by step with values that you choose.')} onClick={onCalculate}>{t('Calculate')}</button>
+          {onCalculate && <button data-tour="calculate" title={t('Calculates the function step by step with values that you choose.')} onClick={onCalculate}>{t('Calculate')}</button>}
         </div>
       </section>
       {help}

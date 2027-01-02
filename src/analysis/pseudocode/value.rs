@@ -3,7 +3,8 @@
 //! Every value is a number without a sign that fits into its size. The functions here make new
 //! values in their simplest form, so a value that is put into another one is made simpler too.
 
-/// The places of some registers. The order is the one of the processor.
+/// The places of some registers. The order is the one of Intel processors, which have 16 of them.
+/// Those for ARM have 31, and they share the places with a meaning: see `arm_place`.
 pub const RAX: u8 = 0;
 pub const RCX: u8 = 1;
 pub const RDX: u8 = 2;
@@ -11,20 +12,34 @@ pub const RSP: u8 = 4;
 pub const RBP: u8 = 5;
 pub const RSI: u8 = 6;
 pub const RDI: u8 = 7;
-/// The first of the 16 registers for large values, such as `xmm0`.
-pub const XMM0: u8 = 16;
-pub const FS: u8 = 32;
-pub const GS: u8 = 33;
+/// The first of the registers for large values, such as `xmm0`, or `v0` on ARM.
+pub const XMM0: u8 = 32;
+pub const FS: u8 = 64;
+pub const GS: u8 = 65;
 /// The first of the 8 places for the older decimal numbers. `float_1` lies at the bottom.
-pub const FLOAT: u8 = 34;
+pub const FLOAT: u8 = 66;
 /// Only used to exchange two of them.
-pub const SPARE: u8 = 42;
+pub const SPARE: u8 = 74;
 /// The first of the 8 older registers for several numbers, such as `mm0`.
-pub const MM0: u8 = 43;
+pub const MM0: u8 = 75;
 /// The answer of a comparison of older decimal numbers.
-pub const FLOAT_FLAGS: u8 = 51;
+pub const FLOAT_FLAGS: u8 = 83;
 /// So many places there are.
-pub const PLACES: u8 = 52;
+pub const PLACES: u8 = 84;
+
+/// Some of these places, one bit for each.
+pub type Places = u128;
+
+/// The place of `x0` to `x30`. The first one also holds the result of a function, as `rax` does.
+/// `x29` points to the variables, as `rbp` does, and place 4 is for the stack pointer.
+pub fn arm_place(number: u8) -> u8 {
+    match number {
+        4 => 31,
+        5 => 29,
+        29 => RBP,
+        number => number,
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Variable {
@@ -63,6 +78,9 @@ pub enum Operation {
     SignedLessEqual,
     SignedGreater,
     SignedGreaterEqual,
+    /// The result does not fit into a number with a sign.
+    AddOverflows,
+    SubtractOverflows,
     // The values are the bits of an `f32` or `f64`. These keep the order of both sides and are
     // never calculated in advance, because every rounding counts.
     DecimalAdd,
@@ -131,7 +149,12 @@ impl Operation {
         self.opposite().is_some()
             || matches!(
                 self,
-                Op::DecimalLess | Op::DecimalGreater | Op::DecimalGreaterEqual | Op::DecimalNone
+                Op::AddOverflows
+                    | Op::SubtractOverflows
+                    | Op::DecimalLess
+                    | Op::DecimalGreater
+                    | Op::DecimalGreaterEqual
+                    | Op::DecimalNone
             )
     }
 
@@ -268,6 +291,14 @@ impl Operation {
             Op::SignedLessEqual => (x <= y).into(),
             Op::SignedGreater => (x > y).into(),
             Op::SignedGreaterEqual => (x >= y).into(),
+            Op::AddOverflows => {
+                let sum = i128::from(x) + i128::from(y);
+                (sum != signed(size, sum as u64).into()).into()
+            }
+            Op::SubtractOverflows => {
+                let rest = i128::from(x) - i128::from(y);
+                (rest != signed(size, rest as u64).into()).into()
+            }
             _ => self.calculate_decimal(size, a, b),
         };
         result & mask(size)
@@ -722,6 +753,12 @@ mod tests {
             number(0x2000_0001)
         );
         assert_eq!(pair(Op::RotateLeft, 1, number(0x81), number(1)), number(3));
+        let overflows = |operation, a, b| pair(operation, 1, number(a), number(b));
+        assert_eq!(overflows(Op::AddOverflows, 0x7F, 1), number(1));
+        assert_eq!(overflows(Op::AddOverflows, 0xFF, 1), number(0));
+        assert_eq!(overflows(Op::SubtractOverflows, 0x80, 1), number(1));
+        assert_eq!(overflows(Op::SubtractOverflows, 0, 0x80), number(1));
+        assert_eq!(overflows(Op::SubtractOverflows, 0, 1), number(0));
         assert_eq!(extend(1, 4, number(0x80)), number(0xFFFF_FF80));
         assert_eq!(insert(8, 1, number(0x1234), number(0xFF)), number(0xFF34));
     }

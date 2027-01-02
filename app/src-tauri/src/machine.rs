@@ -120,6 +120,9 @@ pub fn start(
     });
     let values = read.collect::<Result<Vec<_>, _>>()?;
     let program = &session.program;
+    if program.has_arm_code() {
+        return Err("The emulator only knows the processors of Intel and AMD.".to_string());
+    }
     let function = program.code.function_at(address);
     let start = function.map_or(address, |function| function.start);
     let machine = Machine::new(program, start, &values);

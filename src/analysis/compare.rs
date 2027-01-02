@@ -10,11 +10,11 @@
 use std::cell::Cell;
 use std::collections::{BTreeSet, HashMap};
 
-use iced_x86::{Decoder, DecoderOptions, FlowControl, Instruction};
+use iced_x86::{Decoder, DecoderOptions, FlowControl};
 
 use super::difference::align;
 use super::listing::instruction_at;
-use super::{Program, Reference, ReferenceKind};
+use super::{Function, Program, Reference, ReferenceKind, arm};
 use crate::pe::{Function as Import, Kind};
 
 /// Functions that are called by a pair, or stand between two, must be alike by this much percent.
@@ -139,9 +139,9 @@ impl<'a> Side<'a> {
     fn body(&self, place: usize) -> Body {
         let mut code = FIRST_HASH;
         let mut kinds = vec![0];
-        each_instruction(self.program, place, |_, hash, instruction| {
+        each_instruction(self.program, place, |_, hash, kind| {
             code = mix(code, hash);
-            kinds.push(instruction.code() as u32);
+            kinds.push(kind);
         });
         kinds.push(0);
         let mut steps: Vec<u32> = kinds.windows(2).map(|two| two[0] << 16 | two[1]).collect();
@@ -215,9 +215,13 @@ pub(super) fn image(program: &Program) -> std::ops::Range<u64> {
 }
 
 /// Calls `tell` with the address of each instruction of a function, a number made from its bytes
-/// without the addresses in them, and the instruction. Data between them is left out.
-fn each_instruction(program: &Program, place: usize, mut tell: impl FnMut(u32, u64, &Instruction)) {
+/// without the addresses in them, and a number of 16 bits for the kind of instruction. Data between
+/// them is left out.
+fn each_instruction(program: &Program, place: usize, mut tell: impl FnMut(u32, u64, u32)) {
     let function = program.code.functions[place];
+    if program.has_arm_code() {
+        return each_arm_instruction(program, function, tell);
+    }
     let Some(position) = program.layout.position_of(function.start) else {
         return;
     };
@@ -288,8 +292,32 @@ fn each_instruction(program: &Program, place: usize, mut tell: impl FnMut(u32, u
         for (&byte, is_out) in bytes.iter().zip(left_out) {
             hash = mix(hash, if is_out { 0x100 } else { byte.into() });
         }
-        tell(address, hash, &instruction);
+        tell(address, hash, instruction.code() as u32);
         at += size;
+    }
+}
+
+/// The same for ARM, where an instruction only has a part of an address.
+fn each_arm_instruction(
+    program: &Program,
+    function: Function,
+    mut tell: impl FnMut(u32, u64, u32),
+) {
+    let references = program.code.references_from(function.start, function.end);
+    let mut leaves = references
+        .iter()
+        .filter(|reference| !(function.start..function.end).contains(&reference.to))
+        .map(|reference| reference.from)
+        .peekable();
+    let start = function.start.next_multiple_of(arm::SIZE);
+    for address in (start..function.end).step_by(arm::SIZE as usize) {
+        let Some(word) = arm::word_at(program, address) else {
+            continue;
+        };
+        while leaves.next_if(|&from| from < address).is_some() {}
+        let leaves = leaves.peek() == Some(&address);
+        let hash = mix(FIRST_HASH, arm::without_address(word, leaves).into());
+        tell(address, hash, word >> 21);
     }
 }
 
@@ -570,8 +598,10 @@ impl Matcher<'_> {
         // A number that the program only reads, for example the 3.14 of a calculation.
         let constant = |side: &Side<'_>, reference: &Reference| {
             let program = side.program;
-            let instruction = instruction_at(program, reference.from)?;
-            let size = instruction.memory_size().size() as u32;
+            let size = match instruction_at(program, reference.from) {
+                Some(instruction) => instruction.memory_size().size() as u32,
+                None => arm::bytes_read(arm::word_at(program, reference.from)?)?,
+            };
             let constant = program
                 .layout
                 .constant(&program.bytes, reference.to, size)?;
@@ -770,7 +800,7 @@ fn same_instructions(old: &Program, new: &Program, pair: Pair) -> HashMap<u32, u
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::analysis::code::testing::code_file;
+    use crate::analysis::code::testing::{arm_file, code_file};
     use crate::analysis::{Change, show_difference};
 
     /// A program whose start calls each of these functions. They stand at 0x1130, 0x1150, ...
@@ -886,5 +916,46 @@ mod tests {
         let old = Program::read(code_file(Kind::Bits32, &[0xC3])).unwrap();
         let new = Program::read(code_file(Kind::Bits64, &[0xC3])).unwrap();
         assert!(compare(&old, &new).is_err());
+    }
+
+    /// Two small functions behind the start. `first` stands before them.
+    fn arm_program(first: &[u32], number: u32) -> Program {
+        let long = 6 + first.len() as u32;
+        let mut code = vec![
+            0x9400_0000 | (4 + first.len() as u32), // bl to the one that changes
+            0x9400_0000 | (long + 3),               // bl to the other one
+            0xD65F_03C0,                            // ret
+            0xD503_201F,                            // nop
+        ];
+        code.extend(first);
+        code.extend([
+            0x1B01_7C08,                // mul w8, w0, w1
+            0x1100_0108 | number << 10, // add w8, w8, number
+            0x4A01_0108,                // eor w8, w8, w1
+            0x4B00_0100,                // sub w0, w8, w0
+            0xD65F_03C0,                // ret
+            0xD503_201F,                // nop
+            0xF940_0008,                // ldr x8, [x0]
+            0xF900_0028,                // str x8, [x1]
+            0x9000_0000,                // adrp x0, the page of this program
+            0x9107_C000,                // add x0, x0, 0x1F0
+            0xF940_0408,                // ldr x8, [x0, 8]
+            0xF900_0428,                // str x8, [x1, 8]
+            0xD65F_03C0,                // ret
+        ]);
+        Program::read(arm_file(&code)).unwrap()
+    }
+
+    #[test]
+    fn versions_for_arm_are_compared() {
+        let old = arm_program(&[], 5);
+        let new = arm_program(&[0xD503_201F; 4], 6);
+        let found = compare(&old, &new).unwrap();
+        assert!(found.added.is_empty() && found.removed.is_empty());
+        let changed = found.pair_of_old(0x1110).unwrap();
+        assert_eq!(changed.new, 0x1120);
+        assert!((50..100).contains(&changed.likeness), "{changed:?}");
+        let same = found.pair_of_old(0x1128).unwrap();
+        assert_eq!((same.new, same.likeness), (0x1138, 100));
     }
 }

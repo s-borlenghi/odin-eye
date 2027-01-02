@@ -20,7 +20,7 @@ pub const SAVED: [u8; 4] = [3, RBP, 6, 7];
 /// Longer calculations are not put into others.
 const LONGEST_VALUE: usize = 24;
 
-pub const fn bits(places: &[u8]) -> u64 {
+pub const fn bits(places: &[u8]) -> Places {
     let mut bits = 0;
     let mut place = 0;
     while place < places.len() {
@@ -31,24 +31,25 @@ pub const fn bits(places: &[u8]) -> u64 {
 }
 
 /// Everything that another function could look at. The older decimal numbers are followed exactly.
-const ALL: u64 = (1 << FLOAT) - 1;
+const ALL: Places = (1 << FLOAT) - 1;
 
 pub struct Flow<'a> {
     pub blocks: Vec<Block>,
     pub ways: &'a [Ways],
     pub order: &'a [usize],
     pub is_64_bit: bool,
+    pub is_arm: bool,
     pub rules: &'static Rules,
     /// Where something is pushed that is shown as an argument, but stays on the stack.
     pub shown: HashSet<u32>,
     /// The result of the function is a decimal number, which is shown at `return`.
     pub gives_decimal: bool,
     /// Saved registers that are left out although something could still read their places.
-    pub unsure: u64,
+    pub unsure: Places,
 }
 
 /// What is known about registers: only numbers and addresses on the stack.
-pub type Known = [Option<Value>; 16];
+pub type Known = [Option<Value>; XMM0 as usize];
 
 impl Flow<'_> {
     pub fn simplify(&mut self) {
@@ -181,14 +182,14 @@ impl Flow<'_> {
     }
 
     /// The registers that hold something at the start: the arguments of the function.
-    pub fn used_at_start(&self) -> u64 {
+    pub fn used_at_start(&self) -> Places {
         let live = self.find_used(false);
         let first = self.order.first();
         first.map_or(0, |&block| self.used_before(block, live[block], false))
     }
 
     /// The registers whose values are needed at the start of each block.
-    pub fn needed_at_start(&self) -> Vec<u64> {
+    pub fn needed_at_start(&self) -> Vec<Places> {
         let at_end = self.find_used(false);
         let blocks = at_end.iter().enumerate();
         blocks
@@ -202,7 +203,7 @@ impl Flow<'_> {
         let count = self.blocks.len();
         let all = self.rules.arguments;
         // Written since the last call, and holding anything that a function can use.
-        let mut at_end = vec![(0_u64, 0_u64); count];
+        let mut at_end = vec![(0_u128, 0_u128); count];
         let mut has_changed = true;
         while has_changed {
             has_changed = false;
@@ -250,7 +251,7 @@ impl Flow<'_> {
     }
 
     /// Which registers a call may change.
-    pub fn changed(&self, keeps_all: bool) -> u64 {
+    pub fn changed(&self, keeps_all: bool) -> Places {
         if keeps_all { 0 } else { self.rules.changed }
     }
 
@@ -297,7 +298,7 @@ impl Flow<'_> {
     }
 
     pub fn follow_known(&self, known: &mut Known, action: &Action) {
-        let mut forget = |places: u64| {
+        let mut forget = |places: Places| {
             for (place, value) in known.iter_mut().enumerate() {
                 if places >> place & 1 == 1 {
                     *value = None;
@@ -318,7 +319,7 @@ impl Flow<'_> {
             } => {
                 let (top, size) = (known[RSP as usize].clone(), known[RAX as usize].clone());
                 let (top, base) = after_call(*stack, top, size);
-                let mut forget = |places: u64| {
+                let mut forget = |places: Places| {
                     for (place, value) in known.iter_mut().enumerate() {
                         if places >> place & 1 == 1 {
                             *value = None;
@@ -349,9 +350,9 @@ impl Flow<'_> {
 
     /// The registers whose values are still needed at the end of each block. `is_careful`: calls
     /// may use arguments that are not known.
-    pub fn find_used(&self, is_careful: bool) -> Vec<u64> {
-        let mut at_start = vec![0_u64; self.blocks.len()];
-        let mut at_end = vec![0_u64; self.blocks.len()];
+    pub fn find_used(&self, is_careful: bool) -> Vec<Places> {
+        let mut at_start = vec![0_u128; self.blocks.len()];
+        let mut at_end = vec![0_u128; self.blocks.len()];
         let mut has_changed = true;
         while has_changed {
             has_changed = false;
@@ -367,7 +368,7 @@ impl Flow<'_> {
         at_end
     }
 
-    fn used_before(&self, block: usize, mut used: u64, is_careful: bool) -> u64 {
+    fn used_before(&self, block: usize, mut used: Places, is_careful: bool) -> Places {
         used |= self.blocks[block].question.as_ref().map_or(0, registers_in);
         for step in self.blocks[block].steps.iter().rev() {
             used = self.used_by(&step.action, used, is_careful);
@@ -376,7 +377,7 @@ impl Flow<'_> {
     }
 
     /// The registers that are needed before an action, if `used` are needed after it.
-    pub fn used_by(&self, action: &Action, used: u64, is_careful: bool) -> u64 {
+    pub fn used_by(&self, action: &Action, used: Places, is_careful: bool) -> Places {
         let unknown = if is_careful { self.rules.given } else { 0 };
         match action {
             Action::Set(Variable::Register(place), value) => {
@@ -402,9 +403,9 @@ impl Flow<'_> {
                 let shown = arguments
                     .iter()
                     .fold(0, |sum, value| sum | registers_in(value));
-                // The helpers that take a part of the stack get its size in `rax`.
+                // The helpers that take a part of the stack get its size in a register.
                 let is_helper = *keeps_all || *stack == Stack::Takes;
-                let helper = if is_helper { 1 << RAX } else { 0 };
+                let helper = if is_helper { 1 << self.rules.taken } else { 0 };
                 used | shown | unknown | helper | registers_of(target)
             }
             Action::Push(value) => used | registers_in(value) | 1 << RSP,
@@ -544,9 +545,9 @@ impl Flow<'_> {
     }
 
     /// The registers that were written on any way to the start of each block.
-    pub fn find_written(&self, before: &[Vec<usize>]) -> Vec<u64> {
-        let mut at_start = vec![0_u64; self.blocks.len()];
-        let mut at_end = vec![0_u64; self.blocks.len()];
+    pub fn find_written(&self, before: &[Vec<usize>]) -> Vec<Places> {
+        let mut at_start = vec![0_u128; self.blocks.len()];
+        let mut at_end = vec![0_u128; self.blocks.len()];
         let mut has_changed = true;
         while has_changed {
             has_changed = false;
@@ -860,15 +861,15 @@ impl Flow<'_> {
     }
 
     /// For each step: it sets a variable that only one later step in this block uses.
-    fn find_single_uses(&self, block: usize, at_end: u64) -> Vec<bool> {
+    fn find_single_uses(&self, block: usize, at_end: Places) -> Vec<bool> {
         let block = &self.blocks[block];
         // More than one use, or one that cannot be replaced, counts as many.
         const MANY: u32 = 2;
-        let mut uses = [0_u32; 64];
+        let mut uses = [0_u32; PLACES as usize];
         for (place, uses) in uses.iter_mut().enumerate() {
             *uses = if at_end >> place & 1 == 1 { MANY } else { 0 };
         }
-        let count = |uses: &mut [u32; 64], value: &Value| {
+        let count = |uses: &mut [u32; PLACES as usize], value: &Value| {
             value.each(&mut |part| {
                 if let Value::Variable(Variable::Register(place)) = part {
                     uses[*place as usize] += 1;
@@ -1034,10 +1035,12 @@ impl Flow<'_> {
             match &step.action {
                 Action::Write {
                     place: Value::Stack(slot),
-                    value: Value::Variable(Variable::Register(register)),
+                    value,
                     ..
-                } if changed >> register & 1 == 0 => {
-                    let is_argument = self.rules.arguments.contains(register)
+                } if let Some(register) = saved_register(value)
+                    && changed >> register & 1 == 0 =>
+                {
+                    let is_argument = self.rules.arguments.contains(&register)
                         && (8..self.rules.first_on_stack).contains(slot);
                     if is_argument || self.changed(false) >> register & 1 == 0 {
                         saved.push((place, *slot));
@@ -1114,8 +1117,20 @@ impl Flow<'_> {
     }
 }
 
+/// The register that a value is. Functions for ARM only save the lower half of the large ones.
+fn saved_register(value: &Value) -> Option<u8> {
+    match value {
+        Value::Variable(Variable::Register(place)) => Some(*place),
+        Value::Cut { size: 8, value } => match **value {
+            Value::Variable(Variable::Register(place)) => Some(place),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 /// The registers that an action puts something into. Calls keep those that are of interest here.
-pub fn written_by(action: &Action) -> u64 {
+pub fn written_by(action: &Action) -> Places {
     match action {
         Action::Set(Variable::Register(place), _) | Action::Pop(place) => 1 << place,
         Action::Do { result, .. } | Action::Say { result, .. } => {
@@ -1143,7 +1158,7 @@ struct Mover<'a> {
     /// The steps whose values are shown as arguments.
     shown: Vec<usize>,
     /// The registers that were only saved and fetched again.
-    left_out: u64,
+    left_out: Places,
 }
 
 impl Mover<'_> {
@@ -1204,7 +1219,7 @@ impl Mover<'_> {
         self.given.retain(|(_, _, value)| !is_wrong(value));
     }
 
-    fn forget_registers(&mut self, places: u64) {
+    fn forget_registers(&mut self, places: Places) {
         self.forget(|value| registers_in(value) & places != 0, &[]);
         self.values.retain(|(variable, _)| {
             !matches!(variable, Variable::Register(place) if places >> place & 1 == 1)
@@ -1395,7 +1410,7 @@ fn may_share(part: &Value, size: u8, place: &Value) -> bool {
     distance < size.into() && distance > -i64::from(*other_size)
 }
 
-pub fn registers_in(value: &Value) -> u64 {
+pub fn registers_in(value: &Value) -> Places {
     let mut registers = 0;
     value.each(&mut |part| {
         if let Value::Variable(Variable::Register(place)) = part {
@@ -1405,7 +1420,7 @@ pub fn registers_in(value: &Value) -> u64 {
     registers
 }
 
-fn registers_of(target: &Target) -> u64 {
+fn registers_of(target: &Target) -> Places {
     match target {
         Target::Place(_) => 0,
         Target::Value(value) => registers_in(value),

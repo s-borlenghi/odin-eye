@@ -9,7 +9,7 @@ use super::structure::{Ways, reached};
 use super::value::*;
 use super::variables::{QUESTION, Variables};
 use super::*;
-use crate::analysis::code::testing::code_file;
+use crate::analysis::code::testing::{arm_file, code_file};
 use crate::elf::testing::small_elf;
 use crate::pe::{Format, Kind};
 
@@ -203,12 +203,12 @@ fn any_code_can_be_written() {
 
 /// A processor for calculations, with invented memory.
 struct Machine {
-    registers: [u128; 64],
+    registers: [u128; PLACES as usize],
     flags: HashMap<u32, u128>,
     memory: HashMap<u64, u8>,
     calls: u64,
     /// The registers that a call may change.
-    changed: u64,
+    changed: Places,
     /// Takes the arguments of 32-bit calls from the stack, as the processor does.
     sees_stack: bool,
     /// Where the saved registers stand that are left out on purpose.
@@ -233,7 +233,7 @@ fn mix(number: u64) -> u64 {
 
 impl Machine {
     fn new(seed: u64) -> Self {
-        let mut registers = [0; 64];
+        let mut registers = [0; PLACES as usize];
         for (place, value) in registers.iter_mut().enumerate() {
             // Small numbers, so that addresses meet and questions have both answers.
             let number = mix(seed + place as u64 * 77);
@@ -353,8 +353,8 @@ impl Machine {
     }
 
     /// Changes registers like a function would that is not known.
-    fn disturb(&mut self, places: u64, seed: u64) {
-        for place in (0..64).filter(|place| places >> place & 1 == 1) {
+    fn disturb(&mut self, places: Places, seed: u64) {
+        for place in (0..PLACES as usize).filter(|place| places >> place & 1 == 1) {
             self.registers[place] = u128::from(mix(seed + place as u64) % 50);
         }
     }
@@ -418,7 +418,7 @@ impl Machine {
                             self.seen.push((address, values));
                             self.calls += 1;
                             // eax, ecx, edx, xmm0 to xmm7, mm0 to mm7
-                            self.disturb(0xFF_0007 | 0xFF << MM0, self.calls * 1000);
+                            self.disturb(0x07 | 0xFF << XMM0 | 0xFF << MM0, self.calls * 1000);
                             self.registers[RSP as usize] += u128::from(*size);
                             self.lose_below_top(top);
                             self.fill_variables(Some(key));
@@ -451,7 +451,7 @@ impl Machine {
                         changes_memory,
                         ..
                     } => {
-                        let read = (0..34).filter(|place| reads >> place & 1 == 1);
+                        let read = (0..FLOAT as usize).filter(|place| reads >> place & 1 == 1);
                         let values = read.map(|place| self.registers[place]).collect();
                         self.seen.push((address, values));
                         self.calls += u64::from(*changes_memory);
@@ -751,7 +751,6 @@ fn describe(program: &Program, listing: &crate::analysis::Listing) -> String {
     instructions.chain(lines).collect::<Vec<_>>().join("\n")
 }
 
-/// The shorter steps must do the same as the ones that come straight from the instructions.
 /// What is no decimal number has many forms. Processors change one bit of some of them when they
 /// calculate with them, so this bit does not count.
 fn quiet(value: u128) -> u128 {
@@ -761,10 +760,91 @@ fn quiet(value: u128) -> u128 {
     }
 }
 
+/// What was compared.
+#[derive(Default)]
+struct Sums {
+    /// What can be seen from outside.
+    events: usize,
+    /// Steps before and after they were made shorter.
+    before: usize,
+    after: usize,
+    excused: usize,
+}
+
+/// The shorter steps must do the same as the ones that come straight from the instructions. Runs
+/// the first function of a program with several values.
+fn compare_steps(program: &Program, round: u64, sums: &mut Sums) {
+    let listing = list_function(program, program.code.functions[0]);
+    let blocks = lift(program, &listing, &|address| {
+        count_stack_arguments(program, address)
+    });
+    let ways: Vec<Ways> = listing
+        .blocks
+        .iter()
+        .map(|block| block.ways.iter().map(|way| way.to).collect())
+        .collect();
+    let order = reached(&ways);
+    let mut flow = Flow {
+        blocks: blocks.clone(),
+        ways: &ways,
+        order: &order,
+        is_64_bit: true,
+        is_arm: program.has_arm_code(),
+        rules: rules_for(program),
+        shown: HashSet::new(),
+        gives_decimal: false,
+        unsure: 0,
+    };
+    flow.simplify();
+    let count = |blocks: &[Block]| order.iter().map(|&b| blocks[b].steps.len()).sum::<usize>();
+    sums.before += count(&blocks);
+    sums.after += count(&flow.blocks);
+
+    for seed in 0..6 {
+        let mut plain = Machine::new(round * 100 + seed);
+        let mut short = Machine::new(round * 100 + seed);
+        plain.changed = rules_for(program).changed;
+        short.changed = plain.changed;
+        plain.run(&blocks, &ways);
+        // Saved registers are left out on purpose, and arguments are only guessed later.
+        let kept: Vec<u32> = flow
+            .blocks
+            .iter()
+            .flat_map(|b| &b.steps)
+            .map(|s| s.address)
+            .collect();
+        let is_kept = |seen: &&(u32, Vec<u128>)| kept.contains(&seen.0);
+        let (plain, hidden): (Vec<_>, Vec<_>) = plain.seen.iter().partition(is_kept);
+        let places = hidden.iter().map(|seen| seen.1[0] as u64);
+        short.hidden = places.flat_map(|place| place..place + 8).collect();
+        short.variables = Some(Variables::find(&flow));
+        short.run(&flow.blocks, &ways);
+        // A real program does not go from one variable to a saved register.
+        if short.found_hidden.get() {
+            sums.excused += 1;
+            continue;
+        }
+        assert_eq!(plain.len(), short.seen.len());
+        for (plain, short) in plain.iter().zip(&short.seen) {
+            assert_eq!(plain.0, short.0);
+            let (long, short) = (&plain.1, &short.1);
+            let long_end = long.iter().rev().map(|&value| quiet(value));
+            let mut is_same = short.iter().rev().map(|&value| quiet(value)).zip(long_end);
+            assert!(
+                short.len() >= long.len() && is_same.all(|(a, b)| a == b),
+                "round {round}, {:#x}: {long:?} {short:?}\n{}",
+                plain.0,
+                describe(program, &listing)
+            );
+        }
+        sums.events += plain.len();
+    }
+}
+
 #[test]
 fn simple_code_does_the_same_as_before() {
     let mut numbers = Numbers(13);
-    let (mut events, mut before, mut after, mut excused) = (0, 0, 0, 0);
+    let mut sums = Sums::default();
     for round in 0..4_500 {
         let code = code_file(Kind::Bits64, &invent_code(&mut numbers));
         let mut program = Program::read(code).unwrap();
@@ -772,74 +852,187 @@ fn simple_code_does_the_same_as_before() {
         if round % 3 == 2 {
             program.header.format = Format::Linux;
         }
-        let listing = list_function(&program, program.code.functions[0]);
-        let blocks = lift(&program, &listing, &|address| {
-            count_stack_arguments(&program, address)
-        });
-        let ways: Vec<Ways> = listing
-            .blocks
-            .iter()
-            .map(|block| block.ways.iter().map(|way| way.to).collect())
-            .collect();
-        let order = reached(&ways);
-        let mut flow = Flow {
-            blocks: blocks.clone(),
-            ways: &ways,
-            order: &order,
-            is_64_bit: true,
-            rules: rules_for(&program),
-            shown: HashSet::new(),
-            gives_decimal: false,
-            unsure: 0,
-        };
-        flow.simplify();
-        let count = |blocks: &[Block]| order.iter().map(|&b| blocks[b].steps.len()).sum::<usize>();
-        before += count(&blocks);
-        after += count(&flow.blocks);
-
-        for seed in 0..6 {
-            let mut plain = Machine::new(round * 100 + seed);
-            let mut short = Machine::new(round * 100 + seed);
-            plain.changed = rules_for(&program).changed;
-            short.changed = plain.changed;
-            plain.run(&blocks, &ways);
-            // Saved registers are left out on purpose, and arguments are only guessed later.
-            let kept: Vec<u32> = flow
-                .blocks
-                .iter()
-                .flat_map(|b| &b.steps)
-                .map(|s| s.address)
-                .collect();
-            let is_kept = |seen: &&(u32, Vec<u128>)| kept.contains(&seen.0);
-            let (plain, hidden): (Vec<_>, Vec<_>) = plain.seen.iter().partition(is_kept);
-            let places = hidden.iter().map(|seen| seen.1[0] as u64);
-            short.hidden = places.flat_map(|place| place..place + 8).collect();
-            short.variables = Some(Variables::find(&flow));
-            short.run(&flow.blocks, &ways);
-            // A real program does not go from one variable to a saved register.
-            if short.found_hidden.get() {
-                excused += 1;
-                continue;
-            }
-            assert_eq!(plain.len(), short.seen.len());
-            for (plain, short) in plain.iter().zip(&short.seen) {
-                assert_eq!(plain.0, short.0);
-                let (long, short) = (&plain.1, &short.1);
-                let long_end = long.iter().rev().map(|&value| quiet(value));
-                let mut is_same = short.iter().rev().map(|&value| quiet(value)).zip(long_end);
-                assert!(
-                    short.len() >= long.len() && is_same.all(|(a, b)| a == b),
-                    "round {round}, {:#x}: {long:?} {short:?}\n{}",
-                    plain.0,
-                    describe(&program, &listing)
-                );
-            }
-            events += plain.len();
-        }
+        compare_steps(&program, round, &mut sums);
     }
+    let Sums {
+        events,
+        before,
+        after,
+        excused,
+    } = sums;
     assert!(events > 50_000, "{events}");
     assert!(after < before * 9 / 10, "{after} of {before}");
     assert!(excused < 60, "{excused}");
+}
+
+/// Instructions for ARM with invented registers: the numbers of the registers are left out here.
+fn invent_arm_code(numbers: &mut Numbers) -> Vec<u32> {
+    // Three registers at the bits 0, 5 and 16
+    const THREE: [u32; 30] = [
+        0x8B00_0000, // add x, x, x
+        0x0B00_0000, // add w, w, w
+        0xCB00_0000, // sub x, x, x
+        0x4B00_0000, // sub w, w, w
+        0xAB00_0000, // adds x, x, x
+        0x2B00_0000, // adds w, w, w
+        0xEB00_0000, // subs x, x, x
+        0x6B00_0000, // subs w, w, w
+        0x8A00_0000, // and x, x, x
+        0x2A00_0000, // orr w, w, w
+        0xCA00_0000, // eor x, x, x
+        0xEA00_0000, // ands x, x, x
+        0x0A20_0000, // bic w, w, w
+        0x8B20_C000, // add x, x, w, sxtw
+        0x0B20_1C00, // add w, w, w, uxtb 7
+        0x9B00_2800, // madd x, x, x, x10
+        0x1B00_A800, // msub w, w, w, w10
+        0x9BA0_7C00, // umull x, w, w
+        0x9B40_7C00, // smulh x, x, x
+        0x9AC0_0800, // udiv x, x, x
+        0x1AC0_0C00, // sdiv w, w, w
+        0x9AC0_2000, // lsl x, x, x
+        0x1AC0_2800, // asr w, w, w
+        0x1AC0_2C00, // ror w, w, w
+        0x9A00_0000, // adc x, x, x
+        0xBA00_0000, // adcs x, x, x
+        0xDA00_0000, // sbc x, x, x
+        0x7A00_0000, // sbcs w, w, w
+        0x93C0_1000, // extr x, x, x, 4
+        0xF820_6800, // str x, [x, x]
+    ];
+    // Two registers at the bits 0 and 5
+    const TWO: [u32; 16] = [
+        0x5AC0_1000, // clz w, w
+        0xDAC0_0C00, // rev x, x
+        0x5AC0_0000, // rbit w, w
+        0x1300_1C00, // sxtb w, w
+        0x9340_7C00, // sxtw x, w
+        0xD344_3C00, // ubfx x, x, 4, 12
+        0x331D_0800, // bfi w, w, 3, 3
+        0x9240_1C00, // and x, x, 0xff
+        0x3200_0400, // orr w, w, 3
+        0x7200_0C00, // ands w, w, 15
+        0x1E22_0000, // scvtf s, w
+        0x1E78_0000, // fcvtzs w, d
+        0x9E66_0000, // fmov x, d
+        0x1E60_C000, // fabs d, d
+        0xF840_8400, // ldr x, [x], 8
+        0x781F_EC00, // strh w, [x, -2]!
+    ];
+    // Three large registers
+    const LARGE: [u32; 7] = [
+        0x1E60_2800, // fadd d, d, d
+        0x1E20_0800, // fmul s, s, s
+        0x1E60_1800, // fdiv d, d, d
+        0x1F40_2800, // fmadd d, d, d, d10
+        0x1E20_4C00, // fcsel s, s, s, mi
+        0x1E60_0400, // fccmp d, d, 0, eq
+        0x4EA0_8400, // add v.4s, v.4s, v.4s
+    ];
+    const REGISTERS: [u32; 12] = [0, 1, 2, 3, 4, 5, 8, 9, 10, 19, 20, 31];
+    const SPARE: u32 = 11;
+    let mut code = vec![
+        0xD100_83FF, // sub sp, sp, 32
+        0xF900_03FD, // str x29, [sp]
+        0xF900_07FE, // str x30, [sp, 8]
+        0xF900_0BF4, // str x20, [sp, 16]
+        0xF900_0FF3, // str x19, [sp, 24]
+    ];
+    while code.len() < 52 {
+        let d = *numbers.pick(&REGISTERS);
+        let n = *numbers.pick(&REGISTERS[..11]);
+        let m = *numbers.pick(&REGISTERS);
+        let condition = numbers.below(14) as u32;
+        let small = numbers.below(64) as u32;
+        let size = numbers.below(4) as u32;
+        let near = 1 + numbers.below(6) as u32;
+        code.push(match numbers.below(20) {
+            0..7 => {
+                let word = *numbers.pick(&THREE);
+                // For those with `sxtw` or `uxtb`, 31 is the stack pointer. Compilers set it with care.
+                let d = if word >> 21 & 0xF9 == 0x59 {
+                    d.min(SPARE)
+                } else {
+                    d
+                };
+                word | d | n << 5 | m << 16
+            }
+            7 | 8 => numbers.pick(&TWO) | d.min(SPARE) | n << 5,
+            9 => numbers.pick(&LARGE) | (d % 4) | (n % 4) << 5 | (m % 4) << 16,
+            // add, adds, sub or subs with a number
+            10 => 0x9100_0000 | size << 29 | small << 10 | n << 5 | d.min(SPARE),
+            // ldr or str with a fixed distance
+            11 | 12 => {
+                0x3900_0000 | size << 30 | (small & 1) << 22 | (small / 8) << 10 | n << 5 | d
+            }
+            // The same with the stack
+            13 => 0xF900_03E0 | (small & 1) << 22 | (small % 4) << 10 | d,
+            // csel, csinc, csinv or csneg
+            14 => {
+                0x9A80_0000
+                    | (size & 1) << 30
+                    | (size >> 1) << 10
+                    | m << 16
+                    | condition << 12
+                    | n << 5
+                    | d
+            }
+            // ccmp with a number
+            15 => 0x7A40_0800 | (small & 31) << 16 | condition << 12 | n << 5 | (small / 4),
+            // b.cond, cbz, tbnz
+            16 => 0x5400_0000 | near << 5 | condition,
+            17 => 0xB400_0000 | (size & 1) << 24 | near << 5 | n,
+            18 => 0x3700_0000 | (small & 31) << 19 | near << 5 | n,
+            _ => 0xD63F_0000 | n << 5, // blr x
+        });
+    }
+    code.extend([
+        0xA941_4FF4, // ldp x20, x19, [sp, 16]
+        0xA8C2_7BFD, // ldp x29, x30, [sp], 32
+        0xD65F_03C0, // ret
+        0xD65F_03C0, // ret, for the last jumps
+        0xD65F_03C0,
+        0xD65F_03C0,
+        0xD65F_03C0,
+    ]);
+    code
+}
+
+#[test]
+fn simple_arm_code_does_the_same_as_before() {
+    let mut numbers = Numbers(17);
+    let mut sums = Sums::default();
+    for round in 0..1_000 {
+        let program = Program::read(arm_file(&invent_arm_code(&mut numbers))).unwrap();
+        compare_steps(&program, round, &mut sums);
+    }
+    let Sums {
+        events,
+        before,
+        after,
+        excused,
+    } = sums;
+    assert!(events > 30_000, "{events}");
+    assert!(after < before * 9 / 10, "{after} of {before}");
+    assert!(excused < 20, "{excused}");
+}
+
+#[test]
+fn any_arm_code_can_be_written() {
+    let mut numbers = Numbers(5);
+    for _ in 0..3_000 {
+        // Three of four words have the upper bits of a known instruction.
+        let words = (0..40).map(|_| {
+            let word = numbers.below(1 << 32) as u32;
+            let known = *numbers.pick(&[0x0E00_0000, 0x1E20_0000, 0x3800_0000, 0x9A00_0000, 0]);
+            word & 0xE1DF_FFFF | known
+        });
+        let words: Vec<u32> = words.collect();
+        let program = Program::read(arm_file(&words)).unwrap();
+        for &function in &program.code.functions {
+            write_rust(&program, function);
+        }
+    }
 }
 
 #[test]
@@ -1083,6 +1276,7 @@ fn simple_32_bit_code_does_the_same_as_before() {
             ways: &ways,
             order: &order,
             is_64_bit: false,
+            is_arm: false,
             rules: rules_for(&program),
             shown: HashSet::new(),
             gives_decimal: false,

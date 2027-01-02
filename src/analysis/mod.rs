@@ -3,6 +3,7 @@
 //! Everything is prepared once, in O(n) steps for a file of n bytes, plus sorting. After that each
 //! question is a binary search. All addresses are counted from the image base.
 
+mod arm;
 mod code;
 mod compare;
 mod difference;

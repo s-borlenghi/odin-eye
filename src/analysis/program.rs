@@ -10,8 +10,8 @@ use super::listing::instruction_at;
 use super::start::find_main;
 use super::texts::{MOST_TEXTS, SHORTEST_IN_LIST, Text, find_texts, text_at};
 use crate::pe::{
-    Error, Export, Format, Function, Header, Layout, Library, LoadConfig, Section, Signature,
-    ThreadData,
+    Error, Export, Format, Function, Header, Layout, Library, LoadConfig, Machine, Section,
+    Signature, ThreadData,
 };
 use crate::read_contents;
 
@@ -65,9 +65,9 @@ impl Program {
         }
         let mut contents = read_contents(&bytes)?;
         if !is_readable(&contents.header) {
-            contents
-                .problems
-                .push("Only code for Intel and AMD processors can be shown.".to_string());
+            contents.problems.push(
+                "Only code for Intel, AMD and 64-bit ARM processors can be shown.".to_string(),
+            );
         }
 
         let code = read_code(&bytes, &contents);
@@ -125,6 +125,11 @@ impl Program {
         Ok(program)
     }
 
+    /// The code is for ARM processors, not for those of Intel and AMD.
+    pub fn has_arm_code(&self) -> bool {
+        self.header.machine == Machine::Arm64
+    }
+
     /// Collects the names that the lists of the file have.
     fn find_names(&mut self) {
         let mut names = std::mem::take(&mut self.names);
@@ -171,6 +176,17 @@ impl Program {
                 names.insert(function.start, name.clone());
                 self.bridges.push(function.start);
             }
+            // On ARM the address is loaded first, so there is more than one instruction.
+            if let [first, .., last] = references
+                && self.has_arm_code()
+                && function.end - function.start <= 16
+                && references.iter().all(|reference| reference.to == first.to)
+                && last.kind == super::ReferenceKind::Jump
+                && let Some(name) = names.get(&first.to)
+            {
+                names.insert(function.start, name.clone());
+                self.bridges.push(function.start);
+            }
             // On Linux the reader has named them. They can begin with an instruction for protection.
             if let [only] = references
                 && self.header.format == Format::Linux
@@ -204,6 +220,10 @@ impl Program {
     /// Gives the functions of well-known libraries their names. What the file says counts more.
     /// Takes O(n) steps for n bytes of code.
     fn name_library_functions(&mut self) {
+        // The list only has functions for Intel and AMD.
+        if self.has_arm_code() {
+            return;
+        }
         let sections = self.sections.iter();
         let ends = sections.map(|section| section.address.saturating_add(section.memory_size));
         let base = self.header.image_base;

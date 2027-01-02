@@ -220,3 +220,21 @@ pub fn small_elf(kind: Kind, code: &[u8]) -> Vec<u8> {
     file.bytes.truncate(end);
     file.bytes
 }
+
+/// The same for ARM, where the kinds of the loader have other numbers.
+pub fn small_arm_elf(words: &[u32]) -> Vec<u8> {
+    let bytes = |words: &[u32]| -> Vec<u8> { words.iter().flat_map(|w| w.to_le_bytes()).collect() };
+    let mut file = small_elf(Kind::Bits64, &bytes(words));
+    put(&mut file, 18, &[183, 0]);
+    let stub = [
+        0x9000_0010, // adrp x16, slot
+        0xF944_0211, // ldr x17, [x16, :lo12:slot]
+        0x9120_0210, // add x16, x16, :lo12:slot
+        0xD61F_0220, // br x17
+    ];
+    put(&mut file, STUBS as usize, &bytes(&stub));
+    for (place, kind) in [(0x708, 1026_u32), (0x720, 1025), (0x738, 1027)] {
+        put(&mut file, place, &kind.to_le_bytes());
+    }
+    file
+}

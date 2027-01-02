@@ -122,6 +122,10 @@ impl<'a> Writer<'a> {
         }
     }
 
+    fn register_name(&self, place: u8, size: u8) -> String {
+        register_name(self.program.has_arm_code(), place, size)
+    }
+
     /// The word for what a register holds before the present step, or after it.
     fn variable(&self, place: u8, size: u8, is_written: bool) -> (String, u8) {
         let key = self.now.get();
@@ -140,14 +144,14 @@ impl<'a> Writer<'a> {
         is_written: bool,
     ) -> (String, u8) {
         let Some(label) = variable.and_then(|variable| self.variables.label_of(variable)) else {
-            return (register_name(place, size), WHOLE);
+            return (self.register_name(place, size), WHOLE);
         };
         let word = match &label.name {
             Some(name) => name.clone(),
             None if label.number > 1 && !label.is_fixed => {
-                format!("{}_{}", register_name(place, size), label.number)
+                format!("{}_{}", self.register_name(place, size), label.number)
             }
-            None => register_name(place, size),
+            None => self.register_name(place, size),
         };
         if !label.is_fixed {
             let mut words = self.words.borrow_mut();
@@ -161,8 +165,11 @@ impl<'a> Writer<'a> {
 
     /// The word for a part of a register that is written.
     fn written_part(&self, place: u8, shift: u8, size: u8) -> String {
-        let part = part_name(place, shift, size);
-        let whole = register_name(place, size);
+        let whole = self.register_name(place, size);
+        let part = match self.program.has_arm_code() {
+            true => whole.clone(),
+            false => part_name(place, shift, size),
+        };
         let word = self.variable(place, size, true).0;
         match word.strip_prefix(&whole) {
             Some(number) => format!("{part}{number}"),
@@ -187,7 +194,7 @@ impl<'a> Writer<'a> {
     }
 
     /// The first line, with the arguments. `used` are the registers that hold something.
-    pub fn write_head(&mut self, name: &str, used: u64) {
+    pub fn write_head(&mut self, name: &str, used: Places) {
         let word = self.program.header.kind.address_size() as u8;
         let is_used = |place: u8| used >> place & 1 == 1;
         let rules = rules_for(self.program);
@@ -660,6 +667,12 @@ impl<'a> Writer<'a> {
             }
             let level = if is_inside && is_end { LOOSE } else { UNARY };
             filled.push_str(&match (kind, value) {
+                // Half of a register with several numbers.
+                ("d", Value::Cut { size, value })
+                    if let Value::Variable(Variable::Register(place)) = **value =>
+                {
+                    self.variable(place, *size, false).0
+                }
                 ("y", Value::Variable(Variable::Register(place))) => {
                     self.variable(*place, 32, false).0
                 }
@@ -1078,6 +1091,17 @@ impl<'a> Writer<'a> {
                     self.text(b)
                 )
             }
+            Operation::AddOverflows | Operation::SubtractOverflows => {
+                let name = match operation {
+                    Operation::AddOverflows => "add",
+                    _ => "sub",
+                };
+                let a = match a {
+                    Value::Number(_) => format!("{}_i{}", self.signed(a, size, LOOSE), bits(size)),
+                    _ => self.signed(a, size, WHOLE),
+                };
+                format!("{a}.overflowing_{name}({}).1", self.signed(b, size, LOOSE))
+            }
             Operation::SignedMultiplyHigh => {
                 let (a, b) = (self.signed(a, size, LOOSE), self.signed(b, size, LOOSE));
                 format!("signed_multiply_high({a}, {b})")
@@ -1213,6 +1237,7 @@ fn sign_of(operation: Operation) -> Option<(&'static str, u8)> {
         Op::DecimalNone => return None,
         Op::RotateLeft | Op::RotateRight => return None,
         Op::MultiplyHigh | Op::SignedMultiplyHigh => return None,
+        Op::AddOverflows | Op::SubtractOverflows => return None,
     })
 }
 
@@ -1322,12 +1347,15 @@ fn part_of(place: u8, shift: u8, size: u8) -> Value {
 fn part_name(place: u8, shift: u8, size: u8) -> String {
     match (shift, NAMES.get(place as usize)) {
         (8, Some(name)) => format!("{}h", &name[1..2]),
-        _ => register_name(place, size),
+        _ => register_name(false, place, size),
     }
 }
 
 /// The name of the lowest bytes of a register.
-pub fn register_name(place: u8, size: u8) -> String {
+pub fn register_name(is_arm: bool, place: u8, size: u8) -> String {
+    if is_arm {
+        return arm_name(place, size);
+    }
     let Some(name) = NAMES.get(place as usize) else {
         return match place {
             FS | GS => SEGMENTS[(place - FS) as usize].to_string(),
@@ -1351,4 +1379,25 @@ pub fn register_name(place: u8, size: u8) -> String {
         (1, _) => format!("{}l", &name[1..]),
         _ => name.to_string(),
     }
+}
+
+fn arm_name(place: u8, size: u8) -> String {
+    let letter = match (place, size) {
+        (RSP, _) => return "sp".to_string(),
+        (FS.., _) => return "tpidr_el0".to_string(),
+        (0..XMM0, 8..) => 'x',
+        (0..XMM0, _) => 'w',
+        (_, 8) => 'd',
+        (_, 4) => 's',
+        (_, 2) => 'h',
+        (_, 1) => 'b',
+        _ => 'v',
+    };
+    let number = match place {
+        0..XMM0 => (0..31)
+            .find(|&number| arm_place(number) == place)
+            .unwrap_or(31),
+        place => place - XMM0,
+    };
+    format!("{letter}{number}")
 }

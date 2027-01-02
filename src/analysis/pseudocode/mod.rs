@@ -12,6 +12,8 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 mod arguments;
+mod arm;
+mod arm_wide;
 mod decimals;
 mod floats;
 mod flow;
@@ -31,7 +33,7 @@ pub use arguments::count_arguments;
 use flow::Flow;
 use lift::{Action, has_register_arguments, lift, rules_for};
 use structure::{Ways, build, reached};
-use value::Value;
+use value::{PLACES, Value};
 use variables::Variables;
 pub use windows::{Names, names_of};
 use write::{Writer, register_name, slot_id};
@@ -93,6 +95,7 @@ pub fn write_named_rust(
         ways: &ways,
         order: &order,
         is_64_bit: has_register_arguments(program),
+        is_arm: program.has_arm_code(),
         rules: rules_for(program),
         shown: Default::default(),
         gives_decimal: false,
@@ -140,7 +143,7 @@ pub fn write_named_rust(
     let name = as_name(&program.name_of(function.start).unwrap_or_default());
     writer.write_head(&name, flow.used_at_start());
     writer.depth = 1;
-    if let Some(note) = unsure_note(flow.unsure, flow.is_64_bit) {
+    if let Some(note) = unsure_note(&flow) {
         writer.add(note);
     }
     let is_empty: Vec<bool> = (0..ways.len()).map(|b| writer.is_empty(b)).collect();
@@ -200,10 +203,11 @@ fn ways_of(program: &Program, listing: &Listing, blocks: &[lift::Block]) -> Vec<
 }
 
 /// Says which saved registers are left out although the function could still read them.
-fn unsure_note(registers: u64, is_64_bit: bool) -> Option<String> {
-    let names = (0..64).filter(|place| registers >> place & 1 == 1);
+fn unsure_note(flow: &Flow) -> Option<String> {
+    let size = if flow.is_64_bit { 8 } else { 4 };
+    let names = (0..PLACES).filter(|place| flow.unsure >> place & 1 == 1);
     let names: Vec<String> = names
-        .map(|place| register_name(place, if is_64_bit { 8 } else { 4 }))
+        .map(|place| register_name(flow.is_arm, place, size))
         .collect();
     (!names.is_empty()).then(|| {
         let names = names.join(", ");
@@ -229,6 +233,7 @@ fn count_stack_arguments(program: &Program, address: u32) -> Option<u8> {
         ways: &ways,
         order: &order,
         is_64_bit: false,
+        is_arm: false,
         rules: rules_for(program),
         shown: Default::default(),
         gives_decimal: false,

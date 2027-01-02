@@ -10,13 +10,14 @@ use iced_x86::{
 };
 
 use super::arguments::count_arguments;
+use super::arm::lift_arm;
 use super::decimals::{Needed, find_needed, is_large};
 use super::floats::Floats;
 use super::rules::Rules;
 use super::stack::{Stack, behind_jumps, stack_after};
 use super::value::*;
 use crate::analysis::Program;
-use crate::analysis::code::{Switch, targets};
+use crate::analysis::code::{Holder, Switch, targets};
 use crate::analysis::listing::{Listing, instruction_at};
 use crate::pe::{Format, Kind};
 
@@ -83,8 +84,8 @@ pub enum Action {
     /// An instruction that is not translated. Registers are bits: the first one is `rax`.
     Raw {
         text: String,
-        reads: u64,
-        writes: u64,
+        reads: Places,
+        writes: Places,
         changes_memory: bool,
     },
 }
@@ -129,6 +130,9 @@ enum Decider {
 /// Translates all blocks of a function. O(n) steps for n instructions. `count`: how many arguments
 /// a function looks at, if nothing else tells how many it takes.
 pub fn lift(program: &Program, listing: &Listing, count: &dyn Fn(u32) -> Option<u8>) -> Vec<Block> {
+    if program.has_arm_code() {
+        return lift_arm(program, listing);
+    }
     let mut lifter = Lifter {
         program,
         word: program.header.kind.address_size() as u8,
@@ -147,7 +151,12 @@ pub fn lift(program: &Program, listing: &Listing, count: &dyn Fn(u32) -> Option<
         .collect();
     let needed = find_needed(listing, &instructions, rules_for(program));
     let floats: Floats = lifter.find_floats(listing, &instructions);
-    let mut questions = find_questions(listing, &instructions);
+    let mut questions = find_questions(
+        listing,
+        |place| instructions[place].is_some(),
+        |place| asked_code(instructions[place].as_ref()?),
+        |place| instructions[place].is_none_or(|i| i.rflags_modified() != 0 || is_call(&i)),
+    );
     let askers = questions.values().flatten();
     lifter.answered = askers.map(|&(asker, _)| asker).collect();
     // The number of a `switch` is remembered where it is used: the table can overwrite it.
@@ -175,7 +184,9 @@ pub fn lift(program: &Program, listing: &Listing, count: &dyn Fn(u32) -> Option<
             };
 
             for switch in numbers.remove(&lifter.address).unwrap_or_default() {
-                if let Some(number) = lifter.register(switch.number) {
+                if let Holder::Intel(number) = switch.number
+                    && let Some(number) = lifter.register(number)
+                {
                     lifter.answered.insert(switch.jump);
                     let flag = Variable::Flag(switch.jump);
                     lifter.add(Action::Set(flag, cut(4, number)));
@@ -259,11 +270,14 @@ pub fn lift(program: &Program, listing: &Listing, count: &dyn Fn(u32) -> Option<
     blocks
 }
 
-/// For each instruction that sets flags, what is asked about them later, and where.
-fn find_questions(
+/// For each instruction that sets flags, what is asked about them later, and where. `is_code`: a
+/// line is an instruction. `asked`: what it wants to know from the flags.
+pub fn find_questions<T: Copy>(
     listing: &Listing,
-    instructions: &[Option<Instruction>],
-) -> HashMap<usize, Vec<(u32, ConditionCode)>> {
+    is_code: impl Fn(usize) -> bool,
+    asked: impl Fn(usize) -> Option<T>,
+    sets_flags: impl Fn(usize) -> bool,
+) -> HashMap<usize, Vec<(u32, T)>> {
     let mut before = vec![Vec::new(); listing.blocks.len()];
     for (place, block) in listing.blocks.iter().enumerate() {
         block.ways.iter().for_each(|way| before[way.to].push(place));
@@ -271,22 +285,19 @@ fn find_questions(
 
     let mut questions: HashMap<usize, Vec<_>> = HashMap::new();
     // The instruction that decides at the end of each block, if it has one.
-    let sets_flags = |place: &usize| {
-        instructions[*place].is_none_or(|i| i.rflags_modified() != 0 || is_call(&i))
-    };
     let ends: Vec<Option<usize>> = listing
         .blocks
         .iter()
-        .map(|block| (block.first..block.end).rev().find(sets_flags))
+        .map(|block| {
+            (block.first..block.end)
+                .rev()
+                .find(|&place| sets_flags(place))
+        })
         .collect();
     for (number, block) in listing.blocks.iter().enumerate() {
         let mut decider = None;
-        for (place, instruction) in instructions[block.first..block.end].iter().enumerate() {
-            let place = block.first + place;
-            let Some(instruction) = instruction else {
-                continue;
-            };
-            if let Some(code) = asked_code(instruction) {
+        for place in (block.first..block.end).filter(|&place| is_code(place)) {
+            if let Some(code) = asked(place) {
                 let found = match decider {
                     Some(place) => vec![place],
                     None => find_deciders(&before, &ends, number),
@@ -296,7 +307,7 @@ fn find_questions(
                     questions.entry(place).or_default().push(asker);
                 }
             }
-            if sets_flags(&place) {
+            if sets_flags(place) {
                 decider = Some(place);
             }
         }
@@ -763,7 +774,7 @@ impl Lifter<'_> {
     }
 
     /// The registers that an instruction reads and writes, as bits.
-    pub fn used(&mut self, instruction: &Instruction) -> (u64, u64) {
+    pub fn used(&mut self, instruction: &Instruction) -> (Places, Places) {
         let (mut reads, mut writes) = (0, 0);
         for used in self.infos.info(instruction).used_registers() {
             let Some((place, _)) = place_of(used.register()) else {
@@ -1382,6 +1393,9 @@ pub fn place_of(name: Register) -> Option<(u8, u8)> {
 
 /// How functions call each other in this program.
 pub fn rules_for(program: &Program) -> &'static Rules {
+    if program.has_arm_code() {
+        return &Rules::ARM;
+    }
     match (program.header.kind, program.header.format) {
         (Kind::Bits32, _) => &Rules::BITS_32,
         (Kind::Bits64, Format::Windows) => &Rules::WINDOWS,

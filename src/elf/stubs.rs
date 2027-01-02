@@ -26,7 +26,7 @@ pub fn find(
     slots: Option<u32>,
 ) -> Vec<Stub> {
     let mut stubs = Vec::new();
-    if !matches!(header.machine, Machine::X86 | Machine::X64) {
+    if !matches!(header.machine, Machine::X86 | Machine::X64 | Machine::Arm64) {
         return stubs;
     }
     for table in tables.iter().filter(|table| table.is_stubs()) {
@@ -38,6 +38,13 @@ pub fn find(
         ) else {
             continue;
         };
+        if header.machine == Machine::Arm64 {
+            let end = position.saturating_add(size as usize).min(bytes.len());
+            if let Some(code) = bytes.get(position..end) {
+                find_arm(code, first, base, &mut stubs);
+            }
+            continue;
+        }
         let step = match table.entry_size {
             8 => 8,
             _ => ENTRY_SIZE,
@@ -65,6 +72,44 @@ pub fn find(
         }
     }
     stubs
+}
+
+/// On ARM each of them makes the address of its place in two steps, and the third one loads what
+/// is there: `adrp x16`, `ldr x17`, `add x16`, `br x17`.
+fn find_arm(code: &[u8], first: u32, base: u64, stubs: &mut Vec<Stub>) {
+    let word = |at: usize| read_u32(code, at).unwrap_or_default();
+    let mut last_end = 0;
+    for at in (0..code.len().saturating_sub(12)).step_by(4) {
+        let (page, load, jump) = (word(at), word(at + 4), word(at + 12));
+        let is_stub = page & 0x9F00_001F == 0x9000_0010
+            && load & 0xFFC0_03FF == 0xF940_0211
+            && matches!(jump, 0xD61F_0220 | 0xD71F_0A30);
+        let Some(place) = first.checked_add(at as u32).filter(|_| is_stub) else {
+            continue;
+        };
+        let pages = ((page << 8) as i32 >> 13) << 2 | (page >> 29 & 3) as i32;
+        let here = base.wrapping_add(place.into()) & !0xFFF;
+        let slot = here
+            .wrapping_add_signed(i64::from(pages) << 12)
+            .wrapping_add(u64::from(load >> 10 & 0xFFF) * 8);
+        // A mark for a protection can stand before it.
+        let before = if at >= last_end + 4 && word(at - 4) == 0xD503_245F {
+            4
+        } else {
+            0
+        };
+        last_end = at + 16;
+        stubs.push(Stub {
+            function: TableEntry {
+                start: place - before,
+                end: place.saturating_add(16),
+                is_part: false,
+            },
+            slot: slot.checked_sub(base).and_then(|slot| slot.try_into().ok()),
+            jump: place.saturating_add(12),
+            is_hidden: false,
+        });
+    }
 }
 
 /// How many bytes are before the jump, where the address stands, and whether that is hidden.

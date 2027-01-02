@@ -3,7 +3,7 @@
 At most one page. `/check` keeps it up to date.
 
 ## Now
-Version 1.9.0 is published for Windows, macOS and Linux. Goal: see that it works for people on all three.
+Version 2.0.0 is published for Windows, macOS and Linux. Goal: see that it works for people on all three.
 
 | Step | Who | State |
 |---|---|---|
@@ -27,13 +27,14 @@ Each step ends with tests, a hunt for bugs, a merge and a version on GitHub.
 | 8 | Instructions that work on many numbers at once, and old 32-bit decimal ones | done |
 | 9 | Programs for Linux (Intel and AMD) | done |
 | 10 | The guide: read every lesson again, and add a tutorial that shows in the app where to look | done |
-| 11 | ARM code | next |
+| 11 | Code for 64-bit ARM processors: list, graph, Rust view, comparing | done |
 
 ## Checked
 On this computer with Windows, in six languages and a small window. Older numbers are in the history of this file.
 
 - **Reading:** Windows files with no crash, and no change by the last version in 307 of them. Nine real Linux files (C, C++, Rust, Go, 32 and 64 bits), 0.4 s at most. More than 200,000 damaged copies of Windows files and 10,625 of Linux files: no crash.
 - **Rust view:** millions of random programs did the same before and after simplifying, with the rules of both systems. Lines that are still machine code: 0.14% in 64-bit Windows files, 0.26% in 32-bit ones, 0.3% or less in most Linux ones, 2.3% in one with much AVX-512.
+- **ARM:** the Rust compiler made ARM code from 7,400 random functions, with five settings. The Rust view translated it, and the calculated results were those of the original in all 57,432 comparisons, before and after simplifying. Functions with calls or some instructions for several numbers were skipped. 96,000 random programs did the same before and after simplifying. Eleven real files for Windows and Linux (C++, Rust, Go, up to 60 MB): 1.5 s at most, and 0.03% of the lines or less are still machine code. 19,000 damaged copies: no crash.
 - **Emulator:** random instructions of 275 kinds gave the same as the processor of this computer, for 64-bit code. 32-bit code has only fixed tests.
 - **Tutorial:** played from the first to the last task in the real app, also with wrong answers, and each task was looked at in five more languages.
 - **Names:** 50,606 of 52,962 functions got the right partner in another version of their file, 271 a wrong one. All recognised library functions that could be checked had the right name.
@@ -42,6 +43,7 @@ On this computer with Windows, in six languages and a small window. Older number
 
 ## Ideas, not decided
 - Rust view: types.
+- Emulator for ARM code.
 - Compare two saved memory snapshots (`.dmp`): what changed?
 - Recognise functions of other compilers (MinGW, Rust, Go) and older libraries of Microsoft.
 - Prove who signed, not only whether the signature belongs to the file.
@@ -49,7 +51,8 @@ On this computer with Windows, in six languages and a small window. Older number
 - Linux: names of functions in Go programs, and the system calls of programs without libraries.
 
 ## Known problems
-- Linux: 32-bit programs that can be anywhere in memory find their data through a register, so texts are not connected to the code. Some jumps of a `switch` are not understood. `main` is not found in programs that hold the C library `musl`. Blocks that only run after an error (C++ and Rust) are counted but not shown.
+- ARM: no emulator, and no library functions are recognised. Instructions for registers of any length (SVE) are shown as unknown.
+- Linux: 32-bit programs that can be anywhere in memory find their data through a register, so texts are not connected to the code. Some jumps of a `switch` are not understood. `main` is not found in every program that holds the C library `musl`. Blocks that only run after an error (C++ and Rust) are counted but not shown.
 - Rust view: instructions of the newest processors with 64-byte registers (AVX-512) stay as they are.
 - Comparing: functions that changed a lot, and whose neighbours and callers did too, count as gone and new.
 - Emulator: it does not know AVX, the old decimal instructions (`fld`) and MMX. Windows functions that write into memory, such as `GetLocalTime`, change nothing there. Errors that a program catches itself (`__try`) are not followed.

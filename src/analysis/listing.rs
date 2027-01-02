@@ -3,6 +3,7 @@
 use iced_x86::{Formatter, FormatterOutput, FormatterTextKind, Instruction, IntelFormatter};
 
 use super::Program;
+use super::arm;
 use super::code::{Function, decoder, ends_way, targets};
 
 const MOST_LINES: usize = 20_000;
@@ -115,6 +116,16 @@ pub fn list_function(program: &Program, function: Function) -> Listing {
             continue;
         }
 
+        if let Some(word) = arm::word_at(program, address) {
+            lines.push(arm_line(program, address, word));
+            flows.push(Flow {
+                targets: program.code.jumps_from(address).collect(),
+                goes_on: !arm::way(word, 0).ends(),
+            });
+            address += arm::SIZE;
+            continue;
+        }
+
         let header = &program.header;
         let instruction = decoder(bytes, header.kind, header.image_base, address).decode();
         let mut line = Line {
@@ -147,9 +158,31 @@ pub fn list_function(program: &Program, function: Function) -> Listing {
     }
 }
 
-/// The instruction at an address, if one was found there.
+fn arm_line(program: &Program, address: u32, word: u32) -> Line {
+    let place = program.header.image_base.wrapping_add(address.into());
+    let mut line = Line {
+        address,
+        size: arm::SIZE,
+        parts: arm::write_text(word, place),
+        target: None,
+        note: None,
+    };
+    // The cases of a `switch` are no single target.
+    if program.code.switch_at(address).is_none() {
+        for reference in program.code.references_from(address, address + arm::SIZE) {
+            let target = reference.to;
+            if program.name_of(target).is_some() || program.layout.position_of(target).is_some() {
+                line.target = line.target.or(Some(target));
+                line.note = line.note.or_else(|| note_for(program, target));
+            }
+        }
+    }
+    line
+}
+
+/// The instruction of an Intel or AMD processor at an address, if one was found there.
 pub(super) fn instruction_at(program: &Program, address: u32) -> Option<Instruction> {
-    if !program.code.is_instruction(address) {
+    if program.has_arm_code() || !program.code.is_instruction(address) {
         return None;
     }
     let header = &program.header;

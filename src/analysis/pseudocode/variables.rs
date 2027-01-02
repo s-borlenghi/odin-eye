@@ -79,12 +79,12 @@ fn slot_in(value: &Value) -> Option<i64> {
 }
 
 /// Makes a name that Rust allows and that nothing else has.
-fn free_name(name: &str, used: &mut HashSet<String>) -> String {
+fn free_name(is_arm: bool, name: &str, used: &mut HashSet<String>) -> String {
     let mut name = as_name(name);
     let is_register = (0..FOLLOWED as u8).any(|place| {
         [1, 2, 4, 8]
             .iter()
-            .any(|&size| register_name(place, size) == name)
+            .any(|&size| register_name(is_arm, place, size) == name)
     });
     let is_place = ["local_", "arg_", "stack_", "is_"];
     if TAKEN.contains(&name.as_str())
@@ -137,7 +137,7 @@ impl Variables {
         let mut found = Variables::default();
         let mut at_end: Vec<Option<Vec<u32>>> = vec![None; count];
         // Registers whose name stands in the text of an instruction.
-        let mut named = 0_u64;
+        let mut named = 0_u128;
         let mut all: Vec<Vec<u32>> = vec![Vec::new(); FOLLOWED];
         let mut parts = HashSet::new();
         for &block in flow.order {
@@ -150,7 +150,7 @@ impl Variables {
                     }
                     action => values_in(action).fold(0, |sum, value| sum | registers_in(value)),
                 };
-                let held = |now: &[u32], registers: u64| {
+                let held = |now: &[u32], registers: Places| {
                     let places = followed().filter(|&place| registers >> place & 1 == 1);
                     let held = places.map(|place| (place as u8, now[place]));
                     held.collect::<Vec<Held>>()
@@ -218,20 +218,32 @@ impl Variables {
                 .for_each(|(_, node)| *node = groups.find(*node));
         }
         let parts: HashSet<u32> = parts.into_iter().map(|node| groups.find(node)).collect();
-        found.label(&flow.blocks, flow.order, named, &parts);
+        found.label(&flow.blocks, flow.order, named, &parts, flow.is_arm);
         found
     }
 
-    fn label(&mut self, blocks: &[Block], order: &[usize], named: u64, parts: &HashSet<u32>) {
+    fn label(
+        &mut self,
+        blocks: &[Block],
+        order: &[usize],
+        named: Places,
+        parts: &HashSet<u32>,
+        is_arm: bool,
+    ) {
         let mut counts = [0_u32; FOLLOWED];
         let mut labels: HashMap<u32, Label> = HashMap::new();
         // For a variable that is there at the start, no instruction writes it first.
         let mut note = |(place, node): Held, address: Option<u32>| {
             labels.entry(node).or_insert_with(|| {
                 counts[place as usize] += 1;
+                // Names that were given before there was ARM must still find their variable.
+                let known = match place {
+                    XMM0.. if !is_arm => place - 16,
+                    place => place,
+                };
                 let id = match address {
-                    Some(address) => format!("{place}@{address:x}"),
-                    None => format!("{place}@start"),
+                    Some(address) => format!("{known}@{address:x}"),
+                    None => format!("{known}@start"),
                 };
                 Label {
                     id,
@@ -408,7 +420,7 @@ impl Variables {
         let mut slot_names = HashMap::new();
         for slot in slots {
             if let Some(name) = given.get(&slot_id(slot)) {
-                slot_names.insert(slot, free_name(name, &mut used));
+                slot_names.insert(slot, free_name(flow.is_arm, name, &mut used));
             }
         }
         let mut labels: Vec<(u32, &mut Label)> = self
@@ -419,7 +431,7 @@ impl Variables {
         labels.sort_unstable_by_key(|(node, _)| *node);
         for (_, label) in &mut labels {
             if let (Some(name), false) = (given.get(&label.id), label.is_fixed) {
-                label.name = Some(free_name(name, &mut used));
+                label.name = Some(free_name(flow.is_arm, name, &mut used));
             }
         }
         for (named, _, name) in ideas {
@@ -427,7 +439,7 @@ impl Variables {
                 Named::Slot(slot) => {
                     slot_names
                         .entry(slot)
-                        .or_insert_with(|| free_name(name, &mut used));
+                        .or_insert_with(|| free_name(flow.is_arm, name, &mut used));
                 }
                 Named::Variable(node) => {
                     if let Some(label) = self.labels.get_mut(&node)
@@ -435,7 +447,7 @@ impl Variables {
                         && !label.is_fixed
                         && !label.is_special
                     {
-                        label.name = Some(free_name(name, &mut used));
+                        label.name = Some(free_name(flow.is_arm, name, &mut used));
                     }
                 }
             }

@@ -5,6 +5,8 @@ Newest first. `/design` adds a line after each decision.
 ## Decided
 | Date | Decision | Reason |
 |---|---|---|
+| 2027-01-02 | `yaxpeax-arm` and `yaxpeax-arch` in the library | Like for Intel code, reading every ARM instruction correctly is years of work. They are small, written in Rust, and their licence (0BSD) allows everything. They only give the text and the parts of an instruction; what it means is our own code |
+| 2027-01-02 | The Rust view for ARM uses the same steps as for Intel, with its own translation (`arm.rs`) | Everything after the translation stays one piece of code, and both kinds of programs look the same |
 | 2027-01-01 | Library functions are recognised by fingerprints that we make ourselves from the libraries of Microsoft's compiler (14.52) and the Windows SDK (10.0.26100). Only a number and a name for each function are in the project | Nobody else's list and licence is needed, and no code of Microsoft is given away. Other versions are only recognised where the code is the same |
 | 2027-01-01 | The emulator does only harmless Windows functions itself (memory, texts, last error). For all others the user says the result | A wrong invented answer would mislead. The user can also try what happens if a function fails |
 | 2027-01-01 | Memory in the emulator is stricter than on real Windows: one byte too far, or memory that was given back, is a mistake at once | This is how hidden mistakes are found |
