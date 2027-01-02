@@ -1,4 +1,4 @@
-import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type FormEvent, type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, type BreakpointView, type Cell, type DebugMove, type DebugView, type FunctionView, type MemoryRow } from '../api.ts';
 import { Listing } from '../components/code/Listing.tsx';
 import { Values } from '../components/code/Values.tsx';
@@ -7,6 +7,9 @@ import { RunDialog } from '../components/shared/RunDialog.tsx';
 import { t } from '../languages/index.ts';
 import { explainDebug } from '../lib/code/debugStops.ts';
 import { noteOf } from '../lib/code/knownFunctions.ts';
+import { Splitter } from '../components/shared/Splitter.tsx';
+import { lineText } from '../lib/code/ask.ts';
+import { offer, pressedLine } from '../lib/menu.ts';
 import { useKept } from '../state/kept.ts';
 import { useProgram } from '../state/workspace.ts';
 
@@ -26,7 +29,7 @@ const EVENTS: Record<DebugView['events'][number]['kind'], { title: string }> = {
 
 /** Runs the open program for real, and stops it where the user wants. */
 export function DebuggerPage() {
-  const { view, overview, codeAddress, version, full, show, report, setIsDebugging } = useProgram();
+  const { view, overview, codeAddress, version, full, show, copy, report, setIsDebugging } = useProgram();
   const [now, setNow] = useState<DebugView | null>(null);
   const [read, setRead] = useState<{ of: number; code: FunctionView | null }>();
   const [selected, setSelected] = useState(0);
@@ -120,6 +123,24 @@ export function DebuggerPage() {
   const pause = () => { if (isRunning) void ask(api.pauseDebugger); };
   const stop = () => void ask(async () => { await api.stopDebugger(); return null; });
 
+  const onMenu = (event: MouseEvent) => {
+    const pressed = pressedLine(event);
+    const line = pressed && code?.lines[pressed.place];
+    if (!line) return;
+    setSelected(pressed.place);
+    offer(event, [
+      [
+        isPaused && { title: t('Go on to this line'), keys: 'F4', run: () => void ask(() => api.moveDebugger('to', line.address)) },
+        { title: marks.has(line.address) ? t('Remove the breakpoint') : t('Stop at this line'), keys: 'F2', run: () => mark(line.address) },
+      ],
+      [{ title: t('Open in Code'), run: () => show({ page: 'code', address: line.address }) }],
+      [
+        { title: t('Copy the line'), run: () => void copy(lineText(line, full)) },
+        { title: t('Copy the address'), run: () => void copy(full(line.address)) },
+      ],
+    ], pressed.at);
+  };
+
   // The buttons are switched off while the program runs, and then they lose the keyboard. So the
   // whole window listens.
   const onKey = useRef<(event: KeyboardEvent) => void>(undefined);
@@ -150,7 +171,7 @@ export function DebuggerPage() {
   const isOver = !now || now.state.kind === 'ended';
   return (
     <div className="emulator debugger">
-      <div className="code-area">
+      <div className="code-area" onContextMenu={onMenu}>
         <div className="code-head">
           <h2 title={isOutside ? now.place : code?.name}>{isOutside ? now.place : code?.name ?? t('Debugger')}</h2>
           {!isOver && <div className="buttons">
@@ -184,6 +205,7 @@ export function DebuggerPage() {
             marks={marks} onMark={mark} onSelect={setSelected} onFollow={open} />
             : <p className="muted empty">{t('Open a function on the page Code first.')}</p>}
       </div>
+      <Splitter panel="values" side="right" />
       <div className="details">
         <section className={isOver ? '' : 'later'}>
           <h2>{isOver ? t('Run this program') : overview.name}</h2>

@@ -4,13 +4,14 @@ import { LongList } from '../components/shared/LongList.tsx';
 import { t } from '../languages/index.ts';
 import { hex } from '../lib/format.ts';
 import { useChunks } from '../state/useChunks.ts';
+import { offer } from '../lib/menu.ts';
 import { useProgram } from '../state/workspace.ts';
 
 const ROW = 16;
 
 /** The bytes of the file. */
 export function BytesPage() {
-  const { overview, view, full, report } = useProgram();
+  const { overview, view, full, copy, report } = useProgram();
   const rows = Math.ceil(overview.size / ROW);
   const read = useCallback((first: number, count: number) => (
     api.readBytes(first * ROW, count * ROW)
@@ -23,7 +24,12 @@ export function BytesPage() {
       <LongList label="Bytes" count={rows} rowHeight={22} target={target} again={view} name="bytes" onSeen={want} row={(place) => {
         const row = get(place);
         return (
-          <div key={place} className={place === target ? 'line selected' : 'line'} role="listitem">
+          <div key={place} className={place === target ? 'line selected' : 'line'} role="listitem"
+            onContextMenu={(event) => row && offer(event, [[
+              { title: t('Copy the bytes'), run: () => void copy(row.bytes) },
+              { title: t('Copy the letters'), run: () => void copy(row.text) },
+              row.address !== null && { title: t('Copy the address'), run: () => void copy(full(row.address!)) },
+            ]])}>
             <span className="position">{hex(place * ROW, 8)}</span>
             {row && <>
               <span className="address">{row.address === null ? '–' : full(row.address)}</span>

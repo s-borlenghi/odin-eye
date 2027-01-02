@@ -44,14 +44,14 @@ pub struct Row {
 }
 
 /// The numbers of all rows whose name contains `query`, in upper or lower case.
-/// With `is_own`, functions of well-known libraries are left out.
+/// With `is_short`, functions of well-known libraries and texts that no code uses are left out.
 pub fn find(
     session: &Session,
     list: List,
     query: &str,
     order: Order,
     backwards: bool,
-    is_own: bool,
+    is_short: bool,
 ) -> Vec<u32> {
     let program = &session.program;
     let count = match list {
@@ -62,10 +62,19 @@ pub fn find(
     };
     let query = query.trim().to_lowercase();
     let mut rows: Vec<u32> = (0..count as u32).collect();
-    if is_own && matches!(list, List::Functions) {
-        rows.retain(|&number| {
-            let function = program.code.functions.get(number as usize);
-            function.is_some_and(|function| !program.is_library_function(function.start))
+    if is_short {
+        rows.retain(|&number| match list {
+            List::Functions => {
+                let function = program.code.functions.get(number as usize);
+                function.is_some_and(|function| !program.is_library_function(function.start))
+            }
+            // Each question takes O(log n).
+            List::Texts => {
+                let text = program.texts.get(number as usize);
+                let address = text.and_then(|text| program.layout.address_of(text.position));
+                address.is_some_and(|address| program.uses_of(address).next().is_some())
+            }
+            List::Imports | List::Exports => true,
         });
     }
     if !query.is_empty() {

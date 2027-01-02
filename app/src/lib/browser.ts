@@ -1,8 +1,8 @@
 /** The window is drawn by a browser. Its own menu and keys do not belong in an app. */
 import type { System } from './system.ts';
 
-/** Find again and reload. F7 would ask whether the text should get a cursor. */
-const KEYS = ['F3', 'F5', 'F7'];
+/** Help, find again and reload. F7 would ask whether the text should get a cursor. */
+const KEYS = ['F1', 'F3', 'F5', 'F7'];
 /** Find, next place, downloads, print, reload, save the page, show its source. */
 const LETTERS = ['f', 'g', 'j', 'p', 'r', 's', 'u'];
 

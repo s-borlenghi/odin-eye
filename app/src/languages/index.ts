@@ -72,7 +72,7 @@ export const FIXED_MESSAGES = [
   'The list of sections does not fit the rest of the file, so the parts that Linux loads are shown.',
   'The text could not be copied.', 'No file is open.', 'No older version is open.', 'This file is too big for notes.',
   'This file has no notes of Odin Eye.', 'These notes belong to another file. The page Compare moves notes to a new version.',
-  'The two files are made for different processors.', 'The file is bigger than 1 GB.', 
+  'The two files are made for different processors.', 'The file is bigger than 1 GB.',
   'The file is not there any more. It was moved, renamed or deleted.', 'This is a folder, not a file.', 'You are not allowed to read this file.',
   'Only code for Intel, AMD and 64-bit ARM processors can be shown.',
   'The emulator only knows the processors of Intel and AMD.',

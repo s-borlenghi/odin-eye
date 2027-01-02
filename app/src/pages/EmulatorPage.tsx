@@ -1,7 +1,10 @@
-import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { type FormEvent, type KeyboardEvent, type MouseEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { api, type FunctionView, type MachineView, type MemoryRow, type Move } from '../api.ts';
 import { Listing } from '../components/code/Listing.tsx';
 import { Values } from '../components/code/Values.tsx';
+import { Splitter } from '../components/shared/Splitter.tsx';
+import { lineText } from '../lib/code/ask.ts';
+import { offer, pressedLine } from '../lib/menu.ts';
 import { useKept } from '../state/kept.ts';
 import { t } from '../languages/index.ts';
 import { count } from '../lib/format.ts';
@@ -21,7 +24,7 @@ const FIRST_ARGUMENTS = ['', '', '', ''];
 
 /** Calculates a function step by step, with real values. */
 export function EmulatorPage() {
-  const { view, overview, codeAddress, version, full, show, report } = useProgram();
+  const { view, overview, codeAddress, version, full, show, copy, report } = useProgram();
   const [machine, setMachine] = useState<MachineView | null>();
   const [code, setCode] = useState<FunctionView | null>();
   const [selected, setSelected] = useState(0);
@@ -91,6 +94,20 @@ export function EmulatorPage() {
     else return;
     event.preventDefault();
   };
+  const onMenu = (event: MouseEvent) => {
+    const pressed = pressedLine(event);
+    const line = pressed && code?.lines[pressed.place];
+    if (!line) return;
+    setSelected(pressed.place);
+    offer(event, [
+      [machine && !machine.stop && { title: t('Go on to this line'), keys: 'F4', run: () => void ask(() => api.moveMachine('to', line.address)) }],
+      [{ title: t('Open in Code'), run: () => show({ page: 'code', address: line.address }) }],
+      [
+        { title: t('Copy the line'), run: () => void copy(lineText(line, full)) },
+        { title: t('Copy the address'), run: () => void copy(full(line.address)) },
+      ],
+    ], pressed.at);
+  };
   const submit = (work: () => void) => (event: FormEvent) => { event.preventDefault(); work(); };
 
   if (overview.machine === 'ARM64') return <p className="muted empty">{t('The emulator only knows the processors of Intel and AMD.')}</p>;
@@ -99,7 +116,7 @@ export function EmulatorPage() {
   const note = stop?.kind === 'question' ? noteOf(stop.name) : undefined;
   return (
     <div className="emulator" onKeyDown={onKey}>
-      <div className="code-area" data-start={start} ref={area} tabIndex={0}>
+      <div className="code-area" data-start={start} ref={area} tabIndex={0} onContextMenu={onMenu}>
         <div className="code-head">
           <h2 title={code?.name}>{code?.name ?? t('Emulator')}</h2>
           {machine && <div className="buttons">
@@ -126,6 +143,7 @@ export function EmulatorPage() {
         {code && <Listing code={code} selected={selected} range={[selected, selected]} now={machine ? now : undefined}
           onSelect={setSelected} onFollow={(address) => show({ page: 'code', address })} />}
       </div>
+      <Splitter panel="values" side="right" />
       <div className="details">
         <section className={machine ? 'later' : ''}>
           <h2>{machine ? machine.name : t('Calculate this function')}</h2>

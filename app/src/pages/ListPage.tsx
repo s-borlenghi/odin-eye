@@ -3,6 +3,8 @@ import { api, type Reference, type Row } from '../api.ts';
 import { CopyDialog } from '../components/shared/CopyDialog.tsx';
 import { CutNote } from '../components/shared/Details.tsx';
 import { RowList } from '../components/shared/RowList.tsx';
+import type { MenuGroups } from '../lib/menu.ts';
+import { Splitter } from '../components/shared/Splitter.tsx';
 import { useKept } from '../state/kept.ts';
 import { t } from '../languages/index.ts';
 import { rowFacts, SHOWN_USES, type Use } from '../lib/code/ask.ts';
@@ -22,12 +24,12 @@ const detailOf = (list: Props['list'], row: Row) => (list === 'texts' && row.det
 
 /** Texts, imports or exports, and beside them who uses the chosen one. */
 export function ListPage({ list }: Props) {
-  const { overview, full, goTo, report } = useProgram();
+  const { overview, full, goTo, showBytes, copy, report } = useProgram();
   const [chosen, setChosen] = useKept<Row | undefined>(`${list} chosen`, undefined);
   const [facts, setFacts] = useState<string>();
   const { title, detail, hint } = TITLES[list];
 
-  const copy = async (row: Row, address: number) => {
+  const ask = async (row: Row, address: number) => {
     try {
       const references = await api.readReferences(address);
       const uses: Use[] = await Promise.all(references.rows.slice(0, SHOWN_USES).map(async (reference) => (
@@ -37,11 +39,28 @@ export function ListPage({ list }: Props) {
     } catch (reason) { report(reason); }
   };
 
+  const menu = (row: Row): MenuGroups => {
+    const { address, name } = row;
+    return [
+      address === null ? [] : [
+        { title: t('Show who uses it'), run: () => setChosen(row) },
+        { title: t('Go there'), run: () => void goTo(address) },
+        { title: t('Show in Bytes'), run: () => void showBytes(address) },
+      ],
+      [
+        { title: t('Copy the name'), run: () => void copy(name) },
+        address !== null && { title: t('Copy the address'), run: () => void copy(full(address)) },
+        address !== null && { title: t('Copy for an AI'), run: () => void ask(row, address) },
+      ],
+    ];
+  };
+
   return (
     <div className="list-page">
       <div className="card fill">
         <header><h2>{t(title)}</h2><p className="muted">{t(hint)}</p></header>
-        <RowList list={list} className="wide"
+        <RowList list={list} className="wide" menu={menu}
+          short={list === 'texts' ? { title: t('Only texts that code uses'), hint: t('Many short texts are only numbers that look like letters.') } : undefined}
           columns={[
             { title: t('Address'), order: 'place' }, { title: t('Name'), order: 'name' }, { title: t(detail) },
             { title: t('Uses'), order: 'uses' },
@@ -53,6 +72,7 @@ export function ListPage({ list }: Props) {
           isCurrent={(row) => row.address === chosen?.address}
           onOpen={setChosen} />
       </div>
+      {chosen && chosen.address !== null && <Splitter panel="details" side="right" />}
       {chosen && chosen.address !== null && (
         <div className="details">
           <section>
@@ -60,7 +80,7 @@ export function ListPage({ list }: Props) {
             <p className="muted">{full(chosen.address)}{chosen.detail && ` · ${detailOf(list, chosen)}`}</p>
             <div className="buttons">
               <button className="main" onClick={() => void goTo(chosen.address!)}>{t('Go there')}</button>
-              <button onClick={() => void copy(chosen, chosen.address!)}>{t('Copy for an AI')}</button>
+              <button onClick={() => void ask(chosen, chosen.address!)}>{t('Copy for an AI')}</button>
             </div>
           </section>
           <Uses address={chosen.address} />

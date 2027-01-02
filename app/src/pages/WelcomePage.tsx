@@ -2,10 +2,11 @@ import { Card } from '../components/shared/Card.tsx';
 import { PracticeCard } from '../components/shared/PracticeCard.tsx';
 import { TASKS } from '../guide/practice.ts';
 import { t } from '../languages/index.ts';
+import { offer } from '../lib/menu.ts';
 import { useWorkspace } from '../state/workspace.ts';
 
 export function WelcomePage() {
-  const { recent, busy, chooseFile, openPath, practice } = useWorkspace();
+  const { recent, busy, chooseFile, openPath, practice, copy, forget } = useWorkspace();
   return (
     <div className="welcome">
       <header className="hello">
@@ -26,7 +27,11 @@ export function WelcomePage() {
           <ul className="recent">
             {recent.map((path) => (
               <li key={path}>
-                <button disabled={!!busy} onClick={() => void openPath(path)}>
+                <button disabled={!!busy} onClick={() => void openPath(path)}
+                  onContextMenu={(event) => offer(event, [
+                    [{ title: t('Open'), run: () => void openPath(path) }],
+                    [{ title: t('Copy the path'), run: () => void copy(path) }, { title: t('Remove from this list'), run: () => forget(path) }],
+                  ])}>
                   <strong>{path.split(/[\\/]/).at(-1)}</strong><small>{path}</small>
                 </button>
               </li>

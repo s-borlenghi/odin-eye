@@ -97,7 +97,7 @@ function Picture({ code, selected, range, onSelect, onFollow }: Props) {
             }}>
               <header>{full(code.lines[first]!.address)}</header>
               {code.lines.slice(first, end).map((line, i) => (
-                <div key={line.address} className={lineClass(first + i, selected, range)}
+                <div key={line.address} className={lineClass(first + i, selected, range)} data-place={first + i}
                   onMouseDown={keepText} onClick={(event) => onSelect(first + i, event.shiftKey)}
                   onDoubleClick={() => line.target !== null && onFollow(line.target)}>
                   <CodeText line={line} onFollow={onFollow} />

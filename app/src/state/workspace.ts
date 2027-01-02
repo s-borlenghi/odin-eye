@@ -8,7 +8,8 @@ import { currentLanguage, type Language, loadLanguage, storeLanguage, t } from '
 import { fullAddress } from '../lib/format.ts';
 import { back, forward, type History, start, visit } from '../lib/history.ts';
 import { type PracticeProgress, readPractice, storePractice } from '../guide/practice.ts';
-import { readRecent, rememberRecent } from './recent.ts';
+import { copyText } from '../lib/system.ts';
+import { forgetRecent, readRecent, rememberRecent } from './recent.ts';
 
 export type PageName =
   'home' | 'overview' | 'code' | 'emulator' | 'debugger' | 'compare' | 'texts' | 'imports' | 'exports' | 'search' | 'bytes' | 'tutorial' | 'guide';
@@ -33,6 +34,8 @@ export type Workspace = {
   busy: string;
   problem: string;
   recent: string[];
+  /** Takes a file off the list of recent files. The file itself stays. */
+  forget(path: string): void;
   /** Changes when a name or comment changes, so that lists are read again. */
   version: number;
   canGoBack: boolean;
@@ -48,6 +51,8 @@ export type Workspace = {
   /** Goes to a name or address that the user typed. */
   goToText(text: string): Promise<void>;
   goTo(address: number): Promise<void>;
+  /** Shows the bytes of an address, also if it is code. */
+  showBytes(address: number): Promise<void>;
   /** The full address as text. */
   full(address: number): string;
   /** Opens a file and then shows a page, or else the overview. */
@@ -70,6 +75,8 @@ export type Workspace = {
   /** Uses names and comments that were added at once, and says what happened. */
   addNotes(work: Promise<AddedNotes>): Promise<void>;
   report(problem: unknown): void;
+  /** Puts a text into the clipboard, and says so. */
+  copy(text: string): Promise<void>;
   /** A short message in the bar below. It goes away by itself. */
   message: string;
   say(message: string): void;
@@ -186,6 +193,21 @@ export function useNewWorkspace(): Workspace {
     overview ? fullAddress(address, overview.imageBase, overview.addressSize) : ''
   ), [overview]);
 
+  const showBytes = useCallback(async (address: number) => {
+    try {
+      const { position } = await api.goTo(full(address));
+      if (position === null) throw new Error(t('This place has no bytes in the file.'));
+      show({ page: 'bytes', position });
+    } catch (reason) { report(reason); }
+  }, [full, show, report]);
+  const copy = useCallback(async (text: string) => {
+    try {
+      await copyText(text);
+      say(t('Copied'));
+    } catch (reason) { report(reason); }
+  }, [report]);
+  const forget = useCallback((path: string) => setRecent(forgetRecent(path)), []);
+
   const openFile = useCallback(async (read: () => Promise<Overview>, page: PageName) => {
     // Two files at the same time would mix.
     if (isOpening.current) return false;
@@ -271,7 +293,7 @@ export function useNewWorkspace(): Workspace {
     chooseOlder: async () => await pickProgram(t('Open an older version')) ?? undefined,
     exportNotes, importNotes, addNotes,
     overview, view, codeAddress, codeStyle, setCodeStyle, hasBytes, setHasBytes, busy, problem, recent, version, report,
-    language, setLanguage, show, markPlace, goToText, full,
+    language, setLanguage, show, markPlace, goToText, showBytes, copy, forget, full,
     openPath, chooseFile, practice, changePractice, openPractice, message, say, isDebugging, setIsDebugging,
     canGoBack: history.past.length > 0,
     canGoForward: history.next.length > 0,
@@ -282,7 +304,7 @@ export function useNewWorkspace(): Workspace {
     setComment: (address, comment) => change(api.setComment(address, comment)),
     setVariable: (start, id, name) => change(api.setVariable(start, id, name)),
   }), [overview, isDebugging, view, history, codeAddress, codeStyle, hasBytes, busy, problem, recent, version, report, language, setLanguage, show, goToText,
-    full, openPath, chooseFile, practice, changePractice, openPractice, change, message, markPlace, move, exportNotes, importNotes, addNotes]);
+    showBytes, copy, forget, full, openPath, chooseFile, practice, changePractice, openPractice, change, message, markPlace, move, exportNotes, importNotes, addNotes]);
 }
 
 const pickProgram = (title: string) => open({

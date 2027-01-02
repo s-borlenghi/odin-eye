@@ -1,7 +1,7 @@
 /* Machine code, its graph, and bytes. */
 
 .code-page { flex: 1; min-height: 0; display: flex; gap: var(--gap); }
-.functions { flex: 0 0 294px; padding: 10px 6px 6px; background: var(--card); border: 1px solid var(--line); border-radius: var(--round-card); }
+.functions { flex: 0 0 min(var(--panel-functions, 294px), 38vw); padding: 10px 6px 6px; background: var(--card); border: 1px solid var(--line); border-radius: var(--round-card); }
 .functions .filter { margin: 0 4px 4px; }
 .functions .from-library { color: #a78bbb; }
 .own { display: flex; align-items: center; gap: 8px; margin: 2px 8px 4px; color: var(--soft-text); font-size: .84rem; }
@@ -72,14 +72,14 @@ marker.no path { fill: var(--bad); }
 
 /* In a narrow window the details move below the functions, so that the code keeps its width. */
 @media (max-width: 1200px) {
-  .code-page { display: grid; grid-template: minmax(0, 1fr) minmax(0, 1fr) / 294px minmax(0, 1fr); }
+  .code-page { display: grid; grid-template: minmax(0, 1fr) minmax(0, 1fr) / min(var(--panel-functions, 294px), 38vw) minmax(0, 1fr); }
   .code-page .code-area { grid-area: 1 / 2 / 3 / 3; }
   .line .bytes { display: none; }
 }
 
 /* The emulator: the code at the left, the values at the right. */
 .emulator { flex: 1; min-height: 0; display: flex; gap: var(--gap); }
-.emulator .details { flex-basis: 340px; }
+.emulator .details { flex-basis: min(var(--panel-values, 340px), 38vw); }
 .emulator .code-head .buttons { flex-wrap: nowrap; gap: 6px; }
 .emulator .code-head button { height: 28px; padding: 0 10px; font-size: .86rem; }
 /* While it is calculating, the values are more important than the beginning. */

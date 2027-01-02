@@ -12,6 +12,12 @@ export function readRecent(): string[] {
   }
 }
 
+export function forgetRecent(path: string): string[] {
+  const paths = readRecent().filter((other) => other !== path);
+  localStorage.setItem(KEY, JSON.stringify(paths));
+  return paths;
+}
+
 export function rememberRecent(path: string): string[] {
   const paths = [path, ...readRecent().filter((other) => other !== path)].slice(0, MOST);
   localStorage.setItem(KEY, JSON.stringify(paths));

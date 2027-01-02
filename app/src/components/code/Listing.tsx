@@ -20,7 +20,7 @@ export function Listing({ code, selected, range, now, marks, onMark, onSelect, o
       row={(place) => {
         const line = code.lines[place]!;
         return (
-          <div key={place} className={lineClass(place, selected, range) + (firsts.has(place) && place > 0 ? ' first' : '') + (place === now ? ' now' : '')} role="listitem" data-line={line.address} data-target={line.target ?? undefined}
+          <div key={place} className={lineClass(place, selected, range) + (firsts.has(place) && place > 0 ? ' first' : '') + (place === now ? ' now' : '')} role="listitem" data-place={place} data-line={line.address} data-target={line.target ?? undefined}
             onMouseDown={keepText} onClick={(event) => onSelect(place, event.shiftKey)}
             onDoubleClick={() => line.target !== null && onFollow(line.target)}>
             {marks && <button className={marks.has(line.address) ? 'mark on' : 'mark'} tabIndex={-1} aria-pressed={marks.has(line.address)}

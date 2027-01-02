@@ -73,7 +73,11 @@ meter { width: 90px; height: 10px; vertical-align: middle; }
 .hits .row { grid-template-columns: 90px 130px minmax(0, 1fr) minmax(0, 390px); }
 
 .list-page { flex: 1; min-height: 0; display: flex; gap: var(--gap); }
-.details { flex: 0 0 280px; min-height: 0; overflow-y: auto; display: grid; align-content: start; gap: 10px; }
+/* It fills the gap between two panels. */
+.splitter { flex: 0 0 var(--gap); margin: 0 calc(-1 * var(--gap)); cursor: col-resize; touch-action: none; outline: none; }
+.splitter::before { content: ''; display: block; width: 3px; height: 100%; margin: 0 auto; border-radius: 2px; }
+.splitter:hover::before, .splitter:active::before, .splitter:focus-visible::before { background: var(--magenta); }
+.details { flex: 0 0 min(var(--panel-details, 280px), 38vw); min-height: 0; overflow-y: auto; display: grid; align-content: start; gap: 10px; }
 .details section { display: grid; gap: 8px; padding: 12px 14px; background: var(--card); border: 1px solid var(--line); border-radius: var(--round-card); }
 .details h2 { overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
 .details h3 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -162,8 +166,15 @@ figure li::before {
   background: var(--yellow); font: 700 .75rem/21px var(--heading); text-align: center;
 }
 
+.shortcuts form > div:not(.buttons) { columns: 2; column-gap: 28px; }
+.shortcuts section { break-inside: avoid; margin-bottom: 14px; }
+.shortcuts dl { display: block; margin-top: 4px; }
+.shortcuts dl > div { display: grid; grid-template-columns: 110px 1fr; align-items: center; gap: 10px; padding: 3px 0; }
+kbd { padding: 1px 7px; border: 1px solid var(--line); border-radius: 5px; background: var(--well); font: 12px var(--mono); white-space: nowrap; }
+
 /* In a narrow window the details move below the list, so that the names keep their width. */
 @media (max-width: 1200px) {
+  .splitter { display: none; }
   .list-page { flex-direction: column; }
   .list-page .details { flex: 0 1 auto; max-height: 40%; grid-template-columns: 1fr 1fr; }
 }

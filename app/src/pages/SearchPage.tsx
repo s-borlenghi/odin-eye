@@ -3,6 +3,7 @@ import { api, type Hit, type SearchKind } from '../api.ts';
 import { LongList } from '../components/shared/LongList.tsx';
 import { t } from '../languages/index.ts';
 import { count, hex } from '../lib/format.ts';
+import { offer } from '../lib/menu.ts';
 import { useProgram } from '../state/workspace.ts';
 
 const KINDS: Record<SearchKind, { title: string; example: string }> = {
@@ -21,7 +22,7 @@ const KINDS: Record<SearchKind, { title: string; example: string }> = {
 let last: { sha256: string; kind: SearchKind; query: string; found?: { rows: Hit[]; isCut: boolean } } | undefined;
 
 export function SearchPage() {
-  const { overview, full, show, report } = useProgram();
+  const { overview, full, show, copy, report } = useProgram();
   const old = last?.sha256 === overview.sha256 ? last : undefined;
   const [kind, setKind] = useState<SearchKind>(old?.kind ?? 'bytes');
   const [query, setQuery] = useState(old?.query ?? '');
@@ -60,7 +61,17 @@ export function SearchPage() {
           <LongList label="Places" name="hits" count={found.rows.length} rowHeight={28} resetKey={found} row={(place) => {
             const hit = found.rows[place]!;
             return (
-              <button key={place} className="row" role="listitem" onClick={() => open(hit)}>
+              <button key={place} className="row" role="listitem" onClick={() => open(hit)}
+                onContextMenu={(event) => offer(event, [
+                  [
+                    { title: t('Open'), run: () => open(hit) },
+                    { title: t('Show in Bytes'), run: () => show({ page: 'bytes', position: hit.position }) },
+                  ],
+                  [
+                    hit.address !== null && { title: t('Copy the address'), run: () => void copy(full(hit.address!)) },
+                    { title: t('Copy the bytes'), run: () => void copy(hit.bytes) },
+                  ],
+                ])}>
                 <span className="mono">{hex(hit.position, 8)}</span>
                 <span className="mono">{hit.address === null ? '–' : full(hit.address)}</span>
                 <span>{hit.name}</span><span className="mono">{hit.bytes}</span>

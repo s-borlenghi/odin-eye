@@ -139,6 +139,24 @@ fn lists_can_be_filtered_and_sorted() {
 }
 
 #[test]
+fn texts_that_no_code_uses_can_be_left_out() {
+    let mut bytes = invented_program();
+    bytes[0x205..0x20D].copy_from_slice(&[0x48, 0x8D, 0x0D, 0x54, 1, 0, 0, 0xC3]); // lea rcx,[1160]; ret
+    bytes[0x360..0x36B].copy_from_slice(b"Hello there");
+    let session = Folder::new("used-texts").open(&bytes).unwrap();
+    let names = |is_short| {
+        let numbers = lists::find(&session, List::Texts, "", Order::Place, false, is_short);
+        let rows = to_value(lists::read(&session, List::Texts, &numbers)).unwrap();
+        let rows = rows.as_array().unwrap().clone();
+        rows.iter()
+            .map(|row| row["name"].to_string())
+            .collect::<Vec<_>>()
+    };
+    assert!(names(false).len() > 1);
+    assert_eq!(names(true), ["\"Hello there\""]);
+}
+
+#[test]
 fn a_function_knows_who_calls_it_and_whom_it_calls() {
     let session = Folder::new("function").open(&invented_program()).unwrap();
     let function = session.program.code.function_at(0x1012).unwrap();

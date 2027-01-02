@@ -20,8 +20,10 @@ function textsOfPages(): string[] {
   const direct = [...code.matchAll(/\bt\(\s*(?:[^'()]*\? )?('(?:[^'\\\n]|\\.)*')(?: : ('[^'\n]*'))?/g)]
     .flatMap(([, first, second]) => quoted(`${first} ${second ?? ''}`));
   const titles = [...code.matchAll(/(?:title|hint|detail|warning|look|note|code|emulator|debugger|bytes): ('(?:[^'\\\n]|\\.)*')/g)].flatMap(([, text]) => quoted(text!));
+  // Keys have the same names everywhere. What the mouse does has not.
+  const mouse = [...code.matchAll(/keys: '([^']*(?:click|wheel))'/g)].map(([, text]) => text!);
   const pairs = [...code.matchAll(/\['[a-z0-9-]+', ('[A-Z][^'\n]*')/g)].flatMap(([, text]) => quoted(text!));
-  return [...direct, ...titles, ...pairs].filter((text) => /[A-Za-z]/.test(text))
+  return [...direct, ...titles, ...mouse, ...pairs].filter((text) => /[A-Za-z]/.test(text))
     // The lines of a symbol.
     .filter((text) => !/^M\d/.test(text));
 }
