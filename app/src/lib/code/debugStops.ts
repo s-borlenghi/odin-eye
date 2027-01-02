@@ -8,15 +8,15 @@ const PAUSES: Record<Extract<DebugState, { kind: 'paused' }>['why'], { title: st
   breakpoint: { title: 'The program reached a breakpoint.' },
   ownBreakpoint: { title: 'The program itself called the debugger here. Some programs do this to find out whether someone is watching.' },
   step: { title: 'The step is done.' },
-  asked: { title: 'You paused the program. Often it waits inside of Windows then: look at the calls at the right to see where it came from.' },
+  asked: { title: 'You paused the program. Often it waits inside of the system then: look at the calls at the right to see where it came from.' },
 };
 const ERRORS: Partial<Record<string, { title: string }>> = {
   '0xc0000094': { title: 'The program divides by 0.' },
   '0xc0000095': { title: 'The result of a division is too big.' },
   '0xc000001d': { title: 'This is no instruction that the processor knows.' },
-  '0xc0000096': { title: 'This instruction is only allowed for Windows itself.' },
+  '0xc0000096': { title: 'This instruction is only allowed for the system itself.' },
   '0xc00000fd': { title: 'The stack is full. Probably a function calls itself without an end.' },
-  '0xc0000374': { title: 'Windows found damaged memory. The mistake happened earlier: the program wrote behind the end of a block, or gave it back twice.' },
+  '0xc0000374': { title: 'The system found damaged memory. The mistake happened earlier: the program wrote behind the end of a block, or gave it back twice.' },
   '0xc0000409': { title: 'The program ended itself because something was damaged, for example its stack, or because it found a mistake.' },
   '0x80000001': { title: 'The program touched a page of memory that was watched. Programs also use this to find a debugger.' },
 };
@@ -41,7 +41,7 @@ export function explainDebug(state: DebugState): string[] {
       const { code, access, address, isLast } = state;
       const known = access && address ? t(ACCESS[access].title, { address }) : ERRORS[code] && t(ERRORS[code].title);
       return [
-        known || t('Windows reports the error {code}.', { code }),
+        known || t('The system reports the error {code}.', { code }),
         ...(access && address && BigInt(address) < FIRST_REAL ? [t('Probably a pointer was never set, or a function gave back 0 and nobody checked it.')] : []),
         isLast ? t('The program did not handle the error. It ends when it goes on.') : t('The program may be prepared for this. Let it go on to find out. If you change a register first, it tries the same place again.'),
       ];

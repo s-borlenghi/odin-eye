@@ -192,7 +192,7 @@ export function DebuggerPage() {
               {now.call.arguments.length > 0 && <Values cells={now.call.arguments} />}
             </>}
             {isOutside && <>
-              <p className="muted">{t('The program is now in code that is not in the open file, for example in Windows.')}</p>
+              <p className="muted">{t('The program is now in code that is not in the open file, for example in the system.')}</p>
               {caller && <div className="buttons"><button onClick={() => void ask(() => api.moveDebugger('to', caller.address))}>{t('Go on until it is back in {name}', { name: caller.name })}</button></div>}
             </>}
           </div>
@@ -214,7 +214,7 @@ export function DebuggerPage() {
             <label><span>{t('Arguments')}</span>
               <input value={given} spellCheck={false} placeholder={t('None')} onChange={(event) => setGiven(event.target.value)} />
             </label>
-            <label className="check" title={t('Programs can ask Windows whether they are debugged. This hides it in the usual places. Some programs still find out.')}>
+            <label className="check" title={t('Programs can ask the system whether they are debugged. This hides it in the usual places. Some programs still find out.')}>
               <input type="checkbox" checked={isHidden} onChange={(event) => setIsHidden(event.target.checked)} />
               <span>{t('Hide the debugger from the program')}</span>
             </label>
@@ -257,7 +257,7 @@ export function DebuggerPage() {
         </>}
         <section>
           <h3>{t('Breakpoints')}</h3>
-          <p className="muted">{t('The program stops there. Click beside a line of the code, press F2, or write the name of a Windows function.')}</p>
+          <p className="muted">{t('The program stops there. Click beside a line of the code, press F2, or write the name of a function of the system.')}</p>
           <form onSubmit={submit(() => void change(stopAt, true).then((isSet) => { if (isSet) setStopAt(''); }))}>
             <input aria-label={t('Stop at')} placeholder="CreateFileW" value={stopAt} spellCheck={false} onChange={(event) => setStopAt(event.target.value)} />
           </form>
