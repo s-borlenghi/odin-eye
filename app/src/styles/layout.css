@@ -23,8 +23,13 @@
 .languages .now > svg:last-child { fill: none; stroke: currentColor; }
 .flag { flex: none; border-radius: 2px; box-shadow: 0 0 0 1px #ffffff30; }
 .languages .menu { position: absolute; top: calc(100% + 4px); right: 0; min-width: 230px; }
-.text-menu { position: fixed; z-index: 5; min-width: 130px; }
-.text-menu button { border: 0; background: none; }
+.context-menu { position: fixed; z-index: 5; min-width: 190px; max-width: min(380px, calc(100vw - 8px)); max-height: calc(100vh - 8px); overflow-y: auto; outline: none; user-select: none; }
+.context-menu > div { display: flex; flex-direction: column; }
+.context-menu button { height: 28px; gap: 24px; border: 0; background: none; font-weight: 500; }
+.context-menu button:focus { background: var(--raised); outline: none; }
+.context-menu button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.context-menu small { flex: none; margin-left: auto; color: var(--soft-text); font-weight: 400; }
+.context-menu > div + div { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--line); }
 .menu {
   padding: 5px; display: flex; flex-direction: column;
   background: var(--card); border: 1px solid var(--line); border-radius: var(--round-card); box-shadow: 0 12px 34px #0009;

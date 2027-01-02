@@ -1,8 +1,8 @@
 import { useLayoutEffect, useState } from 'react';
 import { t } from '../../languages/index.ts';
 import { count, size } from '../../lib/format.ts';
+import { canCalculate, canDebug } from '../../lib/tools.ts';
 import { type PageName, useWorkspace } from '../../state/workspace.ts';
-import { PRACTICE } from '../../guide/practice.ts';
 import { AboutDialog } from './AboutDialog.tsx';
 import { Icon } from './Icon.tsx';
 
@@ -26,8 +26,6 @@ export function Sidebar() {
   }, [isNarrow]);
   const nameOf = (title: string, hint?: string) => [isNarrow && t(title), hint && t(hint)].filter(Boolean).join(': ') || undefined;
   const isRare = RARE.some(({ page }) => page === view.page);
-  const canCalculate = overview && overview.machine !== 'ARM64';
-  const canDebug = canCalculate && overview.system === 'Windows' && overview.path !== PRACTICE;
   // What cannot be used now is left out.
   const groups: { title: string; pages: Entry[] }[] = [
     { title: 'The file', pages: [
@@ -43,9 +41,9 @@ export function Sidebar() {
       { page: 'code', title: 'Code', total: overview.functions },
       ...(isMore || isRare ? RARE : []),
     ] as Entry[] }] : []),
-    ...(canCalculate ? [{ title: 'Try it out', pages: [
+    ...(overview && canCalculate(overview) ? [{ title: 'Try it out', pages: [
       { page: 'emulator', title: 'Emulator', note: 'safe', hint: 'Calculates one function on an invented processor. Nothing runs on this computer.' },
-      ...(canDebug ? [{ page: 'debugger', title: 'Debugger', note: 'runs it', hint: 'Really runs the whole program on this computer, after a question.' }] : []),
+      ...(canDebug(overview) ? [{ page: 'debugger', title: 'Debugger', note: 'runs it', hint: 'Really runs the whole program on this computer, after a question.' }] : []),
     ] as Entry[] }] : []),
     { title: 'Help', pages: [{ page: 'tutorial', title: 'Tutorial' }, { page: 'guide', title: 'Guide' }] },
   ];

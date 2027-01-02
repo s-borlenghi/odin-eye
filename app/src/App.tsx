@@ -1,11 +1,12 @@
 import { useEffect } from 'react';
+import { ContextMenu } from './components/frame/ContextMenu.tsx';
 import { PracticePanel } from './components/frame/PracticePanel.tsx';
 import { Sidebar } from './components/frame/Sidebar.tsx';
 import { StatusBar } from './components/frame/StatusBar.tsx';
-import { TextMenu } from './components/frame/TextMenu.tsx';
 import { Titlebar } from './components/frame/Titlebar.tsx';
 import { t, tell } from './languages/index.ts';
 import { isBrowserKey } from './lib/browser.ts';
+import { showWidths } from './lib/panels.ts';
 import { isShortcut, systemOf } from './lib/system.ts';
 import { BytesPage } from './pages/BytesPage.tsx';
 import { CodePage } from './pages/CodePage.tsx';
@@ -20,6 +21,7 @@ import { TutorialPage } from './pages/TutorialPage.tsx';
 import { WelcomePage } from './pages/WelcomePage.tsx';
 import { useNewWorkspace, type PageName, WorkspaceProvider } from './state/workspace.ts';
 
+showWidths();
 const SYSTEM = systemOf(navigator.userAgent);
 const isFind = (event: KeyboardEvent) => isBrowserKey(event, SYSTEM) && isShortcut(event, 'f');
 
@@ -69,7 +71,7 @@ export function App() {
         {workspace.practice.isOpen && view.page !== 'tutorial' && <PracticePanel />}
       </main>
       <StatusBar />
-      <TextMenu />
+      <ContextMenu />
     </WorkspaceProvider>
   );
 }

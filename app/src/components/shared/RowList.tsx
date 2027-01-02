@@ -4,6 +4,7 @@ import { t } from '../../languages/index.ts';
 import { count } from '../../lib/format.ts';
 import { useKept } from '../../state/kept.ts';
 import { useChunks } from '../../state/useChunks.ts';
+import { type MenuGroups, offer } from '../../lib/menu.ts';
 import { useWorkspace } from '../../state/workspace.ts';
 import { LongList } from './LongList.tsx';
 
@@ -15,21 +16,23 @@ type Props = {
   /** Titles of the columns; those with an order can be sorted. */
   columns: { title: string; order?: Order }[];
   className: string;
-  /** Shows a box that hides the functions of well-known libraries. */
-  canHide?: boolean;
+  /** A box that leaves out the rows that are mostly not interesting. */
+  short?: { title: string; hint: string };
   cells(row: Row): ReactNode;
   isCurrent?(row: Row): boolean;
   onOpen(row: Row): void;
+  /** What a right click on a row offers. */
+  menu(row: Row): MenuGroups;
 };
 
 /** One of the long lists, with a filter and columns that can be sorted. */
-export function RowList({ list, columns, className, canHide, cells, isCurrent, onOpen }: Props) {
+export function RowList({ list, columns, className, short, cells, isCurrent, onOpen, menu }: Props) {
   const { version, report } = useWorkspace();
   const [text, setText] = useKept(`${list} filter`, '');
   const [query, setQuery] = useState(text);
   const [order, setOrder] = useKept<Order>(`${list} order`, 'place');
   const [backwards, setBackwards] = useKept(`${list} backwards`, false);
-  const [isOwn, setIsOwn] = useKept(`${list} own`, false);
+  const [isShort, setIsShort] = useKept(`${list} short`, false);
   const [numbers, setNumbers] = useState<number[]>();
 
   useEffect(() => {
@@ -39,10 +42,10 @@ export function RowList({ list, columns, className, canHide, cells, isCurrent, o
 
   useEffect(() => {
     let isOld = false;
-    api.findRows(list, query, order, backwards, isOwn)
+    api.findRows(list, query, order, backwards, isShort)
       .then((found) => { if (!isOld) setNumbers(found); }, report);
     return () => { isOld = true; };
-  }, [list, query, order, backwards, isOwn, version, report]);
+  }, [list, query, order, backwards, isShort, version, report]);
 
   const read = useCallback((first: number, length: number) => (
     api.readRows(list, (numbers ?? []).slice(first, first + length))
@@ -62,8 +65,8 @@ export function RowList({ list, columns, className, canHide, cells, isCurrent, o
           onChange={(event) => setText(event.target.value)} />
         <small>{numbers ? count(numbers.length) : '…'}</small>
       </div>
-      {canHide && <label className="own" title={t('Functions of the C and C++ libraries that the compiler adds.')}>
-        <input type="checkbox" checked={isOwn} onChange={(event) => setIsOwn(event.target.checked)} />{t('Hide library functions')}
+      {short && <label className="own" title={short.hint}>
+        <input type="checkbox" checked={isShort} onChange={(event) => setIsShort(event.target.checked)} />{short.title}
       </label>}
       <div className="row head">
         {columns.map(({ title, order: mine }) => (mine
@@ -73,13 +76,14 @@ export function RowList({ list, columns, className, canHide, cells, isCurrent, o
           : <span key={title}>{title}</span>))}
       </div>
       {numbers?.length === 0
-        ? <p className="muted empty">{query || isOwn ? t('Nothing contains this.') : t('The file has none.')}</p>
+        ? <p className="muted empty">{query || isShort ? t('Nothing contains this.') : t('The file has none.')}</p>
         : <LongList label={list} name={list} count={numbers?.length ?? 0} rowHeight={ROW_HEIGHT}
-          resetKey={`${query} ${order} ${backwards} ${isOwn}`} onSeen={want} row={(place) => {
+          resetKey={`${query} ${order} ${backwards} ${isShort}`} onSeen={want} row={(place) => {
             const row = get(place);
             return (
-              <button key={place} className="row" role="listitem" data-address={row?.address ?? undefined} disabled={!row || row.address === null}
-                aria-current={(row && isCurrent?.(row)) || undefined} onClick={() => row && onOpen(row)}>
+              <button key={place} className="row" role="listitem" data-address={row?.address ?? undefined} disabled={!row} aria-disabled={row?.address === null || undefined}
+                aria-current={(row && isCurrent?.(row)) || undefined} onClick={() => row && row.address !== null && onOpen(row)}
+                onContextMenu={(event) => row && offer(event, menu(row))}>
                 {row && cells(row)}
               </button>
             );

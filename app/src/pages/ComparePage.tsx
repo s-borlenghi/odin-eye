@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, type Comparison, type Difference, type DifferenceKind, type DifferentLine } from '../api.ts';
 import { Card } from '../components/shared/Card.tsx';
+import { Splitter } from '../components/shared/Splitter.tsx';
 import { LongList } from '../components/shared/LongList.tsx';
 import { useKept } from '../state/kept.ts';
 import { t } from '../languages/index.ts';
@@ -75,6 +76,7 @@ export function ComparePage() {
       </div>
       <div className="both">
         <Differences key={`${comparison.name} ${kind}`} kind={kind} chosen={chosen} onChoose={setChosen} imageBase={comparison.imageBase} version={version} />
+        {(kind === 'changed' || kind === 'added' || kind === 'removed') && <Splitter panel="functions" side="left" />}
         {(kind === 'changed' || kind === 'added' || kind === 'removed') && <Lines difference={chosen} imageBase={comparison.imageBase} />}
       </div>
     </div>

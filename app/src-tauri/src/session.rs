@@ -1,6 +1,7 @@
 //! The file that is open now.
 
 use std::collections::BTreeSet;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
 
@@ -105,11 +106,26 @@ pub fn read_program(path: &Path) -> Result<(String, Program), String> {
 }
 
 fn read_file(path: &Path) -> Result<Vec<u8>, String> {
-    let size = std::fs::metadata(path).map_err(|e| e.to_string())?.len();
-    if size > BIGGEST_FILE {
+    let about = std::fs::metadata(path).map_err(|error| why_unreadable(&error))?;
+    if about.is_dir() {
+        return Err("This is a folder, not a file.".to_string());
+    }
+    if about.len() > BIGGEST_FILE {
         return Err("The file is bigger than 1 GB.".to_string());
     }
-    std::fs::read(path).map_err(|error| error.to_string())
+    std::fs::read(path).map_err(|error| why_unreadable(&error))
+}
+
+/// The common reasons in words that the page can translate. The system writes them in its own
+/// language, with a number.
+fn why_unreadable(error: &std::io::Error) -> String {
+    match error.kind() {
+        ErrorKind::NotFound => {
+            "The file is not there any more. It was moved, renamed or deleted.".to_string()
+        }
+        ErrorKind::PermissionDenied => "You are not allowed to read this file.".to_string(),
+        _ => error.to_string(),
+    }
 }
 
 fn as_program(bytes: Vec<u8>) -> Result<(String, Program), String> {

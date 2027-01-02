@@ -58,9 +58,13 @@ pub fn find_rows(
     query: &str,
     order: Order,
     backwards: bool,
-    is_own: bool,
+    is_short: bool,
 ) -> Result<Vec<u32>, String> {
-    state.read(|session| Ok(lists::find(session, list, query, order, backwards, is_own)))
+    state.read(|session| {
+        Ok(lists::find(
+            session, list, query, order, backwards, is_short,
+        ))
+    })
 }
 
 #[tauri::command(async)]

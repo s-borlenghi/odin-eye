@@ -5,6 +5,8 @@ Newest first. `/design` adds a line after each decision.
 ## Decided
 | Date | Decision | Reason |
 |---|---|---|
+| 2027-01-02 | Japanese and Korean are new languages of the app, so there are eight | The engineer asked for them. Like the others, they need somebody who speaks them to read them once |
+| 2027-01-02 | A right click shows what can be done with a line or row, and F1 lists all keys. Nothing can only be done there | Other tools work like this, so people try it. Who does not know it loses nothing |
 | 2027-01-02 | The menu has a symbol for each page, drawn by us, and can be folded to a strip of symbols | The code gets more room, and no dependency is needed for a few lines |
 | 2027-01-02 | The window shows less at once: pages that cannot be used are not in the menu, rare ones are behind "More", bytes beside the code are off, and harmless signs are folded. Nothing was removed | With each version there was more to see, and new users did not know where to look |
 | 2027-01-02 | Emulator and debugger stay two pages, in one group of the menu with the words "safe" and "runs it" | They look alike, but only one of them runs the program. That must be clear before the click |

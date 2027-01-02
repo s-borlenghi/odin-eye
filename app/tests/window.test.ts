@@ -3,6 +3,10 @@ import { test } from 'node:test';
 import { isBrowserKey } from '../src/lib/browser.ts';
 import { buildDate, fullAddress, size } from '../src/lib/format.ts';
 import { back, forward, start, visit } from '../src/lib/history.ts';
+import { cleanGroups, keepInside, nextItem } from '../src/lib/menu.ts';
+import { allowedWidth, PANELS } from '../src/lib/panels.ts';
+import { canCalculate, canDebug } from '../src/lib/tools.ts';
+import { PRACTICE } from '../src/guide/practice.ts';
 import { isShortcut, systemOf } from '../src/lib/system.ts';
 
 test('addresses keep all 64 bits', () => {
@@ -18,6 +22,38 @@ test('sizes and dates are readable', () => {
   assert.equal(buildDate(null), 'not given: there is only a check number');
   assert.equal(buildDate(1_700_000_000), '2023-11-14');
   assert.equal(buildDate(0xffff_ffff, 0), 'not a real date');
+});
+
+test('the menu leaves out what is not possible and stays inside of the window', () => {
+  const copy = { title: 'Copy', run() {} };
+  assert.deepEqual(cleanGroups([[false, null], [copy, undefined], []]), [[copy]]);
+  assert.equal(keepInside(990, 200, 1000), 796);
+  assert.equal(keepInside(50, 200, 1000), 50);
+  // Bigger than the window: its beginning can be seen.
+  assert.equal(keepInside(50, 2000, 1000), 4);
+});
+
+test('the arrow keys go around in the menu', () => {
+  assert.equal(nextItem('ArrowDown', -1, 3), 0);
+  assert.equal(nextItem('ArrowDown', 2, 3), 0);
+  assert.equal(nextItem('ArrowUp', -1, 3), 2);
+  assert.equal(nextItem('ArrowUp', 1, 3), 0);
+  assert.equal(nextItem('x', 1, 3), undefined);
+});
+
+test('a panel never takes the whole window and never disappears', () => {
+  assert.equal(allowedWidth('details', 300, 1400), 300);
+  assert.equal(allowedWidth('details', 5, 1400), PANELS.details.least);
+  assert.equal(allowedWidth('details', 5000, 1400), 532);
+  assert.equal(allowedWidth('details', 5000, 100), PANELS.details.least);
+});
+
+test('only what fits the file can be tried out', () => {
+  const file = { machine: 'x64', system: 'Windows', path: 'C:\\a.exe' } as const;
+  assert.ok(canCalculate(file) && canDebug(file));
+  assert.ok(canCalculate({ ...file, system: 'Linux' }) && !canDebug({ ...file, system: 'Linux' }));
+  assert.ok(!canCalculate({ ...file, machine: 'ARM64' }) && !canDebug({ ...file, machine: 'ARM64' }));
+  assert.ok(!canDebug({ ...file, path: PRACTICE }));
 });
 
 test('history goes back and forward', () => {

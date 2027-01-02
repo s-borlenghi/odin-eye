@@ -1,20 +1,22 @@
-import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react';
-import { api, type FunctionView, type RustLine } from '../api.ts';
+import { type KeyboardEvent, type MouseEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { api, type CodeLine, type FunctionView, type RustLine } from '../api.ts';
 import { AskDialog } from '../components/shared/AskDialog.tsx';
 import { CopyDialog } from '../components/shared/CopyDialog.tsx';
 import { Details } from '../components/shared/Details.tsx';
 import { Graph } from '../components/code/Graph.tsx';
 import { LineHelp } from '../components/code/LineHelp.tsx';
+import { Splitter } from '../components/shared/Splitter.tsx';
 import { Listing } from '../components/code/Listing.tsx';
 import { RowList } from '../components/shared/RowList.tsx';
 import { RustCode } from '../components/code/RustCode.tsx';
-import { PRACTICE } from '../guide/practice.ts';
 import { t } from '../languages/index.ts';
 import { functionFacts, lineText, partFacts, type Question, rustTexts } from '../lib/code/ask.ts';
 import { count, hex } from '../lib/format.ts';
-import { lineAt, rangeOf } from '../lib/code/range.ts';
+import { lineAt, type Range, rangeOf } from '../lib/code/range.ts';
 import { variablesIn } from '../lib/code/rust.ts';
-import { copyText, isShortcut } from '../lib/system.ts';
+import { type MenuGroups, offer, pressedLine } from '../lib/menu.ts';
+import { isShortcut } from '../lib/system.ts';
+import { canCalculate, canDebug } from '../lib/tools.ts';
 import { type CodeStyle, useProgram } from '../state/workspace.ts';
 
 type Editing = { what: 'name' | 'comment' | 'variable'; address: number; value: string };
@@ -31,7 +33,7 @@ const QUESTIONS: { question: Question | null; title: string }[] = [
 ];
 
 export function CodePage() {
-  const { overview, markPlace, say, view, version, report, show, goTo, full, setName, setComment, setVariable, codeStyle, setCodeStyle, hasBytes, setHasBytes } = useProgram();
+  const { overview, markPlace, view, version, report, show, showBytes, copy, goTo, full, setName, setComment, setVariable, codeStyle, setCodeStyle, hasBytes, setHasBytes } = useProgram();
   const [code, setCode] = useState<FunctionView | null>();
   const [selected, setSelected] = useState(0);
   const [rust, setRust] = useState<RustLine[] | null>();
@@ -108,20 +110,12 @@ export function CodePage() {
   };
 
   const range = rangeOf(anchor, rust ? rustPlace : selected);
-  const [first, last] = range;
-  const chosenLines = () => (rust && code
+  const linesIn = ([first, last]: Range) => (rust && code
     ? rustTexts(rust.slice(first, last + 1), code)
     : (code?.lines.slice(first, last + 1) ?? []).map((line) => lineText(line, full)));
-  const copyLines = async () => {
-    try {
-      await copyText(chosenLines().join('\n'));
-      say(t('Copied'));
-    } catch (reason) { report(reason); }
-  };
 
-  const rename = (code: FunctionView) => (
-    setEditing({ what: 'name', address: code.start, value: code.name })
-  );
+  const rename = ({ start, name }: { start: number; name: string }) => setEditing({ what: 'name', address: start, value: name });
+  const writeComment = ({ address, comment }: CodeLine) => setEditing({ what: 'comment', address, value: comment ?? '' });
 
   const nameVariable = (word: string) => {
     if (code) setEditing({ what: 'variable', address: code.start, value: word });
@@ -150,7 +144,7 @@ export function CodePage() {
       const marked = getSelection();
       if (marked && !marked.isCollapsed && area.current?.contains(marked.anchorNode)) return;
       event.preventDefault();
-      void copyLines();
+      void copy(linesIn(range).join('\n'));
       return;
     }
     if (event.ctrlKey || event.metaKey) return;
@@ -180,15 +174,52 @@ export function CodePage() {
         nameVariable(first);
         break;
       }
-      case ';': setEditing({ what: 'comment', address: line.address, value: line.comment ?? '' }); break;
+      case ';': writeComment(line); break;
       default: return;
     }
     event.preventDefault();
   };
 
+  /** The ways to try a function out, with the line where the debugger starts to show it. */
+  const tryOut = (start: number, line = start): MenuGroups[number] => [
+    canCalculate(overview) && { title: t('Open in the emulator'), run: () => show({ page: 'emulator', address: start }) },
+    canDebug(overview) && { title: t('Open in the debugger'), run: () => show({ page: 'debugger', address: line }) },
+  ];
+  const onMenu = (event: MouseEvent) => {
+    const pressed = code && pressedLine(event);
+    if (!pressed) return;
+    const { place, at } = pressed;
+    // Several chosen lines stay chosen when one of them is pressed.
+    const isInside = place >= range[0] && place <= range[1];
+    if (!isInside) (rust ? pick : select)(place);
+    const lines = linesIn(isInside ? range : [place, place]);
+    // A line of the Rust view that only gives order belongs to no instruction.
+    const line = rust ? code.lines.find(({ address }) => address === rust[place]?.address) : code.lines[place];
+    const leadsTo = line?.target ?? null;
+    const pressedWord = (event.target as Element).textContent ?? '';
+    const variable = variables.has(pressedWord) ? pressedWord : rust?.[place] && variablesIn(rust[place].text, variables)[0];
+    offer(event, [
+      [
+        leadsTo !== null && { title: t('Go to {name}', { name: line?.note ?? full(leadsTo) }), keys: 'Enter', run: () => follow(leadsTo) },
+        line && { title: t('Show in Bytes'), run: () => void showBytes(line.address) },
+      ],
+      [
+        { title: t('Name the function'), keys: 'N', run: () => rename(code) },
+        line && { title: t('Write a comment'), keys: ';', run: () => writeComment(line) },
+        !!variable && { title: t('Name the variable {name}', { name: variable }), keys: 'V', run: () => nameVariable(variable) },
+      ],
+      [
+        { title: lines.length > 1 ? t('Copy {count} lines', { count: count(lines.length) }) : t('Copy the line'), keys: 'Ctrl+C', run: () => void copy(lines.join('\n')) },
+        line && { title: t('Copy the address'), run: () => void copy(full(line.address)) },
+        { title: t('Copy for an AI'), run: () => setIsCopying(true) },
+      ],
+      tryOut(code.start, line?.address),
+    ], at);
+  };
+
   const copyParts = (code: FunctionView) => {
     const all = { title: t('The whole function'), facts: functionFacts(overview.machine, code, rust ?? null, full) };
-    const lines = chosenLines();
+    const lines = linesIn(range);
     const some = {
       title: t('Chosen lines: {count}', { count: count(lines.length) }),
       facts: partFacts(overview.machine, code, lines, !!rust),
@@ -202,12 +233,19 @@ export function CodePage() {
 
   return (
     <div className="code-page">
-      <RowList list="functions" className="functions" canHide
+      <RowList list="functions" className="functions"
+        short={{ title: t('Hide library functions'), hint: t('Functions of the C and C++ libraries that the compiler adds.') }}
         columns={[{ title: t('Name'), order: 'name' }, { title: t('Size'), order: 'size' }, { title: t('Uses'), order: 'uses' }]}
         cells={(row) => <><span title={row.name} className={row.detail ? 'from-library' : ''}>{row.name}</span><span>{hex(row.size)}</span><span>{row.uses}</span></>}
         isCurrent={(row) => row.address === code?.start}
-        onOpen={(row) => row.address !== null && show({ page: 'code', address: row.address })} />
-      <div className="code-area" data-start={code?.start} ref={area} tabIndex={0} onKeyDown={onKey}>
+        onOpen={(row) => row.address !== null && show({ page: 'code', address: row.address })}
+        menu={({ address, name }) => (address === null ? [] : [
+          [{ title: t('Open'), run: () => show({ page: 'code', address }) }, { title: t('Name the function'), run: () => rename({ start: address, name }) }],
+          [{ title: t('Copy the name'), run: () => void copy(name) }, { title: t('Copy the address'), run: () => void copy(full(address)) }],
+          tryOut(address),
+        ])} />
+      <Splitter panel="functions" side="left" />
+      <div className="code-area" data-start={code?.start} ref={area} tabIndex={0} onKeyDown={onKey} onContextMenu={onMenu}>
         <div className="code-head">
           <h2>{code?.name ?? t('Code')}</h2>
           {codeStyle === 'list' && <button className="link" aria-pressed={hasBytes} title={t('The bytes of each instruction')}
@@ -228,9 +266,10 @@ export function CodePage() {
             ? <Graph code={code} selected={selected} range={range} onSelect={select} onFollow={follow} />
             : <Listing code={code} selected={selected} range={range} onSelect={select} onFollow={follow} />}
       </div>
+      {code && subject && <Splitter panel="details" side="right" />}
       {code && subject && <Details code={code} subject={subject} onRename={() => rename(code)} onCopy={() => setIsCopying(true)}
-        onCalculate={overview.machine === 'ARM64' ? undefined : () => show({ page: 'emulator', address: code.start })}
-        onDebug={overview.system !== 'Windows' || overview.machine === 'ARM64' || overview.path === PRACTICE ? undefined : () => show({ page: 'debugger', address: code.lines[selected]?.address ?? code.start })}
+        onCalculate={canCalculate(overview) ? () => show({ page: 'emulator', address: code.start }) : undefined}
+        onDebug={canDebug(overview) ? () => show({ page: 'debugger', address: code.lines[selected]?.address ?? code.start }) : undefined}
         help={rust && rustLine && <LineHelp lines={rust} line={rustLine} variables={variables} onName={nameVariable} />} />}
       {code && isCopying && (
         <CopyDialog parts={copyParts(code)} questions={QUESTIONS.map(({ question, title }) => ({ question, title: t(title) }))}

@@ -9,6 +9,8 @@ export const LANGUAGES = {
   fr: { own: 'Français', title: 'French' },
   de: { own: 'Deutsch', title: 'German' },
   zh: { own: '简体中文', title: 'Simplified Chinese' },
+  ja: { own: '日本語', title: 'Japanese' },
+  ko: { own: '한국어', title: 'Korean' },
 } as const;
 export type Language = keyof typeof LANGUAGES;
 export type Texts = Record<string, string>;
@@ -19,6 +21,8 @@ const FILES: Record<Exclude<Language, 'en'>, () => Promise<{ default: Texts }>> 
   fr: () => import('./fr.json'),
   de: () => import('./de.json'),
   zh: () => import('./zh.json'),
+  ja: () => import('./ja.json'),
+  ko: () => import('./ko.json'),
 };
 const KEY = 'language';
 
@@ -72,7 +76,9 @@ export const FIXED_MESSAGES = [
   'The list of sections does not fit the rest of the file, so the parts that Linux loads are shown.',
   'The text could not be copied.', 'No file is open.', 'No older version is open.', 'This file is too big for notes.',
   'This file has no notes of Odin Eye.', 'These notes belong to another file. The page Compare moves notes to a new version.',
-  'The two files are made for different processors.', 'The file is bigger than 1 GB.', 'Only code for Intel, AMD and 64-bit ARM processors can be shown.',
+  'The two files are made for different processors.', 'The file is bigger than 1 GB.',
+  'The file is not there any more. It was moved, renamed or deleted.', 'This is a folder, not a file.', 'You are not allowed to read this file.',
+  'Only code for Intel, AMD and 64-bit ARM processors can be shown.',
   'The emulator only knows the processors of Intel and AMD.',
   'it is empty', 'it is a web page; the download probably failed or was blocked',
   'it is an archive; the program may be inside of it', 'it is an installer package (.msi) or an old Office document',

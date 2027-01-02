@@ -20,8 +20,10 @@ function textsOfPages(): string[] {
   const direct = [...code.matchAll(/\bt\(\s*(?:[^'()]*\? )?('(?:[^'\\\n]|\\.)*')(?: : ('[^'\n]*'))?/g)]
     .flatMap(([, first, second]) => quoted(`${first} ${second ?? ''}`));
   const titles = [...code.matchAll(/(?:title|hint|detail|warning|look|note|code|emulator|debugger|bytes): ('(?:[^'\\\n]|\\.)*')/g)].flatMap(([, text]) => quoted(text!));
+  // Long keys have other names on other keyboards, such as Strg and Maj.
+  const keys = [...code.matchAll(/keys: '([^']{4,})'/g)].map(([, text]) => text!);
   const pairs = [...code.matchAll(/\['[a-z0-9-]+', ('[A-Z][^'\n]*')/g)].flatMap(([, text]) => quoted(text!));
-  return [...direct, ...titles, ...pairs].filter((text) => /[A-Za-z]/.test(text))
+  return [...direct, ...titles, ...keys, ...pairs].filter((text) => /[A-Za-z]/.test(text))
     // The lines of a symbol.
     .filter((text) => !/^M\d/.test(text));
 }
@@ -85,8 +87,8 @@ test('the messages of the Rust part are still the same', () => {
 
 test('the language of the computer is used until the user chooses', () => {
   assert.equal(pickLanguage(null, ['it-IT', 'en-US']), 'it');
-  assert.equal(pickLanguage(null, ['ja-JP', 'zh-CN']), 'zh');
-  assert.equal(pickLanguage(null, ['ja-JP']), 'en');
+  assert.equal(pickLanguage(null, ['pt-BR', 'zh-CN']), 'zh');
+  assert.equal(pickLanguage(null, ['pt-BR']), 'en');
   assert.equal(pickLanguage('de', ['it-IT']), 'de');
   assert.equal(pickLanguage('constructor', ['fr']), 'fr');
 });

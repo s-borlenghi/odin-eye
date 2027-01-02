@@ -117,8 +117,8 @@ export const api = {
   openFile: (path: string) => invoke<Overview>('open_file', { path }),
   /** The program of the tutorial, which is inside of the app. */
   openPractice: () => invoke<Overview>('open_practice'),
-  findRows: (list: ListName, query: string, order: Order, backwards: boolean, isOwn: boolean) =>
-    invoke<number[]>('find_rows', { list, query, order, backwards, isOwn }),
+  findRows: (list: ListName, query: string, order: Order, backwards: boolean, isShort: boolean) =>
+    invoke<number[]>('find_rows', { list, query, order, backwards, isShort }),
   readRows: (list: ListName, numbers: number[]) => invoke<Row[]>('read_rows', { list, numbers }),
   readFunction: (address: number) => invoke<FunctionView | null>('read_function', { address }),
   readRust: (address: number) => invoke<Rust | null>('read_rust', { address }),

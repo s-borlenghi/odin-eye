@@ -28,7 +28,7 @@ export function RustCode({ code, lines, selected, range, variables, word, onWord
         const same = word && variables.get(word);
 
   return (
-          <div key={place} className={lineClass(place, selected, range)} role="listitem" data-line={address ?? undefined} data-target={target ?? undefined} onMouseDown={keepText}
+          <div key={place} className={lineClass(place, selected, range)} role="listitem" data-place={place} data-line={address ?? undefined} data-target={target ?? undefined} onMouseDown={keepText}
             onClick={(event) => {
               const pressed = (event.target as HTMLElement).textContent ?? '';
               onWord(variables.has(pressed) ? pressed : undefined);
