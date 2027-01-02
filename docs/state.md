@@ -3,7 +3,7 @@
 At most one page. `/check` keeps it up to date.
 
 ## Now
-Goal: a complete tool. A Rust view that reads like written code came in 2.1.0, and a debugger that the user has to choose in 3.0.0. Next are types in the Rust view.
+Goal: a complete tool. A Rust view that reads like written code came in 2.1.0, a debugger that the user has to choose in 3.0.0, and an easier tutorial and a calmer window in 3.1.0. Next are types in the Rust view.
 
 | Step | Who | State |
 |---|---|---|
