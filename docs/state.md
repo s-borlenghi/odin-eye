@@ -32,7 +32,7 @@ Each step ends with tests, a hunt for bugs, a merge and a version on GitHub.
 | 13 | Debugger for Windows: breakpoints, steps, registers, memory, calls, threads. Only after a question | done |
 | 14 | Rust view: types, such as structures and lists | next |
 | 15 | Debugger for Linux | open |
-| 16 | Easier tutorial, a calmer window, and an installer that updates | done |
+| 16 | Easier tutorial, a calmer window with a menu that can be folded, and an installer that updates | done |
 
 ## Checked
 On this computer with Windows, in six languages and a small window. Older numbers are in the history of this file.
