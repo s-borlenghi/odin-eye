@@ -78,7 +78,7 @@ export function RowList({ list, columns, className, canHide, cells, isCurrent, o
           resetKey={`${query} ${order} ${backwards} ${isOwn}`} onSeen={want} row={(place) => {
             const row = get(place);
             return (
-              <button key={place} className="row" role="listitem" disabled={!row || row.address === null}
+              <button key={place} className="row" role="listitem" data-address={row?.address ?? undefined} disabled={!row || row.address === null}
                 aria-current={(row && isCurrent?.(row)) || undefined} onClick={() => row && onOpen(row)}>
                 {row && cells(row)}
               </button>

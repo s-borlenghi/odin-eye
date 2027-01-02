@@ -90,11 +90,32 @@ dialog .buttons small { margin-right: auto; }
 dialog.wide { width: min(780px, calc(100vw - 40px)); max-height: calc(100vh - 40px); }
 dialog .switcher { flex-wrap: wrap; justify-self: start; }
 
+/* The tutorial: the task below the page, and the frame that shows where to look. */
+.practice { flex: none; max-height: 45%; overflow-y: auto; display: grid; gap: 8px; padding: 10px 16px 12px; background: var(--card); border: 1px solid var(--yellow); border-radius: var(--round-card); }
+.practice header { display: flex; align-items: center; gap: 10px; }
+.practice h2 { flex: 1; min-width: 0; }
+.practice h2 small { margin-right: 6px; font-weight: 500; }
+.practice progress { flex: 0 1 150px; height: 6px; accent-color: var(--good); }
+.practice header button { height: 28px; }
+.practice .ask { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.practice .ask > p { flex: 1 1 340px; line-height: 1.5; user-select: text; }
+.practice .solved strong { color: var(--good); }
+.practice form { display: flex; gap: 8px; }
+.practice form input { width: 170px; }
+.practice .choices { display: grid; gap: 6px; }
+.practice .choices button { height: auto; min-height: var(--control); padding-block: 5px; justify-content: flex-start; text-align: left; }
+.practice button[aria-pressed=true] { background: #ffb45840; }
+.practice-card { border-color: var(--yellow); }
+.practice-card .buttons { align-items: center; }
+.pointer { position: fixed; z-index: 3; pointer-events: none; border: 2px solid var(--yellow); border-radius: 10px; box-shadow: 0 0 0 4px #ffb45840; animation: pointing .8s ease-in-out infinite alternate; }
+@keyframes pointing { to { box-shadow: 0 0 0 9px #ffb45826; } }
+
 /* The guide: the lessons at the left, the open one at the right. */
 .guide { flex: 1; min-height: 0; display: flex; gap: var(--gap); }
 .guide > nav { flex: 0 0 236px; padding: 10px; overflow-y: auto; background: var(--card); border: 1px solid var(--line); border-radius: var(--round-card); }
-.guide > nav button { height: auto; min-height: 36px; padding: 6px 8px; justify-content: flex-start; gap: 9px; font-size: .92rem; text-align: left; }
+.guide > nav button { width: 100%; height: auto; min-height: 36px; padding: 6px 8px; justify-content: flex-start; gap: 9px; font-size: .92rem; text-align: left; }
 .guide i { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--raised); font: 600 .75rem/22px var(--heading); text-align: center; }
+.guide i.star { color: #2a0b3a; background: var(--warm); }
 .guide i.done { color: #0f2a1b; background: var(--good); }
 .guide-head { display: flex; align-items: center; gap: 14px; }
 .guide-head span { flex: 1; min-width: 0; overflow-wrap: anywhere; }

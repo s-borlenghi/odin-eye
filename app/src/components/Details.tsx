@@ -35,9 +35,9 @@ export function Details({ code, subject, onRename, onCopy, onCalculate, help }: 
         <p className="muted">{full(code.start)} · {size(code.end - code.start)} · {t('{count} lines', { count: count(code.lines.length) })}</p>
         {code.isKnown && <p>{t('This function belongs to the C or C++ library of the compiler. The author of the program did not write it, so you can mostly skip it.')}</p>}
         <div className="buttons">
-          <button onClick={onRename}>{t('Rename')}</button>
+          <button data-tour="rename" onClick={onRename}>{t('Rename')}</button>
           <button title={t('Shift and the arrow keys, or Shift and a click, choose several lines.')} onClick={onCopy}>{t('Copy for an AI')}</button>
-          <button title={t('Calculates the function step by step with values that you choose.')} onClick={onCalculate}>{t('Calculate')}</button>
+          <button data-tour="calculate" title={t('Calculates the function step by step with values that you choose.')} onClick={onCalculate}>{t('Calculate')}</button>
         </div>
       </section>
       {help}
@@ -71,7 +71,7 @@ function LinkList({ title, links }: { title: string; links: Links }) {
       <h3>{title} <small>{count(links.total)}</small></h3>
       <ul>
         {links.rows.map(({ address, name }) => (
-          <li key={address}><button title={full(address)} onClick={() => void goTo(address)}>{name}</button></li>
+          <li key={address}><button title={full(address)} data-address={address} onClick={() => void goTo(address)}>{name}</button></li>
         ))}
       </ul>
       <CutNote found={links} />

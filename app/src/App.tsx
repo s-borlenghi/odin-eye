@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { PracticePanel } from './components/PracticePanel.tsx';
 import { Sidebar } from './components/Sidebar.tsx';
 import { StatusBar } from './components/StatusBar.tsx';
 import { Titlebar } from './components/Titlebar.tsx';
@@ -56,6 +57,7 @@ export function App() {
         {/* Another file means new pages: nothing of the old one may stay. */}
         {view.page === 'guide' ? <GuidePage />
           : overview && view.page !== 'home' ? <Page key={overview.sha256} page={view.page} /> : <WelcomePage />}
+        {workspace.practice.isOpen && <PracticePanel />}
       </main>
       <StatusBar />
     </WorkspaceProvider>

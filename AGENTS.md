@@ -73,7 +73,8 @@ A desktop app, command line tool and Rust library that show what is inside progr
 | `examples/learn.rs` | Makes `known.txt` from the libraries of a compiler |
 | `examples/damage.rs` | Reads damaged copies of real files, to find crashes |
 | `app/src-tauri/src/` | The app behind the window: `commands.rs` answers the page, `lists.rs` the long lists, `machine.rs` moves the emulator, `notes.rs` stores names and comments, `versions.rs` compares with an older file, `folders.rs` brings notes of old versions to their new folder. `installer.nsh` adds to the installer for Windows |
-| `app/src/` | The page: `workspace.ts` is what all parts share, `api.ts` all questions to the app, `kept.ts` what a page remembers, `lib/` logic without a window, `guide/` the lessons, `languages/` the translations (a new text needs one in each file; a test finds missing ones), then `components/`, `pages/` and `styles/` |
+| `app/practice/` | The small program that the tutorial is about, and its source |
+| `app/src/` | The page: `workspace.ts` is what all parts share, `api.ts` all questions to the app, `kept.ts` what a page remembers, `lib/` logic without a window, `guide/` the lessons and the tasks of the tutorial, `languages/` the translations (a new text needs one in each file; a test finds missing ones), then `components/`, `pages/` and `styles/` |
 
 ## Commands
 ```

@@ -51,7 +51,11 @@ impl State {
 
 impl Session {
     pub fn open(path: &Path, notes_folder: &Path) -> Result<Session, String> {
-        let (sha256, program) = read_program(path)?;
+        Session::read(path, read_file(path)?, notes_folder)
+    }
+
+    pub fn read(path: &Path, bytes: Vec<u8>, notes_folder: &Path) -> Result<Session, String> {
+        let (sha256, program) = as_program(bytes)?;
         let notes = Notes::load(notes_folder, &sha256)?;
         let mut imports = Vec::new();
         for (library, entry) in program.imports.iter().enumerate() {
@@ -83,11 +87,18 @@ impl Session {
 
 /// Reads a program and its fingerprint.
 pub fn read_program(path: &Path) -> Result<(String, Program), String> {
+    as_program(read_file(path)?)
+}
+
+fn read_file(path: &Path) -> Result<Vec<u8>, String> {
     let size = std::fs::metadata(path).map_err(|e| e.to_string())?.len();
     if size > BIGGEST_FILE {
         return Err("The file is bigger than 1 GB.".to_string());
     }
-    let bytes = std::fs::read(path).map_err(|error| error.to_string())?;
+    std::fs::read(path).map_err(|error| error.to_string())
+}
+
+fn as_program(bytes: Vec<u8>) -> Result<(String, Program), String> {
     let sha256 = format!("{:x}", Sha256::digest(&bytes));
     let program = Program::read(bytes).map_err(|error| error.to_string())?;
     Ok((sha256, program))

@@ -1,19 +1,24 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Card } from '../components/Card.tsx';
+import { PracticeCard } from '../components/PracticePanel.tsx';
 import { EXAMPLE, LESSONS, type Part, type Try, WORDS } from '../guide/lessons.ts';
+import { TASKS } from '../guide/practice.ts';
 import { type Progress, readProgress, storeProgress } from '../guide/progress.ts';
 import { t } from '../languages/index.ts';
 import { systemOf } from '../lib/system.ts';
 import { useWorkspace } from '../workspace.ts';
 
+/** Stands before the lessons, and is what new users see first. */
+const PRACTICE_LESSON = 'practice';
 const isWindows = systemOf(navigator.userAgent) === 'windows';
 
 // Kept while other pages are shown.
 let last: { lesson: string; top: number } | undefined;
 
 export function GuidePage() {
-  const { overview, busy, openPath, chooseFile } = useWorkspace();
-  const [progress, setProgress] = useState(() => readProgress(LESSONS[0]!.id));
+  const { overview, busy, openPath, chooseFile, practice } = useWorkspace();
+  const isFinished = practice.isSolved && practice.task === TASKS.length - 1;
+  const [progress, setProgress] = useState(() => readProgress(PRACTICE_LESSON));
   const top = useRef<HTMLDivElement>(null);
   const change = (part: Partial<Progress>) => {
     const next = { ...progress, ...part };
@@ -21,11 +26,12 @@ export function GuidePage() {
     storeProgress(next);
   };
 
+  const isPractice = progress.lesson === PRACTICE_LESSON;
   const place = Math.max(0, LESSONS.findIndex(({ id }) => id === progress.lesson));
   const lesson = LESSONS[place]!;
   const next = LESSONS[place + 1];
   // Who comes back from an exercise reads on at the same place.
-  useLayoutEffect(() => { top.current!.scrollTop = last?.lesson === lesson.id ? last.top : 0; }, [lesson]);
+  useLayoutEffect(() => { top.current!.scrollTop = last?.lesson === progress.lesson ? last.top : 0; }, [progress.lesson]);
 
   const finish = () => change({
     done: [...new Set([...progress.done, lesson.id])],
@@ -35,15 +41,25 @@ export function GuidePage() {
   return (
     <div className="guide">
       <nav aria-label={t('Lessons')}>
+        <button aria-current={isPractice ? 'step' : undefined} onClick={() => change({ lesson: PRACTICE_LESSON })}>
+          <i className={isFinished ? 'done' : 'star'}>{isFinished ? '✓' : '★'}</i>{t('Practice')}
+        </button>
         {LESSONS.map(({ id, title }, number) => (
-          <button key={id} aria-current={id === lesson.id ? 'step' : undefined} onClick={() => change({ lesson: id })}>
+          <button key={id} aria-current={!isPractice && id === lesson.id ? 'step' : undefined} onClick={() => change({ lesson: id })}>
             <i className={progress.done.includes(id) ? 'done' : ''}>{progress.done.includes(id) ? '✓' : number + 1}</i>
             {t(title)}
           </button>
         ))}
       </nav>
       <div className="scroll" ref={top}
-        onScroll={(event) => { last = { lesson: lesson.id, top: event.currentTarget.scrollTop }; }}>
+        onScroll={(event) => { last = { lesson: progress.lesson, top: event.currentTarget.scrollTop }; }}>
+        {isPractice ? <>
+          <PracticeCard />
+          <Card title={t('The lessons')}>
+            <p>{t('The lessons explain everything behind it, one thing at a time. You can read them before or after the practice.')}</p>
+            <div className="buttons"><button onClick={() => change({ lesson: LESSONS[0]!.id })}>{t(LESSONS[0]!.title)}</button></div>
+          </Card>
+        </> : <>
         <div className="guide-head">
           <span className="muted">{overview ? t('Open file: {name}', { name: overview.name }) : t('No file is open yet.')}</span>
           {isWindows && overview?.path.toLowerCase() !== EXAMPLE.toLowerCase() && (
@@ -61,6 +77,7 @@ export function GuidePage() {
             <button className="main" onClick={finish}>{next ? t('Done. Next: {title}', { title: t(next.title) }) : t('Done')}</button>
           </div>
         </Card>
+        </>}
         <Card title={t('Words')}>
           <dl>{WORDS.map(([word, meaning]) => <div key={word}><dt>{t(word)}</dt><dd>{t(meaning)}</dd></div>)}</dl>
         </Card>

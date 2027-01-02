@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { globSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { LESSONS, WORDS } from '../src/guide/lessons.ts';
+import { TASKS } from '../src/guide/practice.ts';
 import {
   FIXED_MESSAGES, LANGUAGES, MESSAGES, pickLanguage, type Texts,
 } from '../src/languages/index.ts';
@@ -39,9 +40,12 @@ function textsOfGuide(): string[] {
   return [...LESSONS.flatMap(({ title, goal }) => [title, goal]), ...parts, ...WORDS.map(([, meaning]) => meaning)];
 }
 
+const tasks = TASKS.flatMap(({ title, text, hint, found, done }) => (
+  [title, text, hint, found, ...(done.kind === 'choice' ? done.options : [])]
+));
 const signs = [...read('src/analysis/signs.rs').split('#[cfg(test)]')[0]!
   .matchAll(/"((?:[^"\\]|\\.)*)",?\n/g)].map(([, text]) => text!).filter((text) => /^[A-Z].* /.test(text));
-const wanted = [...new Set([...textsOfPages(), ...textsOfGuide(), ...signs, ...Object.values(LANGUAGES).map(({ title }) => title), ...MESSAGES, ...FIXED_MESSAGES])];
+const wanted = [...new Set([...textsOfPages(), ...textsOfGuide(), ...tasks, ...signs, ...Object.values(LANGUAGES).map(({ title }) => title), ...MESSAGES, ...FIXED_MESSAGES])];
 const optional = new Set([
   ...LESSONS.flatMap(({ parts }) => parts).flatMap((part) => (part.kind === 'table' ? part.rows.map(([name]) => name) : [])),
   ...WORDS.map(([word]) => word),

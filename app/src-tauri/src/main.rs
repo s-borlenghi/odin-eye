@@ -22,6 +22,7 @@ fn main() {
         .manage(session::State::default())
         .invoke_handler(tauri::generate_handler![
             commands::open_file,
+            commands::open_practice,
             commands::find_rows,
             commands::read_rows,
             commands::read_function,

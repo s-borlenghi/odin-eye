@@ -38,6 +38,8 @@ samples/
 *.efi
 *.msi
 *.bin
+# Our own, for the tutorial. It is harmless and its source is beside it.
+!app/practice/practice.bin
 *.pdb
 *.dmp
 *.idb

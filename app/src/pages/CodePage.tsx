@@ -212,7 +212,7 @@ export function CodePage() {
           <h2>{code?.name ?? t('Code')}</h2>
           <div className="switcher" role="group" aria-label={t('View')}>
             {STYLES.map(([style, title]) => (
-              <button key={style} aria-pressed={style === codeStyle} onClick={() => setCodeStyle(style)}>{t(title)}</button>
+              <button key={style} data-style={style} aria-pressed={style === codeStyle} onClick={() => setCodeStyle(style)}>{t(title)}</button>
             ))}
           </div>
         </div>

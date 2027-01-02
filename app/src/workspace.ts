@@ -7,6 +7,7 @@ import { forgetKept } from './kept.ts';
 import { currentLanguage, type Language, loadLanguage, storeLanguage, t } from './languages/index.ts';
 import { fullAddress } from './lib/format.ts';
 import { back, forward, type History, start, visit } from './lib/history.ts';
+import { type PracticeProgress, readPractice, storePractice } from './guide/practice.ts';
 import { readRecent, rememberRecent } from './recent.ts';
 
 export type PageName =
@@ -46,6 +47,11 @@ export type Workspace = {
   /** Opens a file and then shows a page, or else the overview. */
   openPath(path: string, page?: PageName): Promise<void>;
   chooseFile(page?: PageName): Promise<void>;
+  /** How far the user is in the tutorial, and whether its tasks are shown. */
+  practice: PracticeProgress;
+  changePractice(change: Partial<PracticeProgress>): void;
+  /** Opens the program of the tutorial. Says whether it is open now. */
+  openPractice(): Promise<boolean>;
   setName(address: number, name: string): Promise<void>;
   setComment(address: number, comment: string): Promise<void>;
   /** Names a variable in the Rust view of a function. */
@@ -100,6 +106,7 @@ export function useNewWorkspace(): Workspace {
   const isOpening = useRef(false);
   const [recent, setRecent] = useState(readRecent);
   const [version, setVersion] = useState(0);
+  const [practice, setPractice] = useState(() => ({ ...readPractice(), isOpen: false }));
   const [language, showLanguage] = useState(currentLanguage);
 
   const report = useCallback((reason: unknown) => {
@@ -162,25 +169,39 @@ export function useNewWorkspace(): Workspace {
     overview ? fullAddress(address, overview.imageBase, overview.addressSize) : ''
   ), [overview]);
 
-  const openPath = useCallback(async (path: string, page: PageName = 'overview') => {
+  const openFile = useCallback(async (read: () => Promise<Overview>, page: PageName) => {
     // Two files at the same time would mix.
-    if (isOpening.current) return;
+    if (isOpening.current) return false;
     isOpening.current = true;
     setProblem('');
     setBusy(t('Reading the file…'));
     try {
-      const next = await api.openFile(path);
+      const next = await read();
       forgetKept();
       setOverview(next);
       setCodeAddress(next.main ?? next.start ?? undefined);
       setHistory(start({ page }));
       setVersion((old) => old + 1);
-      setRecent(rememberRecent(path));
-    } catch (reason) { report(reason); } finally {
+      return true;
+    } catch (reason) {
+      report(reason);
+      return false;
+    } finally {
       isOpening.current = false;
       setBusy('');
     }
   }, [report]);
+  const openPath = useCallback(async (path: string, page: PageName = 'overview') => {
+    if (await openFile(() => api.openFile(path), page)) setRecent(rememberRecent(path));
+  }, [openFile]);
+  const openPractice = useCallback(() => openFile(api.openPractice, 'overview'), [openFile]);
+  const changePractice = useCallback((change: Partial<PracticeProgress>) => {
+    setPractice((old) => {
+      const next = { ...old, ...change };
+      storePractice(next);
+      return next;
+    });
+  }, []);
 
   const chooseFile = useCallback(async (page?: PageName) => {
     const path = await pickProgram(t('Open a program'));
@@ -232,7 +253,7 @@ export function useNewWorkspace(): Workspace {
     exportNotes, importNotes, addNotes,
     overview, view, codeAddress, codeStyle, setCodeStyle, busy, problem, recent, version, report,
     language, setLanguage, show, markPlace, goToText, full,
-    openPath, chooseFile, message, say,
+    openPath, chooseFile, practice, changePractice, openPractice, message, say,
     canGoBack: history.past.length > 0,
     canGoForward: history.next.length > 0,
     goBack: () => move(back),
@@ -242,7 +263,7 @@ export function useNewWorkspace(): Workspace {
     setComment: (address, comment) => change(api.setComment(address, comment)),
     setVariable: (start, id, name) => change(api.setVariable(start, id, name)),
   }), [overview, view, history, codeAddress, codeStyle, busy, problem, recent, version, report, language, setLanguage, show, goToText,
-    full, openPath, chooseFile, change, message, markPlace, move, exportNotes, importNotes, addNotes]);
+    full, openPath, chooseFile, practice, changePractice, openPractice, change, message, markPlace, move, exportNotes, importNotes, addNotes]);
 }
 
 const pickProgram = (title: string) => open({

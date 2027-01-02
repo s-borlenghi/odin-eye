@@ -15,6 +15,8 @@ use crate::views::{FunctionView, Overview, RustView, hex, name_at};
 
 const MOST_REFERENCES: usize = 2000;
 const MOST_HITS: usize = 5000;
+/// Made from `app/practice/practice.rs`.
+const PRACTICE: &[u8] = include_bytes!("../../practice/practice.bin");
 const MOST_BYTES: usize = 64 * 1024;
 
 #[tauri::command(async)]
@@ -24,6 +26,19 @@ pub fn open_file(
     path: &str,
 ) -> Result<Overview, String> {
     let session = Session::open(Path::new(path), &notes_folder(&app)?)?;
+    let overview = Overview::new(&session);
+    state.replace(session);
+    Ok(overview)
+}
+
+/// The program of the tutorial. It is part of the app, so that nobody starts it by mistake.
+#[tauri::command(async)]
+pub fn open_practice(app: AppHandle, state: tauri::State<State>) -> Result<Overview, String> {
+    let session = Session::read(
+        Path::new("practice.exe"),
+        PRACTICE.to_vec(),
+        &notes_folder(&app)?,
+    )?;
     let overview = Overview::new(&session);
     state.replace(session);
     Ok(overview)
@@ -419,4 +434,45 @@ pub fn open_site(site: Site) -> Result<(), String> {
     let opened = std::process::Command::new(OPENER).arg(address).spawn();
     let opened = opened.map(|_| ());
     opened.map_err(|error| format!("The browser could not be opened: {error}."))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use odin_eye::analysis::write_rust;
+
+    /// The tutorial leads to fixed places of its program. Each one must still be there.
+    #[test]
+    fn the_tutorial_fits_its_program() {
+        let tasks = include_str!("../../src/guide/practice.ts");
+        let place = |name: &str| {
+            let (_, rest) = tasks.split_once(&format!("  {name}: 0x")).unwrap();
+            u32::from_str_radix(rest.split_once(',').unwrap().0, 16).unwrap()
+        };
+        let program = odin_eye::analysis::Program::read(PRACTICE.to_vec()).unwrap();
+        for (name, line) in [
+            ("start", "Which number am I thinking of? "),
+            ("isRight", "return ecx == 0x520;"),
+            ("remember", "\"Solved\""),
+            ("uncover", "^ 0xa5"),
+        ] {
+            let function = program.code.function_at(place(name)).unwrap();
+            assert_eq!(function.start, place(name));
+            let lines = write_rust(&program, function);
+            assert!(lines.iter().any(|l| l.text.contains(line)), "{name}");
+        }
+        let text = program.text_at(place("wrongText")).unwrap();
+        assert!(text.read(&program.bytes, 100).starts_with("Wrong number."));
+        let import = program.name_of(place("registryImport"));
+        assert_eq!(import.as_deref(), Some("RegSetKeyValueW"));
+        assert_eq!(program.imports.len(), 2);
+        let secret = |text: &odin_eye::analysis::Text| text.read(&program.bytes, 100);
+        assert!(
+            !program
+                .texts
+                .iter()
+                .map(secret)
+                .any(|t| t.contains("MIMIR"))
+        );
+    }
 }

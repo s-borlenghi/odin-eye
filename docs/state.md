@@ -3,7 +3,7 @@
 At most one page. `/check` keeps it up to date.
 
 ## Now
-Version 1.8.0 is published for Windows, macOS and Linux. Goal: see that it works for people on all three.
+Version 1.9.0 is published for Windows, macOS and Linux. Goal: see that it works for people on all three.
 
 | Step | Who | State |
 |---|---|---|
@@ -26,8 +26,8 @@ Each step ends with tests, a hunt for bugs, a merge and a version on GitHub.
 | 7 | Compare two versions of a program. Export and import names and comments | done |
 | 8 | Instructions that work on many numbers at once, and old 32-bit decimal ones | done |
 | 9 | Programs for Linux (Intel and AMD) | done |
-| 10 | The guide: read every lesson again, and add a tutorial that shows in the app where to look | next |
-| 11 | ARM code | open |
+| 10 | The guide: read every lesson again, and add a tutorial that shows in the app where to look | done |
+| 11 | ARM code | next |
 
 ## Checked
 On this computer with Windows, in six languages and a small window. Older numbers are in the history of this file.
@@ -35,6 +35,7 @@ On this computer with Windows, in six languages and a small window. Older number
 - **Reading:** Windows files with no crash, and no change by the last version in 307 of them. Nine real Linux files (C, C++, Rust, Go, 32 and 64 bits), 0.4 s at most. More than 200,000 damaged copies of Windows files and 10,625 of Linux files: no crash.
 - **Rust view:** millions of random programs did the same before and after simplifying, with the rules of both systems. Lines that are still machine code: 0.14% in 64-bit Windows files, 0.26% in 32-bit ones, 0.3% or less in most Linux ones, 2.3% in one with much AVX-512.
 - **Emulator:** random instructions of 275 kinds gave the same as the processor of this computer, for 64-bit code. 32-bit code has only fixed tests.
+- **Tutorial:** played from the first to the last task in the real app, also with wrong answers, and each task was looked at in five more languages.
 - **Names:** 50,606 of 52,962 functions got the right partner in another version of their file, 271 a wrong one. All recognised library functions that could be checked had the right name.
 - **Signs:** tried with 18,772 honest Windows files, not with malware. Those for Linux only with a few honest files.
 - **Not tried:** the app on a real Mac or Linux desktop, the dialogs that choose a file, the descriptions of instructions for several numbers against a processor.

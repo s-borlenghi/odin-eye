@@ -21,7 +21,11 @@ const CRASHES: Record<CrashReason, { title: string }> = {
 /** What happened, and what can be learned from it. */
 export function explainStop(stop: Stop): string[] {
   switch (stop.kind) {
-    case 'end': return [t('The function is at its end. Its result is {result}.', { result: stop.result.value })];
+    case 'end': return [
+      t('The function is at its end. Its result is {result}.', { result: stop.result.value }),
+      // For an address, this is the text or the function that stands there.
+      ...(stop.result.note ? [stop.result.note] : []),
+    ];
     case 'exit': return [t('The program ends itself with the number {code}.', { code: stop.code })];
     case 'question': return [
       t('The program calls {name}. Nothing leaves the emulator, so the function is not really called. What should its result be?', { name: stop.name }),

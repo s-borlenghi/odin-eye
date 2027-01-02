@@ -31,10 +31,10 @@ export const LESSONS: Lesson[] = [
       { kind: 'list', items: [
         'You look for answers to questions. "Does this program send data?" is a good one. "What does everything do?" is not: even small programs have hundreds of functions.',
         'You start with a guess, look for proof, and write down what you found. Then you take the next guess.',
-        'odin-eye only reads the file. It never runs it.',
+        'Odin Eye only reads the file. It never runs it.',
       ] },
       { kind: 'warning', text: 'Study only programs that you may study. Your own programs, malware for your protection and exercises made for this are fine. For other programs, the licence and the law of your country decide.' },
-      { kind: 'try', text: 'All lessons use notepad from Windows. Open it with the button at the top of this page. On a Mac or Linux, first copy C:\\Windows\\System32\\notepad.exe from a Windows computer; its addresses can differ from the pictures. It is harmless, and you know already what it does.', to: [] },
+      { kind: 'try', text: 'The pictures in the lessons show notepad from Windows. It is harmless, and you know already what it does. Open it with the button at the top of this page. On a Mac or Linux, copy it from a Windows computer, or try the same steps with the practice program. Addresses can differ from the pictures.', to: [] },
     ],
   },
   {
@@ -88,6 +88,7 @@ export const LESSONS: Lesson[] = [
         ['.data', 'Data that changes while the program runs.'],
         ['.rsrc', 'Pictures, menus and dialogs.'],
       ] },
+      { kind: 'text', text: 'Programs for Linux have such parts too, with other names: fixed data is in .rodata, and .plt and .got lead to the functions of libraries.' },
       { kind: 'image', name: 'overview', size: [1164, 786], alt: 'The overview of notepad', points: [
         'What kind of program it is, and how big.',
         'The SHA-256: the fingerprint of this file.',
@@ -128,6 +129,27 @@ export const LESSONS: Lesson[] = [
       { kind: 'text', text: 'Always ask: does this fit the program? One sign means little. Several signs that do not fit the purpose of the program mean more. And a file without any sign can still be harmful.' },
       { kind: 'try', text: 'Look at the signs of notepad and think of an honest reason for each of them. Then look for OutputDebugStringW in the imports and see who uses it.', to: [{ title: 'Open the overview', page: 'overview' }, { title: 'Open the imports', page: 'imports' }] },
       { kind: 'question', question: 'A file has a section that may be changed and also run. Why is this suspicious?', answer: 'The program can write new code there and then run it. Packed programs work like this: the real code only appears in memory. Normal compilers keep code and changing data apart.' },
+    ],
+  },
+  {
+    id: 'where',
+    title: 'Where do I look?',
+    goal: 'Get from your question to the right page.',
+    parts: [
+      { kind: 'text', text: 'The hardest part at the beginning is to know where to start. Begin with a question, and look it up here:' },
+      { kind: 'table', rows: [
+        ['Does it use the internet?', 'Overview: the sign "Uses the network". Then Texts: type http or www in the filter. The place that uses the address shows what is sent.'],
+        ['Which files does it use?', 'Texts: type a dot and an ending, such as .txt or .dat. Or Imports: CreateFileW on Windows, open and fopen on Linux. Their first argument is the name of the file.'],
+        ['Does it start by itself?', 'Texts: type Run or cron. Imports: RegSetValueExW and CreateServiceW. Look at what is written there.'],
+        ['Where is the password checked?', 'Texts: the message that appears if it is wrong. Go to the place that uses it, and read the "if" above it.'],
+        ['Does it hide something?', 'Overview: signs, and a randomness close to 8. Code: loops that change each byte with ^. Let the emulator run such a function.'],
+        ['What does this function do?', 'Code, as Rust. Read the calls first, then the conditions around them. Prove your guess in the emulator.'],
+        ['Who calls this function?', 'Code: the list at the right. Go up until you know a text or an import.'],
+        ['What is new in this version?', 'Compare, with the older file.'],
+      ] },
+      { kind: 'text', text: 'You find nothing? Then the texts can be hidden, or the program looks up its functions while it runs. Look for who uses GetProcAddress or dlsym, and for loops that change bytes.' },
+      { kind: 'try', text: 'Take one question from the table and answer it for the open program.', to: [{ title: 'Open the texts', page: 'texts' }, { title: 'Open the imports', page: 'imports' }] },
+      { kind: 'question', question: 'A program shows "Your trial is over". Where do you look to find out how it knows that?', answer: 'In the texts. The place that uses this message is behind a condition, and above it the program compares a date or a number. Look at where this value comes from: a file, the registry or a server.' },
     ],
   },
   {
@@ -226,7 +248,7 @@ export const LESSONS: Lesson[] = [
     title: 'Read it as Rust',
     goal: 'Understand a function faster, and know what the view cannot tell you.',
     parts: [
-      { kind: 'text', text: 'The Rust view writes the function in a form that is easier to read. odin-eye does this itself, with fixed rules. It puts calculations together, turns jumps into if and loop, and removes what nobody uses.' },
+      { kind: 'text', text: 'The Rust view writes the function in a form that is easier to read. Odin Eye does this itself, with fixed rules. It puts calculations together, turns jumps into if and loop, and removes what nobody uses.' },
       { kind: 'code', text: 'if eax != 0 {\n    local_20 = ebx;\n}\nreturn RegSetValueExW(rcx, rdx, 0, 4, &arg_18, 4);' },
       { kind: 'image', name: 'rust', size: [1110, 640], alt: 'The same function as Rust', points: [
         'Choose Rust here.',
@@ -283,6 +305,7 @@ export const LESSONS: Lesson[] = [
       { kind: 'text', text: 'Some traces are only numbers. The search looks through the whole file, for bytes, texts and numbers of each size. In a search for bytes, ?? stands for any byte.' },
       { kind: 'table', rows: [
         ['4D 5A', 'The start of a Windows program. If it appears a second time, another program may be hidden inside.'],
+        ['7F 45 4C 46', 'The start of a Linux program.'],
         ['50 4B 03 04', 'The start of a ZIP file.'],
         ['63 7C 77 7B', 'The start of a table of the AES encryption. The program probably encrypts or decrypts something.'],
         ['0F 31', 'The instruction rdtsc, which reads a clock. Some malware uses it to notice that somebody watches it.'],
@@ -338,10 +361,10 @@ export const LESSONS: Lesson[] = [
   {
     id: 'debugger',
     title: 'When you need a debugger',
-    goal: 'Know what a debugger adds, and use it together with odin-eye.',
+    goal: 'Know what a debugger adds, and use it together with Odin Eye.',
     parts: [
       { kind: 'text', text: 'Reading shows what a program can do. A debugger runs the program and stops it where you want. Then you see the real values in the registers and in memory.' },
-      { kind: 'text', text: 'odin-eye has no debugger, on purpose: it never runs a file. For this step people use another program, for example x64dbg, which is free. Find the interesting place here first. Then you only have to look at that one place while the program runs.' },
+      { kind: 'text', text: 'Odin Eye has no debugger, on purpose: it never runs a file. For this step people use another program, for example x64dbg, which is free. Find the interesting place here first. Then you only have to look at that one place while the program runs.' },
       { kind: 'warning', text: 'In a debugger, the program really runs. Do this with malware only in a virtual machine without network and without your files.' },
       { kind: 'image', name: 'address', size: [700, 560], alt: 'The address of an instruction', points: [
         'Select the instruction where you want to stop. Its address stands at the left.',
@@ -356,6 +379,7 @@ export const LESSONS: Lesson[] = [
         ['F7', 'The same, but go into the called function.'],
       ] },
       { kind: 'text', text: 'These are the keys of x64dbg. When it stops at a call, look at rcx, rdx, r8 and r9: there are the first four arguments. Press F8, and rax holds the result.' },
+      { kind: 'text', text: 'For programs for Linux, people use gdb. The steps are the same.' },
       { kind: 'question', question: 'Why do you not start with the debugger?', answer: 'Even a small program runs millions of instructions, and malware can notice that it is watched. If you read first, you know where to stop and what you want to see there.' },
     ],
   },
@@ -383,7 +407,7 @@ export const LESSONS: Lesson[] = [
     goal: 'Know the usual tricks, and protect yourself.',
     parts: [
       { kind: 'warning', text: 'Use a virtual machine without access to your files or your network. Keep samples in a ZIP file with a password, and change the ending to .bin so that a double click does not start them.' },
-      { kind: 'text', text: 'Reading a file with odin-eye does not run it. But you also copy, unpack and move the file, and there mistakes happen.' },
+      { kind: 'text', text: 'Reading a file with Odin Eye does not run it. But you also copy, unpack and move the file, and there mistakes happen.' },
       { kind: 'text', text: 'These groups of imports are worth a look. Each one also has honest uses:' },
       { kind: 'table', rows: [
         ['VirtualAllocEx, WriteProcessMemory, CreateRemoteThread', 'Puts code into another program and runs it there.'],
@@ -391,6 +415,7 @@ export const LESSONS: Lesson[] = [
         ['CryptEncrypt, BCryptEncrypt with FindFirstFileW', 'Goes through files and encrypts them, as ransomware does.'],
         ['SetWindowsHookExW, GetAsyncKeyState', 'Can see which keys are pressed.'],
         ['IsDebuggerPresent, gs + 0x60', 'Checks whether somebody watches the program.'],
+        ['ptrace, memfd_create', 'On Linux: can change other programs, or run one that is only in memory.'],
         ['Only LoadLibrary and GetProcAddress', 'The other functions are looked up later, so the list does not show them.'],
       ] },
       { kind: 'text', text: 'What you find helps others: the SHA-256 of the file, web addresses, file names and registry keys. Security teams look for exactly these.' },
@@ -406,11 +431,14 @@ export const WORDS: [string, string][] = [
   ['Compiler', 'Turns source code into machine code.'],
   ['Decompiler', 'Goes the other way, as far as possible. The Rust view is a simple one.'],
   ['DLL', 'A library: functions that several programs share.'],
+  ['Emulator', 'An invented processor. It calculates code without running the program.'],
   ['Export', 'A function that a library offers to others.'],
   ['Function', 'A piece of code with one task. Others can call it.'],
+  ['Hexadecimal', 'Numbers with 16 digits: after 9 come a to f. They start with 0x.'],
   ['Image base', 'The address where the program wants to stand in memory.'],
   ['Import', 'A function from another library that the program uses.'],
   ['Packed', 'The real content is compressed or encrypted and only appears when the program runs.'],
+  ['PE, ELF', 'The form of program files for Windows and for Linux.'],
   ['Register', 'One of the few small places inside the processor that hold a number.'],
   ['SHA-256', 'A number that is different for each file. It is used like a fingerprint.'],
   ['Stack', 'Memory for the variables of the functions that are running.'],

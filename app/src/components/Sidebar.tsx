@@ -39,7 +39,7 @@ export function Sidebar() {
             {pages.map(([page, name, total]) => {
               const canOpen = page === 'home' || page === 'guide' || !!overview;
               return (
-                <button key={page} disabled={!canOpen} aria-current={canOpen && page === view.page ? 'page' : undefined}
+                <button key={page} data-page={page} disabled={!canOpen} aria-current={canOpen && page === view.page ? 'page' : undefined}
                   onClick={() => page !== view.page && show(page === 'code' ? { page, address: codeAddress } : { page })}>
                   {t(name)}{total !== undefined && <small>{count(total)}</small>}
                 </button>

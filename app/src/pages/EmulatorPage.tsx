@@ -103,7 +103,7 @@ export function EmulatorPage() {
           <h2 title={code?.name}>{code?.name ?? t('Emulator')}</h2>
           {machine && <div className="buttons">
             {MOVES.map(({ how, title, hint, keys }) => (
-              <button key={how} className={how === 'step' ? 'main' : ''} disabled={!canMove(how)} title={`${t(hint)} (${keys})`}
+              <button key={how} data-move={how} className={how === 'step' ? 'main' : ''} disabled={!canMove(how)} title={`${t(hint)} (${keys})`}
                 onClick={() => go(how)}>{t(title)}</button>
             ))}
           </div>}

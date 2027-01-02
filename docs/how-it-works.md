@@ -29,6 +29,8 @@ flowchart LR
 
 **Linux files** have two descriptions of their parts: segments, which the system uses, and sections, which may be missing or wrong. `header.rs` takes the sections only if they fit the segments. Functions come from the symbols and from the data for cleaning up after errors (`frames.rs`). Calls to libraries go through small functions; `stubs.rs` gives them the name of their target. Addresses that the loader writes are known from `dynamic.rs`, so the emulator has them too.
 
+Many compilers call an import through a small function that only jumps there. `Program::uses_of` leaves it out, so the list of uses shows the code that really needs the import.
+
 After that every question is a binary search. The listing, the graph and the Rust view of a function are made only when somebody looks at it.
 
 ## Two kinds of numbers
@@ -75,6 +77,12 @@ The help beside the code comes from the page: `lib/explain.ts` reads the finishe
 - `api.ts` has one function for each question to the Rust side. The answers have the same names in `commands.rs` and `views.rs`.
 - **Long lists** can have a million rows. The page gets only their numbers, and then the rows that can be seen, piece by piece (`useChunks.ts`, `lib/pieces.ts`, `LongList.tsx`).
 - `lib/` has the logic that needs no window. Put new logic there: it can be tested with `npm test`.
+
+## The tutorial
+
+`app/practice/practice.rs` is a small program that was written only for it. `practice.bin` is made from it by hand (the command is at the top of the file) and is part of the app. It is opened from memory, so nobody can start it by mistake.
+
+The tasks are in `app/src/guide/practice.ts`: what to find, which places on the page to show, and how the app knows that it is done. `PracticePanel.tsx` shows them below each page. The places in the program are fixed numbers there. A test in `commands.rs` says which ones are wrong after the program was made again.
 
 ## Common changes
 
