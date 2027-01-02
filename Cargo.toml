@@ -6,7 +6,7 @@ default-members = ["."]
 
 [package]
 name = "odin-eye"
-version = "3.6.0"
+version = "3.7.0"
 edition = "2024"
 description = "Looks inside program files for Windows and Linux: header, sections, functions, texts and machine code."
 license = "MIT"
