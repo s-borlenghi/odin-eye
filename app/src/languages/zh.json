@@ -1131,5 +1131,7 @@
   "Ctrl+C": "Ctrl+C",
   "Alt+← →": "Alt+← →",
   "Shift+↑ ↓": "Shift+↑ ↓",
-  "Enter": "回车"
+  "Enter": "回车",
+  "Japanese": "日语",
+  "Korean": "韩语"
 }

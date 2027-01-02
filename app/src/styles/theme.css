@@ -37,6 +37,18 @@
   font: 14px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
 }
 
+/* The fonts above have no Japanese and Korean letters. Without a name, the browser takes an old one. */
+:root:lang(ja) { --asian: "Yu Gothic UI", "Hiragino Sans", "Noto Sans CJK JP", Meiryo; }
+:root:lang(ko) { --asian: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans CJK KR"; }
+:root:lang(ja), :root:lang(ko) {
+  --heading: Bahnschrift, "Segoe UI Variable Display", "Segoe UI", var(--asian), system-ui, sans-serif;
+  --mono: "Cascadia Mono", Consolas, ui-monospace, var(--asian), monospace;
+  font-family: "Segoe UI Variable Text", "Segoe UI", var(--asian), system-ui, sans-serif;
+}
+/* Korean lines break between words, not inside of them. */
+:root:lang(ko) { word-break: keep-all; }
+:root:lang(ja):not(.narrow) { --sidebar: 212px; }
+
 * { box-sizing: border-box; }
 body {
   margin: 0; overflow: hidden;

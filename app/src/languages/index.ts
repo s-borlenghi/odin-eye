@@ -9,6 +9,8 @@ export const LANGUAGES = {
   fr: { own: 'Français', title: 'French' },
   de: { own: 'Deutsch', title: 'German' },
   zh: { own: '简体中文', title: 'Simplified Chinese' },
+  ja: { own: '日本語', title: 'Japanese' },
+  ko: { own: '한국어', title: 'Korean' },
 } as const;
 export type Language = keyof typeof LANGUAGES;
 export type Texts = Record<string, string>;
@@ -19,6 +21,8 @@ const FILES: Record<Exclude<Language, 'en'>, () => Promise<{ default: Texts }>> 
   fr: () => import('./fr.json'),
   de: () => import('./de.json'),
   zh: () => import('./zh.json'),
+  ja: () => import('./ja.json'),
+  ko: () => import('./ko.json'),
 };
 const KEY = 'language';
 

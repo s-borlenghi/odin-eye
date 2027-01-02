@@ -33,4 +33,18 @@ const FLAGS: Record<Language, ReactNode> = {
       <path key={`${x} ${y}`} fill="#ff0" d={STAR} transform={`translate(${x} ${y}) rotate(${turn}) scale(${size})`} />
     ))}
   </>,
+  ja: <><path fill="#fff" d="M0 0h30v20H0z" /><circle cx="15" cy="10" r="6" fill="#bc002d" /></>,
+  ko: <>
+    <path fill="#fff" d="M0 0h30v20H0z" />
+    <g transform="rotate(33.7 15 10)">
+      <path fill="#cd2e3a" d="M10 10a5 5 0 0 1 10 0z" />
+      <path fill="#0047a0" d="M20 10a5 5 0 0 1-10 0z" />
+      <circle cx="12.5" cy="10" r="2.5" fill="#cd2e3a" />
+      <circle cx="17.5" cy="10" r="2.5" fill="#0047a0" />
+    </g>
+    {/* The four signs around it, too small here for their gaps. */}
+    {[[6.5, 4.3, -56], [23.5, 4.3, 56], [6.5, 15.7, 56], [23.5, 15.7, -56]].map(([x, y, turn]) => (
+      <path key={`${x} ${y}`} stroke="#000" strokeWidth=".8" d="M-2-1.3h4M-2 0h4M-2 1.3h4" transform={`translate(${x} ${y}) rotate(${turn})`} />
+    ))}
+  </>,
 };

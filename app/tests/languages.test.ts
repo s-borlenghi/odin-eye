@@ -87,8 +87,8 @@ test('the messages of the Rust part are still the same', () => {
 
 test('the language of the computer is used until the user chooses', () => {
   assert.equal(pickLanguage(null, ['it-IT', 'en-US']), 'it');
-  assert.equal(pickLanguage(null, ['ja-JP', 'zh-CN']), 'zh');
-  assert.equal(pickLanguage(null, ['ja-JP']), 'en');
+  assert.equal(pickLanguage(null, ['pt-BR', 'zh-CN']), 'zh');
+  assert.equal(pickLanguage(null, ['pt-BR']), 'en');
   assert.equal(pickLanguage('de', ['it-IT']), 'de');
   assert.equal(pickLanguage('constructor', ['fr']), 'fr');
 });

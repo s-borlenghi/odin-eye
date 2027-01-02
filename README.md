@@ -73,7 +73,7 @@ To check your download first, compare its SHA-256 fingerprint with `SHA256SUMS.t
 - **Copy for an AI (optional):** choose some lines, a function, an import or a text. Odin Eye writes a question with the facts about it, and you paste it into an AI that you already use, such as Claude or ChatGPT.
 - **Tutorial:** thirteen tasks with a small program that was made for them. The app points to each next step, checks what you find, explains it, and shows the answer if you are stuck. Works on all three systems, without another file.
 - **Guide:** seventeen short lessons for beginners. They explain the app, its signs, reverse engineering and where to look for an answer.
-- **Six languages:** English, Italian, Spanish, French, German and Simplified Chinese. The app starts in the language of your computer, and you can change it at the top right. The command line is in English.
+- **Eight languages:** English, Italian, Spanish, French, German, Simplified Chinese, Japanese and Korean. The app starts in the language of your computer, and you can change it at the top right. The command line is in English.
 
 <details>
 <summary><b>Keyboard shortcuts</b></summary>

@@ -36,7 +36,7 @@ Each step ends with tests, a hunt for bugs, a merge and a version on GitHub.
 | 17 | Window: right-click menu, panels that can be made wider, a list of all keys, only the texts that code uses | done |
 
 ## Checked
-On this computer with Windows, in six languages and a small window. Older numbers are in the history of this file.
+On this computer with Windows, in eight languages and a small window. Older numbers are in the history of this file.
 
 - **Reading:** Windows files with no crash, and no change by the last version in 307 of them. Nine real Linux files (C, C++, Rust, Go, 32 and 64 bits), 0.4 s at most. More than 200,000 damaged copies of Windows files and 10,625 of Linux files: no crash.
 - **Rust view:** millions of random programs did the same before and after simplifying, with the rules of both systems. Lines that are still machine code: 0.14% in 64-bit Windows files, 0.26% in 32-bit ones, 0.3% or less in most Linux ones, 2.3% in one with much AVX-512.

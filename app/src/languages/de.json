@@ -1126,5 +1126,7 @@
   "Ctrl+C": "Strg+C",
   "Alt+← →": "Alt+← →",
   "Shift+↑ ↓": "Umschalt+↑ ↓",
-  "Enter": "Eingabe"
+  "Enter": "Eingabe",
+  "Japanese": "Japanisch",
+  "Korean": "Koreanisch"
 }
