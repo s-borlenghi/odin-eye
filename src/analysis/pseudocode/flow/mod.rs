@@ -115,6 +115,60 @@ impl Flow<'_> {
         }
     }
 
+    /// Something is calculated in `xmm0`, so the result can also be there.
+    pub fn may_give_decimal(&self) -> bool {
+        let fills = |action: &Action| match action {
+            Action::Set(Variable::Register(XMM0), value) => {
+                !matches!(value, Value::Number(_) | Value::Read { size: 16.., .. })
+            }
+            Action::Say { result, .. } => *result == Some(XMM0),
+            _ => false,
+        };
+        self.order.iter().any(|&block| {
+            let mut steps = self.blocks[block].steps.iter();
+            steps.any(|step| fills(&step.action))
+        })
+    }
+
+    /// If `rax` was never written on the way to one of the ends, the function gives back nothing:
+    /// whoever calls it would get what was there before. Not on ARM, where the first argument
+    /// stands in the same register and can be the result. O(n) steps.
+    pub fn forget_result(&mut self) {
+        if self.is_arm || self.gives_decimal || self.may_give_decimal() {
+            return;
+        }
+        let is_result = |value: &Value| registers_in(value) == 1 << RAX;
+        let mut open: Vec<usize> = self.order.first().copied().into_iter().collect();
+        let mut seen = vec![false; self.blocks.len()];
+        let mut is_empty = false;
+        while let Some(block) = open.pop() {
+            if std::mem::replace(&mut seen[block], true) {
+                continue;
+            }
+            let end = self.blocks[block].steps.iter().find(|step| {
+                matches!(step.action, Action::Call { .. } | Action::Return(_))
+                    || written_by(&step.action) >> RAX & 1 == 1
+            });
+            match end.map(|step| &step.action) {
+                Some(Action::Return(value)) => is_empty |= is_result(value),
+                Some(_) => {}
+                None => open.extend(&self.ways[block]),
+            }
+        }
+        if !is_empty {
+            return;
+        }
+        for &block in self.order {
+            for step in &mut self.blocks[block].steps {
+                if let Action::Return(value) = &mut step.action
+                    && is_result(value)
+                {
+                    *value = Value::Unknown(String::new());
+                }
+            }
+        }
+    }
+
     /// How many arguments on the stack a function of a 32-bit program looks at. Nothing if that is
     /// not certain.
     pub fn count_stack_arguments(mut self) -> Option<u8> {

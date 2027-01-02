@@ -58,7 +58,7 @@ To check your download first, compare its SHA-256 fingerprint with `SHA256SUMS.t
 | **Debugger:** a real program, stopped where you want | **Emulator:** one function, without running the program |
 
 - **Windows and Linux:** the same views and signs for both, with code for Intel, AMD and 64-bit ARM processors. Names of C++ and Rust functions are shown in a readable form.
-- **Three views of each function:** machine code as a list, a graph, or simple Rust code. The Rust view follows fixed rules, names variables after the Windows and C library functions that use them, and lets you rename them.
+- **Three views of each function:** machine code as a list, a graph, or simple Rust code. The Rust view follows fixed rules, names variables after the Windows and C library functions that use them, and lets you rename them. It finds structures and lists, so a line says `rcx.field_10` instead of an address.
 - **Emulator:** calculates a function step by step on an invented processor, with values that you choose, and can go back. It says why the program would crash, for example because memory is used that was given back. Nothing in it reaches your files or the internet.
 - **Debugger (on Windows, for Windows programs):** runs a program for real, 64-bit or 32-bit, and stops it where you want: at a line, at a Windows function such as `CreateFileW`, or at an error. It shows registers, the stack, memory, the list of calls and the arguments of the next one, and you can change values. It asks you before it runs anything.
 - **Known functions:** recognises functions of Microsoft's C and C++ libraries inside a program and can hide them, so that the code of the author is left.

@@ -3,9 +3,10 @@
 //! 1. `lift` translates each instruction into a calculation (`value`).
 //! 2. `flow` puts calculations together and removes what nobody uses.
 //! 3. `structure` turns the jumps into `if`, `loop` and `match`.
-//! 4. `write` makes the text.
+//! 4. `types` finds structures and lists.
+//! 5. `write` makes the text.
 //!
-//! Types are not known, and the arguments of calls are guesses. What cannot be translated is shown
+//! Types and the arguments of calls are guesses. What cannot be translated is shown
 //! as `asm!`, so nothing is left out silently.
 
 use std::cell::RefCell;
@@ -16,6 +17,7 @@ mod divide;
 mod flow;
 mod lift;
 mod structure;
+mod types;
 mod value;
 mod variables;
 mod write;
@@ -28,6 +30,7 @@ use flow::entries::split_entries;
 use flow::protection::remove_checks;
 use lift::{Action, has_register_arguments, lift, rules_for};
 use structure::{Ways, build, labels_in, reached, skip_empty};
+use types::Types;
 use value::{PLACES, Value};
 use variables::Variables;
 use write::{Writer, register_name, slot_id};
@@ -145,6 +148,10 @@ fn write_tree(
         unsure: 0,
     };
     flow.find_decimal_result();
+    if !function.is_part {
+        flow.forget_result();
+    }
+    let has_open_result = !flow.gives_decimal && flow.may_give_decimal();
     flow.simplify();
     if is_protected {
         flow.remove_secret(program);
@@ -177,17 +184,21 @@ fn write_tree(
         |target| names_of(program.header.format, &called(target)?),
         |slot| slot_id(slot, function.is_part),
     );
+    let types = Types::find(&flow, &variables, program.header.kind.address_size() as u8);
     let mut writer = Writer::new(
         program,
         &flow,
         starts.clone(),
         switches.collect(),
         &variables,
+        &types,
         slot_names,
     );
     writer.is_part = function.is_part;
+    writer.has_open_result = has_open_result;
+    writer.write_structures();
     let name = as_name(&program.name_of(function.start).unwrap_or_default());
-    writer.write_head(&name, flow.used_at_start());
+    writer.write_head(&name, flow.used_at_start(), &order);
     writer.depth = 1;
     if let Some(note) = unsure_note(&flow) {
         writer.add(note);

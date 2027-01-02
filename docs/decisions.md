@@ -5,6 +5,9 @@ Newest first. `/design` adds a line after each decision.
 ## Decided
 | Date | Decision | Reason |
 |---|---|---|
+| 2027-01-02 | The Rust view shows structures and lists (`rcx.field_10`, `rcx[rdx]`), only from what one function does with an address, and only without signs against it | A field is easier to read than a calculation. Looking only at one function keeps it fast, and a wrong guess still names the right address |
+| 2027-01-02 | Numbers in structures have no sign (`u32`), and `as i32` stands where a sign counts | The instructions say it for each use, not for the field |
+| 2027-01-02 | The type of a result is left out if it only comes from another call, or could be a decimal number | No type is better than a wrong one |
 | 2027-01-02 | Japanese and Korean are new languages of the app, so there are eight | The engineer asked for them. Like the others, they need somebody who speaks them to read them once |
 | 2027-01-02 | A right click shows what can be done with a line or row, and F1 lists all keys. Nothing can only be done there | Other tools work like this, so people try it. Who does not know it loses nothing |
 | 2027-01-02 | The menu has a symbol for each page, drawn by us, and can be folded to a strip of symbols | The code gets more room, and no dependency is needed for a few lines |
