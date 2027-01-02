@@ -8,6 +8,11 @@ export function WelcomePage() {
   const { recent, busy, chooseFile, openPath, practice } = useWorkspace();
   return (
     <div className="welcome">
+      <header className="hello">
+        <img src="/eye.svg" alt="" />
+        <h1>Odin Eye</h1>
+        <p className="muted">{t('Look before you run')}</p>
+      </header>
       {/* Who has opened nothing yet is new here. */}
       {recent.length === 0 && <PracticeCard />}
       <Card title={t('Open a program')}>

@@ -43,6 +43,9 @@ td { font-family: var(--mono); font-size: .92em; }
 meter { width: 90px; height: 10px; vertical-align: middle; }
 
 .welcome { display: grid; gap: var(--gap); width: min(680px, 100%); margin: auto; }
+.hello { display: grid; justify-items: center; margin-bottom: 8px; }
+.hello img { width: 76px; height: 76px; }
+.hello h1 { margin-top: 8px; font-size: 1.6rem; text-transform: uppercase; letter-spacing: .1em; color: transparent; background: var(--dusk); background-clip: text; }
 .recent { display: grid; gap: 4px; }
 .recent button { width: 100%; height: auto; padding: 8px 12px; display: grid; justify-content: start; justify-items: start; text-align: left; border: 0; }
 .recent small { overflow-wrap: anywhere; }

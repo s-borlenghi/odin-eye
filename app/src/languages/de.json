@@ -1059,10 +1059,13 @@
   "More": "Mehr",
   "Less": "Weniger",
   "safe": "sicher",
-  "runs it": "startet es",
+  "runs it": "startet",
   "Calculates one function on an invented processor. Nothing runs on this computer.": "Berechnet eine Funktion auf einem erfundenen Prozessor. Auf diesem Computer läuft nichts.",
   "Really runs the whole program on this computer, after a question.": "Führt das ganze Programm wirklich auf diesem Computer aus, nach einer Frage.",
   "The bytes of each instruction": "Die Bytes jedes Befehls",
   "Show bytes": "Bytes zeigen",
-  "Hide bytes": "Bytes ausblenden"
+  "Hide bytes": "Bytes ausblenden",
+  "Made by fixed rules: names and arguments are guesses. Choose a line to read what it does.": "Nach festen Regeln gemacht: Namen und Argumente sind Vermutungen. Wähle eine Zeile, um zu lesen, was sie tut.",
+  "Wide menu": "Breites Menü",
+  "Narrow menu": "Schmales Menü"
 }

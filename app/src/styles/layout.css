@@ -4,7 +4,7 @@
   position: fixed; z-index: 2; inset: 0 0 auto; height: var(--titlebar); display: flex; align-items: center; gap: 4px;
   background: var(--glass); border-bottom: 1px solid var(--line); user-select: none;
 }
-.brand { display: flex; align-items: center; gap: 9px; width: calc(var(--sidebar) - 14px); padding-left: 14px; font-weight: 600; }
+.brand { display: flex; align-items: center; gap: 9px; width: 182px; padding-left: 14px; font-weight: 600; }
 .brand img { width: 20px; height: 20px; pointer-events: none; }
 .titlebar .icon {
   width: 44px; height: 100%; padding: 0; border: 0; border-radius: 0; background: none;
@@ -35,28 +35,35 @@
 
 aside {
   position: fixed; z-index: 1; inset: var(--titlebar) auto 0 0; width: var(--sidebar);
-  display: flex; flex-direction: column; padding: 20px 0; user-select: none;
+  display: flex; flex-direction: column; padding: 14px 0 6px; user-select: none;
   background: var(--glass); border-right: 1px solid #ffffff1f;
 }
-aside > img { width: 76px; height: 76px; align-self: center; }
-h1 {
-  margin-top: 10px; text-align: center; font-size: 1.45rem; text-transform: uppercase; letter-spacing: .1em;
-  color: transparent; background: var(--dusk); background-clip: text;
-}
-.motto { margin: 2px 0 20px; text-align: center; color: var(--soft-text); font-size: .82rem; }
+.symbol { flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.file { display: grid; margin: 0 12px 12px; padding: 8px 12px; border-radius: var(--round); background: var(--card); border: 1px solid var(--line); }
+.file > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 nav { padding: 0 12px; }
 aside nav { min-height: 0; overflow-y: auto; }
 aside nav > div { display: flex; flex-direction: column; gap: 2px; margin-bottom: 12px; }
-aside nav h3 { padding: 0 15px 2px; font-size: .78rem; font-weight: 600; }
-nav button {
-  height: 34px; justify-content: space-between; border: 0; background: none;
-  color: var(--soft-text); font-size: 1.05rem;
-}
+aside nav h3 { padding: 0 12px 2px; font-size: .78rem; font-weight: 600; }
+nav button, .foot button { height: 34px; padding: 0 12px; justify-content: flex-start; gap: 11px; border: 0; background: none; color: var(--soft-text); }
+nav button { font-size: 1.02rem; }
+aside button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+nav button small { flex: none; margin-left: auto; }
+nav .more .symbol { stroke-width: 3.5; }
 nav button small.safe { color: var(--good); }
 nav button small.real { color: var(--yellow); }
-nav button.more { font-size: .92rem; }
-nav button:hover:not(:disabled) { color: var(--text); background: #ffffff14; }
+nav button:hover:not(:disabled), .foot button:hover { color: var(--text); background: #ffffff14; }
 nav button[aria-current] { color: var(--text); background: linear-gradient(90deg, #c9349b8c, #7b208f4d); }
+.foot { display: flex; justify-content: space-between; gap: 4px; margin-top: auto; padding: 6px 12px 0; }
+
+/* Only the symbols. Their names appear when the mouse is on them. */
+.narrow { --sidebar: 58px; }
+.narrow aside .file, .narrow aside h3, .narrow aside button > span, .narrow aside button > small { display: none; }
+.narrow aside nav, .narrow .foot { padding-inline: 8px; }
+.narrow aside button { padding: 0; justify-content: center; }
+.narrow aside nav > div + div { padding-top: 10px; border-top: 1px solid var(--line); }
+.narrow .foot { flex-direction: column; }
+.narrow .fold svg { transform: rotate(180deg); }
 
 main {
   position: fixed; inset: var(--titlebar) 0 var(--footer) var(--sidebar); padding: 16px;
@@ -70,12 +77,3 @@ footer {
   background: var(--glass); border-top: 1px solid var(--line);
 }
 footer p { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-.about { height: 30px; margin: auto 12px 0; border: 0; background: none; color: var(--soft-text); font-size: .88rem; }
-
-/* In a low window the menu is more important than the picture. */
-@media (max-height: 760px) {
-  aside { padding-top: 12px; }
-  aside > img, aside > h1 { display: none; }
-  .motto { margin: 0 12px 12px; }
-}

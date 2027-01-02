@@ -1,9 +1,12 @@
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { t } from '../../languages/index.ts';
-import { count } from '../../lib/format.ts';
+import { count, size } from '../../lib/format.ts';
 import { type PageName, useWorkspace } from '../../state/workspace.ts';
 import { PRACTICE } from '../../guide/practice.ts';
 import { AboutDialog } from './AboutDialog.tsx';
+import { Icon } from './Icon.tsx';
+
+const KEY = 'narrow-menu';
 
 /** `note` says what is special about a page. */
 type Entry = { page: PageName; title: string; total?: number; note?: string; hint?: string };
@@ -15,6 +18,13 @@ export function Sidebar() {
   const { overview, view, codeAddress, show } = useWorkspace();
   const [isAbout, setIsAbout] = useState(false);
   const [isMore, setIsMore] = useState(false);
+  /** Only the symbols, so that the code has more room. */
+  const [isNarrow, setIsNarrow] = useState(() => localStorage.getItem(KEY) === 'yes');
+  useLayoutEffect(() => {
+    document.documentElement.classList.toggle('narrow', isNarrow);
+    localStorage.setItem(KEY, isNarrow ? 'yes' : 'no');
+  }, [isNarrow]);
+  const nameOf = (title: string, hint?: string) => [isNarrow && t(title), hint && t(hint)].filter(Boolean).join(': ') || undefined;
   const isRare = RARE.some(({ page }) => page === view.page);
   const canCalculate = overview && overview.machine !== 'ARM64';
   const canDebug = canCalculate && overview.system === 'Windows' && overview.path !== PRACTICE;
@@ -41,28 +51,35 @@ export function Sidebar() {
   ];
   return (
     <aside>
-      <img src="/eye.svg" alt="" />
-      <h1>Odin Eye</h1>
-      <p className="motto">{t('Look before you run')}</p>
+      {overview && <div className="file" title={overview.path}>
+        <strong>{overview.name}</strong>
+        <small>{overview.system} · {overview.machine} · {size(overview.size)}</small>
+      </div>}
       <nav>
         {groups.map(({ title, pages }) => (
           <div key={title} role="group" aria-label={t(title)}>
             <h3>{t(title)}</h3>
             {pages.map(({ page, title, total, note, hint }) => (
-              <button key={page} data-page={page} title={hint && t(hint)} aria-current={page === view.page ? 'page' : undefined}
+              <button key={page} data-page={page} title={nameOf(title, hint)} aria-current={page === view.page ? 'page' : undefined}
                 onClick={() => page !== view.page && show(page === 'code' ? { page, address: codeAddress } : { page })}>
-                {t(title)}
+                <Icon name={page} /><span>{t(title)}</span>
                 {total !== undefined && <small>{count(total)}</small>}
                 {note && <small className={page === 'debugger' ? 'real' : 'safe'}>{t(note)}</small>}
               </button>
             ))}
             {title === 'Look inside' && !isRare && (
-              <button className="more" aria-expanded={isMore} onClick={() => setIsMore(!isMore)}>{t(isMore ? 'Less' : 'More')}<small>{isMore ? '▴' : '▾'}</small></button>
+              <button className="more" title={nameOf(isMore ? 'Less' : 'More')} aria-expanded={isMore} onClick={() => setIsMore(!isMore)}>
+                <Icon name="more" /><span>{t(isMore ? 'Less' : 'More')}</span>
+              </button>
             )}
           </div>
         ))}
       </nav>
-      <button className="about" onClick={() => setIsAbout(true)}>{t('About')}</button>
+      <div className="foot">
+        <button title={nameOf('About')} onClick={() => setIsAbout(true)}><Icon name="about" /><span>{t('About')}</span></button>
+        <button className="fold" title={t(isNarrow ? 'Wide menu' : 'Narrow menu')} aria-label={t(isNarrow ? 'Wide menu' : 'Narrow menu')}
+          onClick={() => setIsNarrow(!isNarrow)}><Icon name="fold" /></button>
+      </div>
       {isAbout && <AboutDialog onClose={() => setIsAbout(false)} />}
     </aside>
   );

@@ -1068,5 +1068,8 @@
   "Really runs the whole program on this computer, after a question.": "Exécute vraiment tout le programme sur cet ordinateur, après une question.",
   "The bytes of each instruction": "Les octets de chaque instruction",
   "Show bytes": "Afficher les octets",
-  "Hide bytes": "Masquer les octets"
+  "Hide bytes": "Masquer les octets",
+  "Made by fixed rules: names and arguments are guesses. Choose a line to read what it does.": "Fait avec des règles fixes : les noms et les arguments sont des suppositions. Choisissez une ligne pour lire ce qu’elle fait.",
+  "Wide menu": "Menu large",
+  "Narrow menu": "Menu étroit"
 }

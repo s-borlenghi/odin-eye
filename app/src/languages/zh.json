@@ -1067,5 +1067,8 @@
   "Really runs the whole program on this computer, after a question.": "确认后，会在这台电脑上真正运行整个程序。",
   "The bytes of each instruction": "每条指令的字节",
   "Show bytes": "显示字节",
-  "Hide bytes": "隐藏字节"
+  "Hide bytes": "隐藏字节",
+  "Made by fixed rules: names and arguments are guesses. Choose a line to read what it does.": "按固定规则生成：名称和参数是推测的。选择一行可阅读它的作用。",
+  "Wide menu": "宽菜单",
+  "Narrow menu": "窄菜单"
 }

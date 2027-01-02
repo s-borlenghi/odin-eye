@@ -44,17 +44,17 @@ export function Details({ code, subject, onRename, onCopy, onCalculate, onDebug,
         </div>
       </section>
       {help}
-      <section>
-        <h3>{t('Uses of {name}', { name: subject.name })} <small>{count(references?.total ?? 0)}</small></h3>
+      {references && references.total > 0 && <section>
+        <h3>{t('Uses of {name}', { name: subject.name })} <small>{count(references.total)}</small></h3>
         <ul>
-          {references?.rows.map(({ from, name, kind }) => (
+          {references.rows.map(({ from, name, kind }) => (
             <li key={`${from} ${kind}`}>
               <button title={full(from)} onClick={() => void goTo(from)}><i>{kindOfUse(kind)}</i>{name}</button>
             </li>
           ))}
         </ul>
-        {references && <CutNote found={references} />}
-      </section>
+        <CutNote found={references} />
+      </section>}
       {/* The uses of the function itself have its callers already. */}
       {subject.address !== code.start && <LinkList title={t('Called by')} links={code.callers} />}
       <LinkList title={t('Calls')} links={code.callees} />
