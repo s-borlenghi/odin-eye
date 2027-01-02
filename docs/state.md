@@ -46,6 +46,7 @@ Each step ends with tests, a hunt for bugs, a merge and a version on GitHub.
 ## Checked
 On this computer with Windows, in eight languages and a small window. Older numbers are in the history of this file.
 
+- **Window, 3.7.0:** every page measured in eight languages, in a large and a small window, and with text at 150 % and 200 %: buttons in line, contrast of at least 4.5, no text under 12 points, a name for each control. Not tried with a real screen reader yet.
 - **Reading:** Windows files with no crash, and no change by the last version in 307 of them. Nine real Linux files (C, C++, Rust, Go, 32 and 64 bits), 0.4 s at most. More than 200,000 damaged copies of Windows files and 10,625 of Linux files: no crash.
 - **Rust view:** millions of random programs did the same before and after simplifying, with the rules of both systems. Lines that are still machine code: 0.14% in 64-bit Windows files, 0.26% in 32-bit ones, 0.3% or less in most Linux ones, 2.3% in one with much AVX-512.
 - **Rust view, 2.1.0:** 400,000 random programs did the same before and after. 61,000 functions of 560 real files: no crash, 0.17 s at most. In the same 10,000 functions there are 18% fewer lines with a label, and 61 instead of 165 functions are a `match` over addresses.
