@@ -8,6 +8,7 @@ mod debug;
 mod folders;
 mod lists;
 mod machine;
+mod memory;
 mod notes;
 mod session;
 #[cfg(test)]
@@ -59,6 +60,10 @@ fn main() {
             commands::set_register,
             commands::look_debugger,
             commands::write_debugger,
+            commands::search_memory,
+            commands::read_matches,
+            commands::change_memory,
+            commands::hold_memory,
             commands::open_site,
         ])
         .run(tauri::generate_context!())

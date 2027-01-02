@@ -89,6 +89,8 @@ Windows tells only one thread what a program does: the one that started it. So `
 - **Errors** are given to the program after the user has seen them, because it may handle them itself. Errors that languages such as C++ use all the time do not stop; they are in the list of what happened.
 - **Several threads** can report something at the same moment, and a report can come late, after a breakpoint is gone or a step was given up. Each of these cases has a comment. The test `busy_threads_survive_everything` finds mistakes here, but some only after a hundred rounds: after a change, run it again and again for some minutes.
 - **The list of calls:** 64-bit programs describe for each function how it moves the stack (`frames.rs` follows that). 32-bit ones do not, so there it is partly a guess.
+- **Finding a value:** `search.rs` reads all memory that the program may change and keeps each page with a match as it was, with one bit for each place. The next search reads only these pages again and compares. It knows nothing about Windows, so its tests use invented memory. In the app, `memory.rs` turns what the user writes into bytes and back.
+- **Holding a value:** the thread of the debugger writes the value again about 50 times a second. Between two times the program can see its own value.
 - **Addresses:** Windows loads a program somewhere else each time. `debug.rs` translates: the page shows the addresses of the file, and values are the real ones.
 
 ## How the page works

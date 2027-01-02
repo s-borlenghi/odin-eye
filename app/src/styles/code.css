@@ -121,6 +121,14 @@ marker.no path { fill: var(--bad); }
 .places li .link { width: auto; height: auto; padding: 0; line-height: inherit; }
 .places li .link[aria-current="true"] { font-weight: 700; }
 .places li small { flex: none; }
+.memory-search .asks { display: flex; gap: 8px; }
+.memory-search .asks > * { flex: 1 1 0; min-width: 0; }
+.memory-search .places { max-height: 300px; overflow-y: auto; }
+.memory-search .held { border-bottom: 1px solid var(--line); }
+.memory-search .places .value { flex: 0 1 auto; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.memory-search .places .value { color: inherit; font-weight: 400; }
+.memory-search .places .value.other { color: var(--yellow); font-weight: 700; }
+.memory-search .places input { flex: none; width: 14px; height: 14px; margin: 0; padding: 0; }
 .warning-text { color: var(--bad); }
 .tag.running { color: #3a0713; background: var(--bad); }
 

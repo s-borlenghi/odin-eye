@@ -402,6 +402,13 @@ export const LESSONS: Lesson[] = [
         'Press a register to change its value. So you can try what the program does in the other case.',
         'It stops at errors by itself, and says what happened.',
       ] },
+      { kind: 'text', text: 'Where does the program keep a number that you see in its window? The part "Find a value" searches its memory, also while it runs:' },
+      { kind: 'list', items: [
+        'Search for the number that you see now. Often there are thousands of places with it.',
+        'Let the program change the number, write the new one and press "Search again". Few places are left, often only one.',
+        'You do not see a number, for example for a bar that gets shorter? Begin with "is not known yet". Then search for what got smaller or has not changed.',
+        'Press the value to change it. The box beside it holds the value: the program can write there, but it is set back at once.',
+      ] },
       { kind: 'text', text: 'For programs for Linux, people use gdb. The steps are the same. Other debuggers for Windows, for example x64dbg, use the same keys.' },
       { kind: 'try', text: 'Notepad is harmless. Open it in the debugger, set a breakpoint at CreateFileW, press Run, and open a text file in its window.', to: [{ title: 'Open the debugger', page: 'debugger' }] },
       { kind: 'question', question: 'Why do you not start with the debugger?', answer: 'Even a small program runs millions of instructions, and malware can notice that it is watched. If you read first, you know where to stop and what you want to see there.' },

@@ -417,6 +417,32 @@ fn debugs_the_open_program() {
     assert_eq!(memory[0]["text"], "invented........");
     assert!(debug::look(&session, "nowhere").is_err());
 
+    // The value of a search can be held and changed.
+    use crate::memory::{Question, Sort, change, hold, search};
+    let found = search(&session, Sort::Text, Question::Is, "invented", true).unwrap();
+    let found = to_value(found).unwrap();
+    let mut rows = found["rows"].as_array().unwrap().iter();
+    let row = rows.find(|row| row["address"].as_str().unwrap().ends_with("2000"));
+    let row = row.unwrap();
+    assert_eq!(
+        (&row["now"], &row["old"]),
+        (&json!("invented"), &json!("invented"))
+    );
+    assert!(row["name"].is_string());
+    let place = row["address"].as_str().unwrap().to_string();
+    let held = to_value(hold(&session, &place, true).unwrap()).unwrap();
+    assert_eq!(held["held"][0]["address"], json!(place));
+    let changed = to_value(change(&session, &place, "INVENTED").unwrap()).unwrap();
+    assert_eq!(changed["held"][0]["now"], "INVENTED");
+    assert_eq!(changed["held"][0]["old"], "INVENTED");
+    assert!(change(&session, &place, "much too long").is_err());
+    let again = search(&session, Sort::Text, Question::Changed, "", false).unwrap();
+    assert_eq!(to_value(again).unwrap()["count"], 1);
+    change(&session, &place, "invented").unwrap();
+    let free = to_value(hold(&session, &place, false).unwrap()).unwrap();
+    assert_eq!(free["held"], json!([]));
+    assert!(search(&session, Sort::Wide, Question::Any, "", true).is_err());
+
     let mut go = |how, to| {
         // A slow computer may need longer than the page wants to wait.
         let mut now = to_value(debug::go(&mut session, how, to).unwrap()).unwrap();
@@ -452,6 +478,7 @@ fn debugs_the_open_program() {
     let now = to_value(debug::go(&mut session, DebugMove::Run, None).unwrap()).unwrap();
     assert_eq!(now["state"], json!({"kind": "ended", "code": "0x41"}));
     assert!(debug::look(&session, "0x140002000").unwrap().is_empty());
+    assert!(crate::memory::view(&session).is_err());
 }
 
 /// The same as a 32-bit program. Windows runs it in another way.
@@ -525,6 +552,9 @@ fn debugs_a_32_bit_program() {
         let mut session = folder.open(&working_32_bit_program()).unwrap();
         debug::set_breakpoint(&mut session, "0x401020", true).unwrap();
         debug::start(&mut session, "", is_hidden, true).unwrap();
+        use crate::memory::{Question, Sort, search};
+        let found = search(&session, Sort::Text, Question::Is, "invented", true).unwrap();
+        assert!(to_value(found).unwrap()["count"].as_u64().unwrap() >= 1);
         let mut go = |how, to| {
             let mut now = to_value(debug::go(&mut session, how, to).unwrap()).unwrap();
             while now["state"]["kind"] == "running" {

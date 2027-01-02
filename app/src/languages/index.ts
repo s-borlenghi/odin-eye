@@ -95,6 +95,9 @@ export const FIXED_MESSAGES = [
   'The program is not running.', 'Values can only be changed while the program is paused.', 'This is no number, for example 5 or 0x1f.',
   'Write an address of the program or the name of a function of the system, for example CreateFileW.', 'There is no code at this address.',
   'No library that is loaded now has this function.', 'No breakpoint can be set here.', 'Write bytes like this: 90 90 c3', 'This memory cannot be changed.',
+  'Search for a value first.', 'Write the text to search for.', 'The text must be as long as the one before.', 'The text is too long.',
+  'The new text must not be longer than the old one.', 'No more values can be held.', 'This number is too big for the chosen size.',
+  'This is no decimal number, for example 99.5.',
   'a name in the file does not end', 'there is nothing to search for', 'this is not a number of that size',
 ];
 const PATTERNS = MESSAGES.map((text) => ({

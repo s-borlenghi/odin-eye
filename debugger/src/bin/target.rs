@@ -79,6 +79,19 @@ fn main() {
             all.into_iter().for_each(|one| one.join().unwrap());
             0
         }
+        // A number that grows, and one that decides when the program ends.
+        "count_up" => {
+            let mut numbers = Box::new([0x5EED_0001_u32, 0x5EED_1000]);
+            say(&format!("{:p}\0", numbers.as_ptr()));
+            loop {
+                let numbers = black_box(&mut *numbers);
+                numbers[0] += 1;
+                if numbers[1] == 77 {
+                    break 5;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(2));
+            }
+        }
         "wait" => loop {
             std::thread::sleep(std::time::Duration::from_millis(5));
         },

@@ -3,6 +3,7 @@
 
 use std::time::{Duration, Instant};
 
+use odin_eye_debugger::search::{Kind, Wanted, whole};
 use odin_eye_debugger::{Access, Debugger, Event, Move, Snapshot, Start, State, Why};
 
 const LONG: Duration = Duration::from_secs(20);
@@ -316,6 +317,70 @@ fn busy_threads_survive_everything() {
     debugger.go(Move::Run);
     let now = debugger.wait(Duration::from_millis(300));
     assert_eq!(now.state, State::Running);
+}
+
+/// What the program says about itself, as soon as it has said it.
+fn wait_for_number(debugger: &Debugger) -> u64 {
+    let end = Instant::now() + LONG;
+    // The first text says where the functions are.
+    loop {
+        let events = debugger.look().events;
+        let mut texts = events.iter().filter_map(|event| match event {
+            Event::Text(text) => Some(text),
+            _ => None,
+        });
+        if let Some(text) = texts.nth(1) {
+            return u64::from_str_radix(text.trim_start_matches("0x"), 16).unwrap();
+        }
+        assert!(Instant::now() < end);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[test]
+fn finds_changes_and_holds_a_value_while_the_program_runs() {
+    let (debugger, _) = start("count_up");
+    debugger.go(Move::Run);
+    let place = wait_for_number(&debugger);
+    let wanted = Wanted::Is(0x5EED_1000_u32.to_le_bytes().to_vec());
+    let found = debugger.search(Kind::Whole(4), wanted);
+    assert!((1..20).contains(&found.count), "{found:?}");
+    let is_there = |address: u64| debugger.matches(20).iter().any(|m| m.address == address);
+    assert!(is_there(place + 4));
+
+    // Nothing is known about the other one, only that it grows.
+    let all = debugger.search(Kind::Whole(4), Wanted::Any);
+    assert!(all.count > 1000 && !all.is_cut, "{all:?}");
+    let wait_until_it_grows = || {
+        let (end, old) = (Instant::now() + LONG, debugger.read(place, 4));
+        while debugger.read(place, 4) == old {
+            assert!(Instant::now() < end);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    };
+    for _ in 0..3 {
+        wait_until_it_grows();
+        debugger.search_again(Wanted::Grown);
+    }
+    assert!(is_there(place), "{:?}", debugger.matches(20));
+    wait_until_it_grows();
+    debugger.search_again(Wanted::Same);
+    assert!(!is_there(place));
+
+    // It is set back again and again.
+    debugger.hold(place, Some(50_u32.to_le_bytes().to_vec()));
+    assert!((0..20).all(|_| {
+        std::thread::sleep(Duration::from_millis(5));
+        whole(&debugger.read(place, 4)) < 0x5EED_0000
+    }));
+    assert_eq!(debugger.look().held.len(), 1);
+    debugger.hold(place, None);
+    debugger.settle();
+    assert!(debugger.look().held.is_empty());
+    assert!(debugger.write(place + 4, &77_u32.to_le_bytes()));
+    assert_eq!(debugger.wait(LONG).state, State::Ended { code: 5 });
+    // Afterwards nobody answers, and nothing waits for ever.
+    assert_eq!(debugger.search(Kind::Whole(4), Wanted::Any).count, 0);
 }
 
 #[test]
