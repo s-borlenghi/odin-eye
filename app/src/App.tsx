@@ -16,6 +16,7 @@ import { GuidePage } from './pages/GuidePage.tsx';
 import { ListPage } from './pages/ListPage.tsx';
 import { OverviewPage } from './pages/OverviewPage.tsx';
 import { SearchPage } from './pages/SearchPage.tsx';
+import { TutorialPage } from './pages/TutorialPage.tsx';
 import { WelcomePage } from './pages/WelcomePage.tsx';
 import { useNewWorkspace, type PageName, WorkspaceProvider } from './state/workspace.ts';
 
@@ -63,9 +64,9 @@ export function App() {
           <button className="link" onClick={() => report('')}>{t('Close')}</button>
         </div>}
         {/* Another file means new pages: nothing of the old one may stay. */}
-        {view.page === 'guide' ? <GuidePage />
+        {view.page === 'guide' ? <GuidePage /> : view.page === 'tutorial' ? <TutorialPage />
           : overview && view.page !== 'home' ? <Page key={overview.sha256} page={view.page} /> : <WelcomePage />}
-        {workspace.practice.isOpen && <PracticePanel />}
+        {workspace.practice.isOpen && view.page !== 'tutorial' && <PracticePanel />}
       </main>
       <StatusBar />
       <TextMenu />
@@ -73,7 +74,7 @@ export function App() {
   );
 }
 
-function Page({ page }: { page: Exclude<PageName, 'guide' | 'home'> }) {
+function Page({ page }: { page: Exclude<PageName, 'guide' | 'tutorial' | 'home'> }) {
   switch (page) {
     case 'overview': return <OverviewPage />;
     case 'code': return <CodePage />;

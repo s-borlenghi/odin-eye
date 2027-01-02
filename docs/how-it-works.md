@@ -103,7 +103,7 @@ Windows tells only one thread what a program does: the one that started it. So `
 
 `app/practice/practice.rs` is a small program that was written only for it. `practice.bin` is made from it by hand (the command is at the top of the file) and is part of the app. It is opened from memory, so nobody can start it by mistake.
 
-The tasks are in `app/src/guide/practice.ts`: what to find, which places on the page to show, and how the app knows that it is done. `PracticePanel.tsx` shows them below each page. The places in the program are fixed numbers there. A test in `commands.rs` says which ones are wrong after the program was made again.
+The tasks are in `app/src/guide/practice.ts`, in chapters: what to find, the steps that lead there, and how the app knows that it is done. Each step is known by what is on the page (`needs`), so the panel follows the user, also backwards. `PracticePanel.tsx` shows the task below each page and points to the next place, `TutorialPage.tsx` lists all tasks. The places in the program are fixed numbers there. A test in `commands.rs` says which ones are wrong after the program was made again.
 
 ## Common changes
 

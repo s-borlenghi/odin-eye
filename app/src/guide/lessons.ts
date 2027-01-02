@@ -20,6 +20,15 @@ export type Lesson = { id: string; title: string; goal: string; parts: Part[] };
 /** The program for all examples. Every Windows computer has it, and it is harmless. */
 export const EXAMPLE = 'C:\\Windows\\System32\\notepad.exe';
 
+/** The list of lessons in parts, in the same order. */
+export const GROUPS: { title: string; lessons: string[] }[] = [
+  { title: 'Begin', lessons: ['start', 'app', 'look', 'signs'] },
+  { title: 'Find the place', lessons: ['where', 'traces'] },
+  { title: 'Read the code', lessons: ['machine', 'calls', 'graph', 'rust', 'notes', 'search'] },
+  { title: 'Try it out', lessons: ['emulator', 'compare', 'debugger'] },
+  { title: 'On your own', lessons: ['exercise', 'malware'] },
+];
+
 export const LESSONS: Lesson[] = [
   {
     id: 'start',

@@ -11,7 +11,7 @@ import { type PracticeProgress, readPractice, storePractice } from '../guide/pra
 import { readRecent, rememberRecent } from './recent.ts';
 
 export type PageName =
-  'home' | 'overview' | 'code' | 'emulator' | 'debugger' | 'compare' | 'texts' | 'imports' | 'exports' | 'search' | 'bytes' | 'guide';
+  'home' | 'overview' | 'code' | 'emulator' | 'debugger' | 'compare' | 'texts' | 'imports' | 'exports' | 'search' | 'bytes' | 'tutorial' | 'guide';
 /** How the code of a function is shown. */
 export type CodeStyle = 'list' | 'graph' | 'rust';
 /** `address` belongs to the code, `position` to the bytes of the file. */

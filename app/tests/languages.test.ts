@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { globSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { LESSONS, WORDS } from '../src/guide/lessons.ts';
-import { TASKS } from '../src/guide/practice.ts';
+import { GROUPS, LESSONS, WORDS } from '../src/guide/lessons.ts';
+import { CHAPTERS, TASKS } from '../src/guide/practice.ts';
 import {
   FIXED_MESSAGES, LANGUAGES, MESSAGES, pickLanguage, type Texts,
 } from '../src/languages/index.ts';
@@ -40,9 +40,10 @@ function textsOfGuide(): string[] {
   return [...LESSONS.flatMap(({ title, goal }) => [title, goal]), ...parts, ...WORDS.map(([, meaning]) => meaning)];
 }
 
-const tasks = TASKS.flatMap(({ title, text, hint, found, done }) => (
-  [title, text, hint, found, ...(done.kind === 'choice' ? done.options : [])]
-));
+const tasks = [...CHAPTERS.map(({ title }) => title), ...GROUPS.map(({ title }) => title), ...TASKS.flatMap(({ title, text, steps, found, done }) => (
+  // An answer of one word is the name of a function.
+  [title, text, ...steps.map((step) => step.text), found, ...(done.kind === 'choice' ? done.options.filter((option) => option.includes(' ')) : [])]
+))];
 const signs = [...read('src/analysis/recognise/signs.rs').split('#[cfg(test)]')[0]!
   .matchAll(/"((?:[^"\\]|\\.)*)",?\n/g)].map(([, text]) => text!).filter((text) => /^[A-Z].* /.test(text));
 const wanted = [...new Set([...textsOfPages(), ...textsOfGuide(), ...tasks, ...signs, ...Object.values(LANGUAGES).map(({ title }) => title), ...MESSAGES, ...FIXED_MESSAGES])];

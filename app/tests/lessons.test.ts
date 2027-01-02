@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { LESSONS } from '../src/guide/lessons.ts';
+import { GROUPS, LESSONS } from '../src/guide/lessons.ts';
 import { parseProgress } from '../src/guide/progress.ts';
 
 test('each lesson can be found, and damaged progress is no problem', () => {
   const names = LESSONS.map(({ id }) => id);
   assert.equal(new Set(names).size, names.length);
+  assert.deepEqual(GROUPS.flatMap(({ lessons }) => lessons), names, 'each lesson belongs to one part');
   assert.ok(names.includes('signs'), 'the overview opens this lesson');
   assert.deepEqual(parseProgress('{"done":["look",5],"lesson":1}', 'start'),
     { lesson: 'start', done: ['look'] });

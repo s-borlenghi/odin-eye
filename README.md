@@ -52,8 +52,8 @@ To check your download first, compare its SHA-256 fingerprint with `SHA256SUMS.t
 |---|---|
 | ![The overview of a program](docs/images/overview.webp) | ![The graph of a function](docs/images/graph.webp) |
 | **Overview:** what the file is, and what is unusual about it | **Graph:** the decisions and loops of a function |
-| ![A task of the practice](docs/images/guide.webp) | ![A search for bytes](docs/images/search.webp) |
-| **Practice and guide:** tasks that show where to look, and lessons with pictures | **Search:** bytes, texts and numbers in the whole file |
+| ![A task of the tutorial](docs/images/guide.webp) | ![A search for bytes](docs/images/search.webp) |
+| **Tutorial and guide:** tasks that lead you step by step, and lessons with pictures | **Search:** bytes, texts and numbers in the whole file |
 | ![Notepad stopped in the debugger](docs/images/debugger.webp) | ![A function in the emulator](docs/images/emulator.webp) |
 | **Debugger:** a real program, stopped where you want | **Emulator:** one function, without running the program |
 
@@ -71,7 +71,7 @@ To check your download first, compare its SHA-256 fingerprint with `SHA256SUMS.t
 - **Search:** bytes with unknown parts (`48 8B ?? 0?`), texts and numbers.
 - **Notes:** your own names and comments. They are stored apart from the file, which is never changed: in `AppData\Local\Odin Eye` on Windows, `~/Library/Application Support/io.github.s-borlenghi.odin-eye` on macOS and `~/.local/share/odin-eye` on Linux. You can export them to a file, and import those of others.
 - **Copy for an AI (optional):** choose some lines, a function, an import or a text. Odin Eye writes a question with the facts about it, and you paste it into an AI that you already use, such as Claude or ChatGPT.
-- **Practice:** thirteen tasks with a small program that was made for them. The app shows where to look, checks what you find, and explains it. Works on all three systems, without another file.
+- **Tutorial:** thirteen tasks with a small program that was made for them. The app points to each next step, checks what you find, explains it, and shows the answer if you are stuck. Works on all three systems, without another file.
 - **Guide:** seventeen short lessons for beginners. They explain the app, its signs, reverse engineering and where to look for an answer.
 - **Six languages:** English, Italian, Spanish, French, German and Simplified Chinese. The app starts in the language of your computer, and you can change it at the top right. The command line is in English.
 

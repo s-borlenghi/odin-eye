@@ -5,6 +5,7 @@ Newest first. `/design` adds a line after each decision.
 ## Decided
 | Date | Decision | Reason |
 |---|---|---|
+| 2027-01-02 | The tutorial leads through each step and points to the next place from the start, and it can show the answer. Hints are gone | Without experience, "open the function that decides" was too hard. Who wants to search alone can turn the pointer off |
 | 2027-01-02 | The installer for Windows updates an older version after one question, in its own folder. The app does not look for new versions | Before, it asked whether to uninstall first, which sounds as if notes were lost. Looking for versions would need the internet, and the app sends nothing there |
 | 2027-01-02 | The debugger is a package of its own, `debugger/`, that only the app uses | The library and the command line tool stay unable to run anything, and all `unsafe` code is in one place |
 | 2027-01-02 | `windows-sys` in the debugger | The definitions of Windows, from Microsoft. It was in the app already, through Tauri. Writing them ourselves would only add mistakes |

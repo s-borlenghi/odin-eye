@@ -5,6 +5,7 @@ import { type PageName, useWorkspace } from '../../state/workspace.ts';
 import { AboutDialog } from './AboutDialog.tsx';
 
 type Entry = [PageName, string, number?];
+const WITHOUT_FILE: PageName[] = ['home', 'tutorial', 'guide'];
 
 /** The pages in the order of the work: get an impression, look inside, and learn how it works. */
 export function Sidebar() {
@@ -26,7 +27,7 @@ export function Sidebar() {
       ['bytes', 'Bytes'],
       ['compare', 'Compare'],
     ] },
-    { title: 'Help', pages: [['guide', 'Guide']] },
+    { title: 'Help', pages: [['tutorial', 'Tutorial'], ['guide', 'Guide']] },
   ];
   return (
     <aside>
@@ -38,7 +39,7 @@ export function Sidebar() {
           <div key={title} role="group" aria-label={t(title)}>
             <h3>{t(title)}</h3>
             {pages.map(([page, name, total]) => {
-              const canOpen = page === 'home' || page === 'guide' || !!overview;
+              const canOpen = WITHOUT_FILE.includes(page) || !!overview;
               return (
                 <button key={page} data-page={page} disabled={!canOpen} aria-current={canOpen && page === view.page ? 'page' : undefined}
                   onClick={() => page !== view.page && show(page === 'code' ? { page, address: codeAddress } : { page })}>

@@ -549,6 +549,16 @@ mod tests {
             let lines = write_rust(&program, function);
             assert!(lines.iter().any(|l| l.text.contains(line)), "{name}");
         }
+        // The app points to these two lines.
+        for (name, start, line) in [
+            ("compare", "isRight", "0x520"),
+            ("write", "remember", "\"Solved\""),
+        ] {
+            let function = program.code.function_at(place(start)).unwrap();
+            let lines = write_rust(&program, function);
+            let found = lines.iter().find(|l| l.address == Some(place(name)));
+            assert!(found.unwrap().text.contains(line), "{name}");
+        }
         let text = program.text_at(place("wrongText")).unwrap();
         assert!(text.read(&program.bytes, 100).starts_with("Wrong number."));
         let import = program.name_of(place("registryImport"));

@@ -206,7 +206,7 @@ export function CodePage() {
         cells={(row) => <><span title={row.name} className={row.detail ? 'from-library' : ''}>{row.name}</span><span>{hex(row.size)}</span><span>{row.uses}</span></>}
         isCurrent={(row) => row.address === code?.start}
         onOpen={(row) => row.address !== null && show({ page: 'code', address: row.address })} />
-      <div className="code-area" ref={area} tabIndex={0} onKeyDown={onKey}>
+      <div className="code-area" data-start={code?.start} ref={area} tabIndex={0} onKeyDown={onKey}>
         <div className="code-head">
           <h2>{code?.name ?? t('Code')}</h2>
           <div className="switcher" role="group" aria-label={t('View')}>

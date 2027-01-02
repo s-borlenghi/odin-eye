@@ -1,5 +1,5 @@
 import { Card } from '../components/shared/Card.tsx';
-import { PracticeCard } from '../components/frame/PracticePanel.tsx';
+import { PracticeCard } from '../components/shared/PracticeCard.tsx';
 import { t } from '../languages/index.ts';
 import { useWorkspace } from '../state/workspace.ts';
 
@@ -7,6 +7,8 @@ export function WelcomePage() {
   const { recent, busy, chooseFile, openPath, show } = useWorkspace();
   return (
     <div className="welcome">
+      {/* Who has opened nothing yet is new here. */}
+      {recent.length === 0 && <PracticeCard />}
       <Card title={t('Open a program')}>
         <p className="muted">
           {t('Choose a program for Windows (.exe, .dll, .sys) or Linux, or drop it here. It is only read: nothing in it is run, and it does not leave this computer.')}
@@ -26,7 +28,7 @@ export function WelcomePage() {
           </ul>
         </Card>
       )}
-      <PracticeCard />
+      {recent.length > 0 && <PracticeCard />}
       <Card title={t('New to reverse engineering?')}
         action={<button onClick={() => show({ page: 'guide' })}>{t('Open the guide')}</button>}>
         <p className="muted">{t('Short lessons that you try on a real program. You need no experience.')}</p>
