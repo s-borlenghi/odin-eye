@@ -32,6 +32,7 @@ dd { overflow-wrap: anywhere; user-select: text; }
 .signs { display: grid; gap: 8px; }
 .signs li { display: grid; grid-template-columns: 104px 1fr; gap: 12px; align-items: start; padding: 10px 14px; border-radius: var(--round); background: var(--well); }
 .signs .tag { text-align: center; }
+.welcome > p { padding: 0 18px; }
 .signs .warning .tag { color: #3a0713; background: var(--bad); }
 .signs .look .tag { color: #3a1d00; background: var(--yellow); }
 
@@ -143,7 +144,9 @@ dialog .switcher { flex-wrap: wrap; justify-self: start; }
 .box strong { font-family: var(--heading); color: var(--yellow); }
 details { padding: 10px 16px; border-radius: var(--round); background: var(--well); }
 summary { cursor: pointer; font-weight: 600; }
-details p { margin-top: 8px; color: var(--soft-text); }
+details > .signs { margin-top: 10px; }
+details .signs li { padding-inline: 0; }
+details > p { margin-top: 8px; color: var(--soft-text); }
 .guide dl { display: block; }
 .guide dl > div { display: grid; grid-template-columns: 130px 1fr; gap: 12px; padding: 3px 0; }
 

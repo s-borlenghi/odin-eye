@@ -32,6 +32,7 @@ Each step ends with tests, a hunt for bugs, a merge and a version on GitHub.
 | 13 | Debugger for Windows: breakpoints, steps, registers, memory, calls, threads. Only after a question | done |
 | 14 | Rust view: types, such as structures and lists | next |
 | 15 | Debugger for Linux | open |
+| 16 | Easier tutorial, a calmer window, and an installer that updates | done |
 
 ## Checked
 On this computer with Windows, in six languages and a small window. Older numbers are in the history of this file.
@@ -42,7 +43,7 @@ On this computer with Windows, in six languages and a small window. Older number
 - **ARM:** the Rust compiler made ARM code from 7,400 random functions, with five settings. The Rust view translated it, and the calculated results were those of the original in all 57,432 comparisons, before and after simplifying. Functions with calls or some instructions for several numbers were skipped. 96,000 random programs did the same before and after simplifying. Eleven real files for Windows and Linux (C++, Rust, Go, up to 60 MB): 1.5 s at most, and 0.03% of the lines or less are still machine code. 19,000 damaged copies: no crash.
 - **Emulator:** random instructions of 275 kinds gave the same as the processor of this computer, for 64-bit code. 32-bit code has only fixed tests.
 - **Debugger:** all its tests 300 times in a row, each with 120 stops of a program with four busy threads. Eleven tools of Windows, with 64 and 32 bits, hidden or not: each ended with the same number as without the debugger, three of them also after 3,000 single steps. Notepad in the real window.
-- **Tutorial:** played from the first to the last task in the real app, also with wrong answers, and each task was looked at in five more languages.
+- **Tutorial:** played from the first to the last task in the real app by pressing only what the pointer shows, in English, Italian, German and Chinese, and in a small window.
 - **Names:** 50,606 of 52,962 functions got the right partner in another version of their file, 271 a wrong one. All recognised library functions that could be checked had the right name.
 - **Signs:** tried with 18,772 honest Windows files, not with malware. Those for Linux only with a few honest files.
 - **Installer for Windows:** updated an older version with the app open, said no, and an older version over a newer one. For one user; for everybody it is the same code, but it was not tried.

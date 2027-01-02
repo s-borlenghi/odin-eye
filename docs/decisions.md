@@ -5,6 +5,8 @@ Newest first. `/design` adds a line after each decision.
 ## Decided
 | Date | Decision | Reason |
 |---|---|---|
+| 2027-01-02 | The window shows less at once: pages that cannot be used are not in the menu, rare ones are behind "More", bytes beside the code are off, and harmless signs are folded. Nothing was removed | With each version there was more to see, and new users did not know where to look |
+| 2027-01-02 | Emulator and debugger stay two pages, in one group of the menu with the words "safe" and "runs it" | They look alike, but only one of them runs the program. That must be clear before the click |
 | 2027-01-02 | The tutorial leads through each step and points to the next place from the start, and it can show the answer. Hints are gone | Without experience, "open the function that decides" was too hard. Who wants to search alone can turn the pointer off |
 | 2027-01-02 | The installer for Windows updates an older version after one question, in its own folder. The app does not look for new versions | Before, it asked whether to uninstall first, which sounds as if notes were lost. Looking for versions would need the internet, and the app sends nothing there |
 | 2027-01-02 | The debugger is a package of its own, `debugger/`, that only the app uses | The library and the command line tool stay unable to run anything, and all `unsafe` code is in one place |

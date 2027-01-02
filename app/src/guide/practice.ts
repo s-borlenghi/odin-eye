@@ -64,7 +64,7 @@ const openFunction = (text: string, start: number): Step[] => [
 ];
 const OPEN_START = 'In the list of functions, choose start.';
 const showRust = (start: number): Step => ({ text: 'Press Rust above the code.', at: RUST, needs: inCode(start) });
-const calculate = (start: number): Step => ({ text: 'Press Calculate at the right.', at: '[data-tour="calculate"]', needs: inCode(start) });
+const calculate = (start: number): Step => ({ text: 'Press Emulator.', at: '[data-tour="calculate"]', needs: inCode(start) });
 const run = (start: number): Step => ({ text: 'Press Run.', at: '[data-move="run"]', needs: `${inEmulator(start)} [data-move="run"]:not(:disabled)` });
 
 export const CHAPTERS: Chapter[] = [
@@ -87,7 +87,7 @@ export const CHAPTERS: Chapter[] = [
         steps: [
           { text: 'Press Texts at the left.', at: menu('texts') },
           { text: 'Choose the text "Wrong number. Try again."', at: row(PLACES.wrongText), needs: '.list-page' },
-          { text: 'At the right, below "Used by", press the place that uses it.', at: '.details li button', needs: `${row(PLACES.wrongText)}[aria-current="true"]` },
+          { text: 'Below "Used by", press the place that uses it.', at: '.details li button', needs: `${row(PLACES.wrongText)}[aria-current="true"]` },
         ],
         done: { kind: 'open', start: PLACES.start },
         found: 'You stand in the function that shows this message. One text was enough to find the important place. This works in nearly every program.',
@@ -149,7 +149,7 @@ export const CHAPTERS: Chapter[] = [
         steps: [
           { text: 'Press Imports at the left.', at: menu('imports') },
           { text: 'Choose RegSetKeyValueW.', at: row(PLACES.registryImport), needs: '.list-page' },
-          { text: 'At the right, below "Used by", press the place that uses it.', at: '.details li button', needs: `${row(PLACES.registryImport)}[aria-current="true"]` },
+          { text: 'Below "Used by", press the place that uses it.', at: '.details li button', needs: `${row(PLACES.registryImport)}[aria-current="true"]` },
         ],
         done: { kind: 'open', start: PLACES.remember },
         found: 'RegSetKeyValueW writes into the registry. Malware uses such functions too, for example to start again each time you sign in. So always look at what is written, and where.',
@@ -208,7 +208,7 @@ export const CHAPTERS: Chapter[] = [
         text: 'You know now what this function does. Give it a name that says it, so that you never have to find it out again.',
         steps: [
           ...openFunction('In the list of functions, choose sub_1400010c2.', PLACES.uncover),
-          { text: 'Press Rename at the right, and write for example show_secret.', at: '[data-tour="rename"]', needs: inCode(PLACES.uncover) },
+          { text: 'Press Rename, and write for example show_secret.', at: '[data-tour="rename"]', needs: inCode(PLACES.uncover) },
         ],
         done: { kind: 'named', start: PLACES.uncover },
         found: 'Look at start once more: the call has your name now. Each name makes the rest easier to read.',

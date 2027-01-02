@@ -8,6 +8,7 @@ import { LineHelp } from '../components/code/LineHelp.tsx';
 import { Listing } from '../components/code/Listing.tsx';
 import { RowList } from '../components/shared/RowList.tsx';
 import { RustCode } from '../components/code/RustCode.tsx';
+import { PRACTICE } from '../guide/practice.ts';
 import { t } from '../languages/index.ts';
 import { functionFacts, lineText, partFacts, type Question, rustTexts } from '../lib/code/ask.ts';
 import { count, hex } from '../lib/format.ts';
@@ -30,7 +31,7 @@ const QUESTIONS: { question: Question | null; title: string }[] = [
 ];
 
 export function CodePage() {
-  const { overview, markPlace, say, view, version, report, show, goTo, full, setName, setComment, setVariable, codeStyle, setCodeStyle } = useProgram();
+  const { overview, markPlace, say, view, version, report, show, goTo, full, setName, setComment, setVariable, codeStyle, setCodeStyle, hasBytes, setHasBytes } = useProgram();
   const [code, setCode] = useState<FunctionView | null>();
   const [selected, setSelected] = useState(0);
   const [rust, setRust] = useState<RustLine[] | null>();
@@ -209,6 +210,8 @@ export function CodePage() {
       <div className="code-area" data-start={code?.start} ref={area} tabIndex={0} onKeyDown={onKey}>
         <div className="code-head">
           <h2>{code?.name ?? t('Code')}</h2>
+          {codeStyle === 'list' && <button className="link" aria-pressed={hasBytes} title={t('The bytes of each instruction')}
+            onClick={() => setHasBytes(!hasBytes)}>{t(hasBytes ? 'Hide bytes' : 'Show bytes')}</button>}
           <div className="switcher" role="group" aria-label={t('View')}>
             {STYLES.map(([style, title]) => (
               <button key={style} data-style={style} aria-pressed={style === codeStyle} onClick={() => setCodeStyle(style)}>{t(title)}</button>
@@ -227,7 +230,7 @@ export function CodePage() {
       </div>
       {code && subject && <Details code={code} subject={subject} onRename={() => rename(code)} onCopy={() => setIsCopying(true)}
         onCalculate={overview.machine === 'ARM64' ? undefined : () => show({ page: 'emulator', address: code.start })}
-        onDebug={overview.system !== 'Windows' || overview.machine === 'ARM64' ? undefined : () => show({ page: 'debugger', address: code.lines[selected]?.address ?? code.start })}
+        onDebug={overview.system !== 'Windows' || overview.machine === 'ARM64' || overview.path === PRACTICE ? undefined : () => show({ page: 'debugger', address: code.lines[selected]?.address ?? code.start })}
         help={rust && rustLine && <LineHelp lines={rust} line={rustLine} variables={variables} onName={nameVariable} />} />}
       {code && isCopying && (
         <CopyDialog parts={copyParts(code)} questions={QUESTIONS.map(({ question, title }) => ({ question, title: t(title) }))}

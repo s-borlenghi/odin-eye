@@ -2,32 +2,42 @@ import { useState } from 'react';
 import { t } from '../../languages/index.ts';
 import { count } from '../../lib/format.ts';
 import { type PageName, useWorkspace } from '../../state/workspace.ts';
+import { PRACTICE } from '../../guide/practice.ts';
 import { AboutDialog } from './AboutDialog.tsx';
 
-type Entry = [PageName, string, number?];
-const WITHOUT_FILE: PageName[] = ['home', 'tutorial', 'guide'];
+/** `note` says what is special about a page. */
+type Entry = { page: PageName; title: string; total?: number; note?: string; hint?: string };
+/** Pages that few people need stand behind "More". */
+const RARE: Entry[] = [{ page: 'search', title: 'Search' }, { page: 'bytes', title: 'Bytes' }, { page: 'compare', title: 'Compare' }];
 
-/** The pages in the order of the work: get an impression, look inside, and learn how it works. */
+/** The pages in the order of the work: get an impression, look inside, try it, and learn how it works. */
 export function Sidebar() {
   const { overview, view, codeAddress, show } = useWorkspace();
   const [isAbout, setIsAbout] = useState(false);
+  const [isMore, setIsMore] = useState(false);
+  const isRare = RARE.some(({ page }) => page === view.page);
+  const canCalculate = overview && overview.machine !== 'ARM64';
+  const canDebug = canCalculate && overview.system === 'Windows' && overview.path !== PRACTICE;
+  // What cannot be used now is left out.
   const groups: { title: string; pages: Entry[] }[] = [
     { title: 'The file', pages: [
-      ['home', 'Home'],
-      ['overview', 'Overview'],
-      ['texts', 'Texts', overview?.texts],
-      ['imports', 'Imports', overview?.imports],
-      ['exports', 'Exports', overview?.exports],
+      { page: 'home', title: 'Home' },
+      ...(overview ? [
+        { page: 'overview', title: 'Overview' },
+        { page: 'texts', title: 'Texts', total: overview.texts },
+        { page: 'imports', title: 'Imports', total: overview.imports },
+        ...(overview.exports > 0 ? [{ page: 'exports', title: 'Exports', total: overview.exports }] : []),
+      ] as Entry[] : []),
     ] },
-    { title: 'Look inside', pages: [
-      ['code', 'Code', overview?.functions],
-      ['emulator', 'Emulator'],
-      ['debugger', 'Debugger'],
-      ['search', 'Search'],
-      ['bytes', 'Bytes'],
-      ['compare', 'Compare'],
-    ] },
-    { title: 'Help', pages: [['tutorial', 'Tutorial'], ['guide', 'Guide']] },
+    ...(overview ? [{ title: 'Look inside', pages: [
+      { page: 'code', title: 'Code', total: overview.functions },
+      ...(isMore || isRare ? RARE : []),
+    ] as Entry[] }] : []),
+    ...(canCalculate ? [{ title: 'Try it out', pages: [
+      { page: 'emulator', title: 'Emulator', note: 'safe', hint: 'Calculates one function on an invented processor. Nothing runs on this computer.' },
+      ...(canDebug ? [{ page: 'debugger', title: 'Debugger', note: 'runs it', hint: 'Really runs the whole program on this computer, after a question.' }] : []),
+    ] as Entry[] }] : []),
+    { title: 'Help', pages: [{ page: 'tutorial', title: 'Tutorial' }, { page: 'guide', title: 'Guide' }] },
   ];
   return (
     <aside>
@@ -38,15 +48,17 @@ export function Sidebar() {
         {groups.map(({ title, pages }) => (
           <div key={title} role="group" aria-label={t(title)}>
             <h3>{t(title)}</h3>
-            {pages.map(([page, name, total]) => {
-              const canOpen = WITHOUT_FILE.includes(page) || !!overview;
-              return (
-                <button key={page} data-page={page} disabled={!canOpen} aria-current={canOpen && page === view.page ? 'page' : undefined}
-                  onClick={() => page !== view.page && show(page === 'code' ? { page, address: codeAddress } : { page })}>
-                  {t(name)}{total !== undefined && <small>{count(total)}</small>}
-                </button>
-              );
-            })}
+            {pages.map(({ page, title, total, note, hint }) => (
+              <button key={page} data-page={page} title={hint && t(hint)} aria-current={page === view.page ? 'page' : undefined}
+                onClick={() => page !== view.page && show(page === 'code' ? { page, address: codeAddress } : { page })}>
+                {t(title)}
+                {total !== undefined && <small>{count(total)}</small>}
+                {note && <small className={page === 'debugger' ? 'real' : 'safe'}>{t(note)}</small>}
+              </button>
+            ))}
+            {title === 'Look inside' && !isRare && (
+              <button className="more" aria-expanded={isMore} onClick={() => setIsMore(!isMore)}>{t(isMore ? 'Less' : 'More')}<small>{isMore ? '▴' : '▾'}</small></button>
+            )}
           </div>
         ))}
       </nav>

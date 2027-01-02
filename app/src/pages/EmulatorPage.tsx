@@ -164,11 +164,11 @@ export function EmulatorPage() {
             ))}
           </section>
         </>}
-        {!machine && <section>
-          <h3>{t('Good to know')}</h3>
+        {!machine && <details>
+          <summary>{t('Good to know')}</summary>
           <p className="muted">{t('Values that nobody has set are 0. The program has just been loaded: what its other functions do first is missing. Functions of the system ask you for their result, except a few simple ones.')}</p>
           <p className="muted">{t('Starts at {address}', { address: full(start) })}</p>
-        </section>}
+        </details>}
       </div>
     </div>
   );

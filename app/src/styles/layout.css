@@ -52,6 +52,9 @@ nav button {
   height: 34px; justify-content: space-between; border: 0; background: none;
   color: var(--soft-text); font-size: 1.05rem;
 }
+nav button small.safe { color: var(--good); }
+nav button small.real { color: var(--yellow); }
+nav button.more { font-size: .92rem; }
 nav button:hover:not(:disabled) { color: var(--text); background: #ffffff14; }
 nav button[aria-current] { color: var(--text); background: linear-gradient(90deg, #c9349b8c, #7b208f4d); }
 

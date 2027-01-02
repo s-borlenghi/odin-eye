@@ -27,6 +27,9 @@ export type Workspace = {
   codeAddress?: number;
   codeStyle: CodeStyle;
   setCodeStyle(style: CodeStyle): void;
+  /** Whether the bytes of each instruction are shown beside it. */
+  hasBytes: boolean;
+  setHasBytes(hasBytes: boolean): void;
   busy: string;
   problem: string;
   recent: string[];
@@ -102,6 +105,7 @@ export function useNewWorkspace(): Workspace {
   const [history, setHistory] = useState<History<View>>(() => start({ page: 'home' }));
   const [codeAddress, setCodeAddress] = useState<number>();
   const [codeStyle, setCodeStyle] = useState<CodeStyle>('list');
+  const [hasBytes, setHasBytes] = useState(false);
   const [isDebugging, setIsDebugging] = useState(false);
   const [busy, setBusy] = useState('');
   const [problem, setProblem] = useState('');
@@ -266,7 +270,7 @@ export function useNewWorkspace(): Workspace {
   return useMemo(() => ({
     chooseOlder: async () => await pickProgram(t('Open an older version')) ?? undefined,
     exportNotes, importNotes, addNotes,
-    overview, view, codeAddress, codeStyle, setCodeStyle, busy, problem, recent, version, report,
+    overview, view, codeAddress, codeStyle, setCodeStyle, hasBytes, setHasBytes, busy, problem, recent, version, report,
     language, setLanguage, show, markPlace, goToText, full,
     openPath, chooseFile, practice, changePractice, openPractice, message, say, isDebugging, setIsDebugging,
     canGoBack: history.past.length > 0,
@@ -277,7 +281,7 @@ export function useNewWorkspace(): Workspace {
     setName: (address, name) => change(api.setName(address, name)),
     setComment: (address, comment) => change(api.setComment(address, comment)),
     setVariable: (start, id, name) => change(api.setVariable(start, id, name)),
-  }), [overview, isDebugging, view, history, codeAddress, codeStyle, busy, problem, recent, version, report, language, setLanguage, show, goToText,
+  }), [overview, isDebugging, view, history, codeAddress, codeStyle, hasBytes, busy, problem, recent, version, report, language, setLanguage, show, goToText,
     full, openPath, chooseFile, practice, changePractice, openPractice, change, message, markPlace, move, exportNotes, importNotes, addNotes]);
 }
 

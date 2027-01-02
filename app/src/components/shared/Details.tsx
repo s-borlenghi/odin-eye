@@ -39,8 +39,8 @@ export function Details({ code, subject, onRename, onCopy, onCalculate, onDebug,
         <div className="buttons">
           <button data-tour="rename" onClick={onRename}>{t('Rename')}</button>
           <button title={t('Shift and the arrow keys, or Shift and a click, choose several lines.')} onClick={onCopy}>{t('Copy for an AI')}</button>
-          {onCalculate && <button data-tour="calculate" title={t('Calculates the function step by step with values that you choose.')} onClick={onCalculate}>{t('Calculate')}</button>}
-          {onDebug && <button title={t('Opens the function in the debugger, which really runs the program after a question.')} onClick={onDebug}>{t('Debug')}</button>}
+          {onCalculate && <button data-tour="calculate" title={t('Calculates the function step by step with values that you choose.')} onClick={onCalculate}>{t('Emulator')}</button>}
+          {onDebug && <button title={t('Opens the function in the debugger, which really runs the program after a question.')} onClick={onDebug}>{t('Debugger')}</button>}
         </div>
       </section>
       {help}
@@ -55,7 +55,8 @@ export function Details({ code, subject, onRename, onCopy, onCalculate, onDebug,
         </ul>
         {references && <CutNote found={references} />}
       </section>
-      <LinkList title={t('Called by')} links={code.callers} />
+      {/* The uses of the function itself have its callers already. */}
+      {subject.address !== code.start && <LinkList title={t('Called by')} links={code.callers} />}
       <LinkList title={t('Calls')} links={code.callees} />
     </div>
   );

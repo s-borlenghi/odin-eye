@@ -52,7 +52,7 @@ export const LESSONS: Lesson[] = [
     goal: 'Know what each page is for, and how to move between them.',
     parts: [
       { kind: 'image', name: 'app', size: [1360, 860], alt: 'The window with a file open', points: [
-        'The menu. Each page shows the same file in another way.',
+        'The menu. Each page shows the same file in another way. Press More for those that you need less often.',
         'Back and forward, as in a web browser. You can always return to where you were.',
         'Go to an address or a name, from every page.',
         'Open another file. You can also drop one on the window.',
@@ -63,12 +63,13 @@ export const LESSONS: Lesson[] = [
         ['Overview', 'What the file is, and what is unusual about it. Start here.'],
         ['Texts', 'Messages, file names and web addresses in the file.'],
         ['Imports', 'The functions that the program uses from Windows and other libraries.'],
-        ['Exports', 'The functions that it offers to other programs. Mostly in .dll files.'],
+        ['Exports', 'The functions that it offers to other programs. The menu only has it if there are some, mostly in .dll files.'],
         ['Code', 'All functions. Choose one to see what it does, as a list, a graph or Rust.'],
         ['Emulator', 'Calculates a function with real values, step by step.'],
         ['Debugger', 'Really runs the program and stops it where you want. It asks you first.'],
         ['Search', 'Finds bytes, texts and numbers in the whole file.'],
         ['Bytes', 'The file as it is. You need it for places that are not code.'],
+        ['Compare', 'Shows what is different in an older version.'],
       ] },
       { kind: 'text', text: 'In a list, type in the filter to see fewer rows, and press the title of a column to sort. Press a row to see who uses it. In the code, a double click on a call opens the function that is called.' },
       { kind: 'text', text: 'Grey names belong to the C and C++ libraries that the compiler adds. The box above the list hides them, so that only the code of the author is left.' },
@@ -203,7 +204,7 @@ export const LESSONS: Lesson[] = [
       ] },
       { kind: 'text', text: 'Numbers with 0x are hexadecimal: 0x10 is 16, and 0xff is 255.' },
       { kind: 'image', name: 'list', size: [1110, 640], alt: 'The machine code of a function as a list', points: [
-        'The address of each instruction, and its bytes.',
+        'The address of each instruction. Above it, you can show its bytes too.',
         'The instruction itself.',
         'The name of the function that is called. Press it to go there.',
         'All places that use what you selected.',
@@ -338,7 +339,7 @@ export const LESSONS: Lesson[] = [
     parts: [
       { kind: 'text', text: 'The emulator is an invented processor with invented memory. It calculates a function instruction by instruction and shows each value. The code does not run on your computer and reaches nothing outside, so this also works with malware.' },
       { kind: 'list', items: [
-        'Open a function in Code and press Calculate at the right.',
+        'Open a function in Code and press Emulator.',
         'Write its arguments, if it needs some, and press Start.',
         'Press F7 for each step. At the right, values that have just changed are yellow.',
         'Went too far? F6 takes a step back.',

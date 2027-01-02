@@ -7,6 +7,7 @@ import { t } from '../../languages/index.ts';
 import { useWorkspace } from '../../state/workspace.ts';
 
 const LOOK_AGAIN = 250;
+const SETTLED = 700;
 
 /** The task of the tutorial. It stays below each page, so that the user can work and read. */
 export function PracticePanel() {
@@ -128,18 +129,24 @@ function Pointer({ at }: { at: string }) {
   const frame = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let last = 0;
-    let wasShown: Element | undefined;
+    let shown: Element | undefined;
+    let since = 0;
     const follow = () => {
       last = requestAnimationFrame(follow);
       const element = document.querySelector(at);
       // The frame can be gone already when this is called for the last time.
       const style = frame.current?.style;
       if (!style) return;
-      style.visibility = element ? 'visible' : 'hidden';
-      if (!element) return;
-      if (element !== wasShown) element.scrollIntoView({ block: 'nearest' });
-      wasShown = element;
-      const { left, top, width, height } = element.getBoundingClientRect();
+      if (element && element !== shown) since = performance.now();
+      shown = element ?? undefined;
+      // A list that has just opened still moves to its own line. After that, the user scrolls.
+      if (element && performance.now() - since < SETTLED) element.scrollIntoView({ block: 'nearest' });
+      const { left, top, width, height } = element?.getBoundingClientRect() ?? new DOMRect();
+      const around = element?.parentElement?.closest('.long-list, .details, .scroll, nav')?.getBoundingClientRect();
+      const middle = top + height / 2;
+      const isSeen = !!element && (!around || (middle > around.top && middle < around.bottom));
+      style.visibility = isSeen ? 'visible' : 'hidden';
+      if (!isSeen) return;
       Object.assign(style, { left: `${left - 4}px`, top: `${top - 4}px`, width: `${width + 8}px`, height: `${height + 8}px` });
     };
     follow();

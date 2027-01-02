@@ -18,7 +18,7 @@
 .code-area:focus-visible { outline: 1px solid var(--violet); }
 .code-area > .notice { margin: 8px; }
 .code-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px 8px 16px; border-bottom: 1px solid var(--line); background: var(--card); }
-.code-head h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.code-head h2 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .switcher { display: flex; padding: 2px; border-radius: var(--round); background: var(--well); }
 .switcher button { height: 26px; border: 0; background: none; }
 .switcher button[aria-pressed="true"] { background: var(--raised); }

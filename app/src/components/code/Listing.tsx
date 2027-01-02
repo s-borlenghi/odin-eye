@@ -13,7 +13,7 @@ type Props = { code: FunctionView; selected: number; range: Range; /** The line 
 
 /** The code from top to bottom. */
 export function Listing({ code, selected, range, now, marks, onMark, onSelect, onFollow }: Props) {
-  const { full, view } = useWorkspace();
+  const { full, view, hasBytes } = useWorkspace();
   const firsts = useMemo(() => new Set(code.blocks.map((block) => block.first)), [code]);
   return (
     <LongList label="Code" count={code.lines.length} rowHeight={22} target={selected} again={view} resetKey={code.start}
@@ -26,7 +26,7 @@ export function Listing({ code, selected, range, now, marks, onMark, onSelect, o
             {marks && <button className={marks.has(line.address) ? 'mark on' : 'mark'} tabIndex={-1} aria-pressed={marks.has(line.address)}
               aria-label={t('Breakpoint')} title={t('Breakpoint')} onClick={(event) => { event.stopPropagation(); onMark?.(line.address); }} />}
             <span className="address">{full(line.address)}</span>
-            <span className="bytes">{line.bytes}</span>
+            {hasBytes && <span className="bytes">{line.bytes}</span>}
             <CodeText line={line} onFollow={onFollow} />
           </div>
         );

@@ -10,6 +10,9 @@ const LEVELS = { warning: 'Warning', look: 'Look closer', note: 'Good to know' }
 export function OverviewPage() {
   const { overview, full, goTo, chooseFile, show, exportNotes, importNotes } = useProgram();
   const { signs, sections, problems, start, main } = overview;
+  // Nearly every program has some of these, so they do not stand in the way.
+  const notes = signs.filter(({ level }) => level === 'note');
+  const first = signs.filter(({ level }) => level !== 'note');
   const explainSigns = () => {
     chooseLesson('signs');
     show({ page: 'guide' });
@@ -20,8 +23,9 @@ export function OverviewPage() {
       <Card title={overview.name} action={
         <div className="buttons">
           <button title="Ctrl+O" onClick={() => void chooseFile()}>{t('Open another')}</button>
-          {start !== null && <button className={main === null ? 'main' : ''} onClick={() => void goTo(start)}>{t('Show the start')}</button>}
-          {main !== null && <button className="main" onClick={() => void goTo(main)}>{t('Show main')}</button>}
+          {main !== null
+            ? <button className="main" onClick={() => void goTo(main)}>{t('Show main')}</button>
+            : start !== null && <button className="main" onClick={() => void goTo(start)}>{t('Show the start')}</button>}
         </div>}>
         <div className="stats">
           <Stat value={overview.machine} label={t(overview.isLibrary ? '{bits}-bit library for {system}' : '{bits}-bit program for {system}', { bits: overview.addressSize * 8, system: overview.system })} />
@@ -34,31 +38,25 @@ export function OverviewPage() {
           <dt>SHA-256</dt><dd className="mono">{overview.sha256}</dd>
           {overview.system === 'Windows' && <><dt>{t('Signature')}</dt><dd>{signature(overview)}</dd>
             <dt>{t('Built')}</dt><dd>{buildDate(overview.time)}</dd></>}
-          <dt>{t('Image base')}</dt><dd className="mono">{full(0)}</dd>
-          <dt>{t('Start address')}</dt><dd className="mono">{start === null ? t('none') : full(start)}</dd>
           {start !== null && !overview.isLibrary && <>
             <dt>{t('Main function')}</dt>
             <dd>{main === null
               ? t('not found for certain: the code at the start leads to it')
               : <><span className="mono">{full(main)}</span> <span className="muted">{t('Here the code of the author starts. The compiler added what runs before.')}</span></>}</dd>
           </>}
+          <dt>{t('Start address')}</dt>
+          <dd className="mono">{start === null ? t('none') : <button className="link" onClick={() => void goTo(start)}>{full(start)}</button>}</dd>
+          <dt>{t('Image base')}</dt><dd className="mono">{full(0)}</dd>
         </dl>
       </Card>
       <Card title={t('Signs')} action={<button onClick={explainSigns}>{t('What does this mean?')}</button>}>
         <p className="muted">{t('Reasons to look closer, not proof. Honest programs do many of these things too.')}</p>
-        {signs.length === 0 && <p>{t('Nothing unusual was found. That does not mean that the file is safe.')}</p>}
-        <ul className="signs">
-          {signs.map((sign) => (
-            <li key={sign.title} className={sign.level}>
-              <span className="tag">{t(LEVELS[sign.level])}</span>
-              <div>
-                <strong>{t(sign.title)}</strong>
-                <p className="muted">{t(sign.reason)}</p>
-                <p className="mono">{sign.found.join(', ')}</p>
-              </div>
-            </li>
-          ))}
-        </ul>
+        {first.length === 0 && <p>{t('Nothing unusual was found. That does not mean that the file is safe.')}</p>}
+        <SignList signs={first} />
+        {notes.length > 0 && <details>
+          <summary>{t('Good to know')} <small>{count(notes.length)}</small></summary>
+          <SignList signs={notes} />
+        </details>}
       </Card>
       <Card title={t('Names and comments')} action={
         <div className="buttons">
@@ -74,6 +72,24 @@ export function OverviewPage() {
         </table>
       </Card>
     </div>
+  );
+}
+
+function SignList({ signs }: { signs: Overview['signs'] }) {
+  if (signs.length === 0) return null;
+  return (
+    <ul className="signs">
+      {signs.map((sign) => (
+        <li key={sign.title} className={sign.level}>
+          <span className="tag">{t(LEVELS[sign.level])}</span>
+          <div>
+            <strong>{t(sign.title)}</strong>
+            <p className="muted">{t(sign.reason)}</p>
+            <p className="mono">{sign.found.join(', ')}</p>
+          </div>
+        </li>
+      ))}
+    </ul>
   );
 }
 
