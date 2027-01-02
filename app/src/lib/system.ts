@@ -1,4 +1,4 @@
-/** Which system the app runs on. The inspected files are Windows programs everywhere. */
+/** Which system the app runs on. It says nothing about the inspected file. */
 export type System = 'windows' | 'mac' | 'linux';
 
 /** Ctrl and a letter, also with Caps Lock. On a Mac it can be Cmd too. */

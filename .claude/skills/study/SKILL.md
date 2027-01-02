@@ -8,8 +8,8 @@ What to study: the text that the user typed after the command. If it is empty or
 
 Change nothing. Do not build, test or start the program.
 
-1. Read `docs/state.md`, and from `docs/guides/` only the guide that fits. Skip what does not exist.
-2. Search first, then read only the parts that matter. Start with the public headers and who uses them.
+1. Read `docs/state.md`, and from `docs/how-it-works.md` only the part that fits.
+2. Search first, then read only the parts that matter. Start with what the module offers to others (`pub`) and who uses it.
 3. Separate what you verified (file and line) from what you assume. For an assumption, name the check that would prove it.
 
 Answer in at most one page:

@@ -16,7 +16,7 @@ readme = "README.md"
 keywords = ["pe", "exe", "dll", "reverse-engineering", "disassembler"]
 categories = ["command-line-utilities", "parser-implementations"]
 # Only for people who work on the project, not for those who use it.
-exclude = [".claude", ".github", "app", "docs", "AGENTS.md", "CLAUDE.md"]
+exclude = [".claude", ".github", "app", "docs", "AGENTS.md", "run.cmd"]
 
 [dependencies]
 cpp_demangle = "0.6"

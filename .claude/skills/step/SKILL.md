@@ -14,7 +14,7 @@ One step only. Read the exact places it touches before you answer, so that the c
 3. What else must change with it: users, tests, build files.
 4. The check command and the expected result. Say that the code is not compiled yet.
 
-**Starts with `do`: you write.** Allowed only for changes that keep the behaviour: moves, renames, include paths, formatting, and documentation (README, `docs/`, comments).
+**Starts with `do`: you write.** Allowed only for changes that keep the behaviour: moves, renames, module paths, formatting, and documentation (README, `docs/`, comments).
 1. If the folder is missing, or the change needs a design choice, say so and stop.
 2. Edit only the named folder, and the lines elsewhere that must follow a move or rename. List those.
 3. Look at every target before you overwrite or delete it. Files with the same name can differ.
