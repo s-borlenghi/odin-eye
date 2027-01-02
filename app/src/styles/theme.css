@@ -17,12 +17,14 @@
   --line: #4a2470;
   --glass: #13071fc7;
   --text: #fdf3f6;
-  --soft-text: #cfb8df;
+  --soft-text: #d6c3e4;
+  /* For what stands beside the code. It still has enough contrast to be read. */
+  --quiet-text: #b9a0cc;
   --good: #79d9a0;
   --bad: #ff7a90;
 
   --titlebar: 40px;
-  --sidebar: 196px;
+  --sidebar: 212px;
   --footer: 34px;
   --gap: 14px;
   --control: 34px;
@@ -34,7 +36,7 @@
   color-scheme: dark;
   color: var(--text);
   background: var(--page);
-  font: 14px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font: 15px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
 }
 
 /* The fonts above have no Japanese and Korean letters. Without a name, the browser takes an old one. */
@@ -47,7 +49,7 @@
 }
 /* Korean lines break between words, not inside of them. */
 :root:lang(ko) { word-break: keep-all; }
-:root:lang(ja):not(.narrow) { --sidebar: 212px; }
+:root:is(:lang(ja), :lang(fr), :lang(es)):not(.narrow) { --sidebar: 232px; }
 
 * { box-sizing: border-box; }
 body {
@@ -61,7 +63,7 @@ ul { list-style: none; }
 h1, h2, h3, button { font-family: var(--heading); letter-spacing: .02em; }
 h2 { font-size: 1.15rem; font-weight: 700; line-height: 1.25; }
 h3 { font-size: .9rem; color: var(--soft-text); }
-small { font-size: .8rem; color: var(--soft-text); }
+small { font-size: .82rem; color: var(--soft-text); }
 :focus-visible { outline: 2px solid var(--yellow); outline-offset: 1px; }
 ::selection { background: var(--magenta); color: var(--text); }
 ::-webkit-scrollbar { width: 12px; height: 12px; }
@@ -92,6 +94,12 @@ input, select, textarea {
   border: 1px solid var(--line); border-radius: var(--round);
 }
 textarea { height: auto; padding: 10px 12px; resize: vertical; font: 12.5px/1.5 var(--mono); }
-input::placeholder { color: #a78bbb; }
+input::placeholder { color: var(--quiet-text); }
 
+/* Only for programs that read the page aloud. */
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* For people who asked their system for more contrast, or for colours of their own. */
+@media (prefers-contrast: more) { :root { --line: #a78bbb; --soft-text: #f3e6fa; --quiet-text: #e3d2ee; --card: #160726; --well: #0a0212; } }
+@media (forced-colors: active) { .selected, .chosen, [aria-current], [aria-pressed=true] { outline: 2px solid Highlight; outline-offset: -2px; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

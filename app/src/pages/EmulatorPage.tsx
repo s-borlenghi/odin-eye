@@ -116,7 +116,7 @@ export function EmulatorPage() {
   const note = stop?.kind === 'question' ? noteOf(stop.name) : undefined;
   return (
     <div className="emulator" onKeyDown={onKey}>
-      <div className="code-area" data-start={start} ref={area} tabIndex={0} onContextMenu={onMenu}>
+      <div className="code-area" role="group" aria-label={t('Code')} data-start={start} ref={area} tabIndex={0} onContextMenu={onMenu}>
         <div className="code-head">
           <h2 title={code?.name}>{code?.name ?? t('Emulator')}</h2>
           {machine && <div className="buttons">

@@ -7,7 +7,7 @@ import { Titlebar } from './components/frame/Titlebar.tsx';
 import { t, tell } from './languages/index.ts';
 import { isBrowserKey } from './lib/browser.ts';
 import { showWidths } from './lib/panels.ts';
-import { isShortcut, systemOf } from './lib/system.ts';
+import { isShortcut, SYSTEM } from './lib/system.ts';
 import { BytesPage } from './pages/BytesPage.tsx';
 import { CodePage } from './pages/CodePage.tsx';
 import { ComparePage } from './pages/ComparePage.tsx';
@@ -22,7 +22,6 @@ import { WelcomePage } from './pages/WelcomePage.tsx';
 import { useNewWorkspace, type PageName, WorkspaceProvider } from './state/workspace.ts';
 
 showWidths();
-const SYSTEM = systemOf(navigator.userAgent);
 const isFind = (event: KeyboardEvent) => isBrowserKey(event, SYSTEM) && isShortcut(event, 'f');
 
 export function App() {

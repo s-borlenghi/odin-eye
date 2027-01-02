@@ -16,7 +16,13 @@
 
 </div>
 
-![A function of Notepad, shown as Rust](docs/images/rust.webp)
+[![A tour of Odin Eye: a program is opened, its code is shown in three ways, and a function is calculated step by step](docs/images/preview.webp)](docs/video/odin-eye.mp4)
+
+<div align="center">
+
+**[▶ Watch the video with sound (1 minute)](docs/video/odin-eye.mp4)**
+
+</div>
 
 Odin Eye is a free, open source tool for reverse engineering. It opens programs for Windows (`.exe`, `.dll`, `.sys` and others, such as `.ocx`, `.scr`, `.cpl`, `.efi` and `.pyd`) and for Linux (ELF files: programs, `.so` libraries and `.node` add-ons) on each of the three systems, and shows their functions, texts, imports and machine code, and points out what is unusual. It is made for people who study malware, check a program they do not trust, or want to learn how programs work.
 
@@ -48,6 +54,8 @@ To check your download first, compare its SHA-256 fingerprint with `SHA256SUMS.t
 
 ## Features
 
+![A function of Notepad, shown as Rust](docs/images/rust.webp)
+
 | | |
 |---|---|
 | ![The overview of a program](docs/images/overview.webp) | ![The graph of a function](docs/images/graph.webp) |
@@ -73,6 +81,7 @@ To check your download first, compare its SHA-256 fingerprint with `SHA256SUMS.t
 - **Copy for an AI (optional):** choose some lines, a function, an import or a text. Odin Eye writes a question with the facts about it, and you paste it into an AI that you already use, such as Claude or ChatGPT.
 - **Tutorial:** thirteen tasks with a small program that was made for them. The app points to each next step, checks what you find, explains it, and shows the answer if you are stuck. Works on all three systems, without another file.
 - **Guide:** seventeen short lessons for beginners. They explain the app, its signs, reverse engineering and where to look for an answer.
+- **Easy to read:** the text can be made larger, up to twice its size. Lists, code and menus work with the keyboard, a screen reader is told which line is chosen, and the app follows your system if you asked it for more contrast or less motion.
 - **Eight languages:** English, Italian, Spanish, French, German, Simplified Chinese, Japanese and Korean. The app starts in the language of your computer, and you can change it at the top right. The command line is in English.
 
 <details>
@@ -96,6 +105,7 @@ To check your download first, compare its SHA-256 fingerprint with `SHA256SUMS.t
 | Shift+arrow keys, Shift+click | Choose several lines |
 | Ctrl+C | Copy the chosen lines |
 | Ctrl+wheel | Zoom the graph |
+| Ctrl++, Ctrl+-, Ctrl+0 | Larger text, smaller text, normal size. The two letters A at the top do the same |
 
 </details>
 

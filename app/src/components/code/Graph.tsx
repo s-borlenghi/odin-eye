@@ -7,7 +7,7 @@ import { useWorkspace } from '../../state/workspace.ts';
 import { CodeText } from './CodeText.tsx';
 
 const LINE_HEIGHT = 20;
-const LETTER_WIDTH = 7.2;
+const LETTER_WIDTH = 7.7;
 const PADDING = 12;
 const WIDEST = 560;
 const MOST_BLOCKS = 800;

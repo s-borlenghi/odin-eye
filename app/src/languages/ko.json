@@ -1106,7 +1106,6 @@
   "Choose several lines": "여러 줄 선택",
   "Follow the line": "줄 따라가기",
   "List, graph or Rust": "목록, 그래프, Rust",
-  "Name a variable (Rust)": "변수에 이름 붙이기(Rust)",
   "Copy the chosen lines": "선택한 줄 복사",
   "Choose only one line again": "다시 한 줄만 선택",
   "Emulator and debugger": "에뮬레이터와 디버거",
@@ -1225,5 +1224,15 @@
   "Name of the field {name}": "필드 {name}의 이름",
   "Change the name {name}": "이름 {name} 바꾸기",
   "This is not {name} here": "여기서는 {name}이(가) 아님",
-  "The name counts in all functions that use the same structure. A name that another structure has already makes both the same. Leave it empty to remove it.": "이 이름은 같은 구조체를 사용하는 모든 함수에 적용됩니다. 다른 구조체가 이미 가진 이름을 쓰면 둘은 같은 구조체가 됩니다. 비워 두면 이름이 지워집니다."
+  "The name counts in all functions that use the same structure. A name that another structure has already makes both the same. Leave it empty to remove it.": "이 이름은 같은 구조체를 사용하는 모든 함수에 적용됩니다. 다른 구조체가 이미 가진 이름을 쓰면 둘은 같은 구조체가 됩니다. 비워 두면 이름이 지워집니다.",
+  "Ctrl++ −": "Ctrl++ −",
+  "Ctrl+0": "Ctrl+0",
+  "Larger or smaller text": "글자 크게 또는 작게",
+  "Normal text size": "기본 글자 크기",
+  "Larger text": "글자 크게",
+  "Smaller text": "글자 작게",
+  "Text size: {size} %": "글자 크기: {size} %",
+  "Name a variable, structure or field (Rust)": "변수, 구조체, 필드에 이름 붙이기 (Rust)",
+  "only on Windows": "Windows 전용",
+  "The debugger does not work on this system yet. The emulator does.": "디버거는 아직 이 시스템에서 작동하지 않습니다. 에뮬레이터는 작동합니다."
 }

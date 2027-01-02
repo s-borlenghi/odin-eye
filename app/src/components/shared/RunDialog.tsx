@@ -14,10 +14,11 @@ type Props = {
 export function RunDialog({ name, signs, isJoining, onRun, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { dialog.current?.showModal(); }, []);
+  const title = isJoining ? t('Join {name}?', { name }) : t('Really run {name}?', { name });
   return (
-    <dialog ref={dialog} onClose={onClose}>
+    <dialog ref={dialog} aria-label={title} onClose={onClose}>
       <form method="dialog" onSubmit={onRun}>
-        <h2>{isJoining ? t('Join {name}?', { name }) : t('Really run {name}?', { name })}</h2>
+        <h2>{title}</h2>
         {isJoining ? <>
           <p>{t('The program runs already. The debugger stops it, and can then change it and let it run on. When you leave it or close Odin Eye, it runs on alone.')}</p>
           <p className="warning-text">{t('Save your work in this program first: a wrong change can make it crash. Online games often forbid debuggers and can lock your account.')}</p>

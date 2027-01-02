@@ -1107,7 +1107,6 @@
   "Choose several lines": "Elegir varias líneas",
   "Follow the line": "Seguir la línea",
   "List, graph or Rust": "Lista, gráfico o Rust",
-  "Name a variable (Rust)": "Poner nombre a una variable (Rust)",
   "Copy the chosen lines": "Copiar las líneas elegidas",
   "Choose only one line again": "Volver a elegir una sola línea",
   "Emulator and debugger": "Emulador y depurador",
@@ -1225,5 +1224,15 @@
   "Name of the field {name}": "Nombre del campo {name}",
   "Change the name {name}": "Cambiar el nombre {name}",
   "This is not {name} here": "Aquí no es {name}",
-  "The name counts in all functions that use the same structure. A name that another structure has already makes both the same. Leave it empty to remove it.": "El nombre vale en todas las funciones que usan la misma estructura. Un nombre que ya tiene otra estructura las convierte en la misma. Déjalo vacío para quitarlo."
+  "The name counts in all functions that use the same structure. A name that another structure has already makes both the same. Leave it empty to remove it.": "El nombre vale en todas las funciones que usan la misma estructura. Un nombre que ya tiene otra estructura las convierte en la misma. Déjalo vacío para quitarlo.",
+  "Ctrl++ −": "Ctrl++ −",
+  "Ctrl+0": "Ctrl+0",
+  "Larger or smaller text": "Texto más grande o más pequeño",
+  "Normal text size": "Tamaño normal del texto",
+  "Larger text": "Texto más grande",
+  "Smaller text": "Texto más pequeño",
+  "Text size: {size} %": "Tamaño del texto: {size} %",
+  "Name a variable, structure or field (Rust)": "Nombrar una variable, estructura o campo (Rust)",
+  "only on Windows": "solo Windows",
+  "The debugger does not work on this system yet. The emulator does.": "El depurador todavía no funciona en este sistema. El emulador sí."
 }

@@ -20,13 +20,14 @@ export function RustCode({ code, lines, selected, range, variables, pressed, onP
     <p className="rule-hint muted" title={t('Made by fixed rules. A variable has a name from a known function that uses it (file), or from the register or place on the stack where it is (rax_2, local_18). Arguments of calls are guesses. The list shows the exact code. Choose a line to read what it does.')}>
       {t('Made by fixed rules: names, types and arguments are guesses. Choose a line to read what it does.')}
     </p>
+    <p className="unseen" aria-live="polite">{lines[selected]?.text}</p>
     <LongList label="Rust" count={lines.length} rowHeight={22} target={selected} again={view} resetKey={code.start}
       row={(place) => {
         const { depth, address } = lines[place]!;
         const line = address === null ? undefined : instructions.get(address);
         const target = line?.target ?? null;
   return (
-          <div key={place} className={lineClass(place, selected, range)} role="listitem" data-place={place} data-line={address ?? undefined} data-target={target ?? undefined} onMouseDown={keepText}
+          <div key={place} className={lineClass(place, selected, range)} role="listitem" aria-current={place === selected || undefined} data-place={place} data-line={address ?? undefined} data-target={target ?? undefined} onMouseDown={keepText}
             onClick={(event) => {
               const { textContent, dataset: { id } } = event.target as HTMLElement;
               onPress(id === undefined ? undefined : { word: textContent ?? '', id });

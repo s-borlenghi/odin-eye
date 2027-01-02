@@ -44,7 +44,7 @@ export function CopyDialog({ parts, questions, onClose }: Props) {
   };
 
   return (
-    <dialog ref={dialog} className="wide" onClose={onClose}>
+    <dialog ref={dialog} aria-label={t('Copy for an AI')} className="wide" onClose={onClose}>
       <form method="dialog" onSubmit={(event) => { event.preventDefault(); void copy(); }}>
         <h2>{t('Copy for an AI')}</h2>
         <p className="muted">{t('Choose what you want to know. Then paste the text into an AI that you already use, such as Claude or ChatGPT.')}</p>

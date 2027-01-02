@@ -1103,7 +1103,6 @@
   "Choose several lines": "Mehrere Zeilen wählen",
   "Follow the line": "Der Zeile folgen",
   "List, graph or Rust": "Liste, Graph oder Rust",
-  "Name a variable (Rust)": "Eine Variable benennen (Rust)",
   "Copy the chosen lines": "Gewählte Zeilen kopieren",
   "Choose only one line again": "Wieder nur eine Zeile wählen",
   "Emulator and debugger": "Emulator und Debugger",
@@ -1220,5 +1219,15 @@
   "Name of the field {name}": "Name des Feldes {name}",
   "Change the name {name}": "Den Namen {name} ändern",
   "This is not {name} here": "Das ist hier nicht {name}",
-  "The name counts in all functions that use the same structure. A name that another structure has already makes both the same. Leave it empty to remove it.": "Der Name gilt in allen Funktionen, die dieselbe Struktur benutzen. Ein Name, den schon eine andere Struktur hat, macht beide zu derselben. Leer lassen, um ihn zu entfernen."
+  "The name counts in all functions that use the same structure. A name that another structure has already makes both the same. Leave it empty to remove it.": "Der Name gilt in allen Funktionen, die dieselbe Struktur benutzen. Ein Name, den schon eine andere Struktur hat, macht beide zu derselben. Leer lassen, um ihn zu entfernen.",
+  "Ctrl++ −": "Strg++ −",
+  "Ctrl+0": "Strg+0",
+  "Larger or smaller text": "Größerer oder kleinerer Text",
+  "Normal text size": "Normale Textgröße",
+  "Larger text": "Größerer Text",
+  "Smaller text": "Kleinerer Text",
+  "Text size: {size} %": "Textgröße: {size} %",
+  "Name a variable, structure or field (Rust)": "Variable, Struktur oder Feld benennen (Rust)",
+  "only on Windows": "nur Windows",
+  "The debugger does not work on this system yet. The emulator does.": "Der Debugger funktioniert auf diesem System noch nicht. Der Emulator schon."
 }

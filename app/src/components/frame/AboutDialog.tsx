@@ -11,7 +11,7 @@ export function AboutDialog({ onClose }: { onClose(): void }) {
   useEffect(() => { dialog.current?.showModal(); }, []);
   const open = (site: 'project' | 'author') => { api.openSite(site).catch(report); };
   return (
-    <dialog ref={dialog} onClose={onClose}>
+    <dialog ref={dialog} aria-label="Odin Eye" onClose={onClose}>
       <form method="dialog">
         <h2>Odin Eye {version}</h2>
         <p>{t('Looks inside programs for Windows and Linux, for people who want to understand them.')}</p>

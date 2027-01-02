@@ -12,9 +12,9 @@
 .notice { border-left: 4px solid var(--orange); }
 .notice.error { display: flex; justify-content: space-between; gap: 16px; background: #3d0f2c; border-color: #a3325f; }
 .empty { padding: 24px; }
-.buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
-.tag { flex: none; padding: 1px 8px; border-radius: 6px; font-size: .8rem; color: var(--text); background: var(--raised); }
+.tag { flex: none; padding: 1px 8px; border-radius: 6px; font-size: .82rem; color: var(--text); background: var(--raised); }
 .tag.safe { color: #0f2a1b; background: var(--good); }
 
 .bar { width: 160px; height: 6px; border-radius: 3px; background: #ffffff2e; overflow: hidden; }
@@ -86,7 +86,7 @@ meter { width: 90px; height: 10px; vertical-align: middle; }
 .details ul { max-height: 260px; overflow-y: auto; margin: 0 -6px; }
 .details li button {
   display: block; width: 100%; height: 24px; padding: 0 6px; border: 0; border-radius: 5px; background: none;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; font: 12px var(--mono); letter-spacing: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; font: 12.5px var(--mono); letter-spacing: 0;
 }
 .details i { display: inline-block; width: 74px; color: var(--soft-text); font-style: normal; }
 
@@ -111,7 +111,7 @@ dialog .switcher { flex-wrap: wrap; justify-self: start; }
 .practice .ask > .step { padding: 8px 14px; border-radius: var(--round); background: #ffb45826; font-weight: 600; }
 .practice .step small { margin-right: 6px; color: var(--yellow); }
 .practice .buttons { align-items: center; }
-.guide i, .chapters i { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--raised); font: 600 .75rem/22px var(--heading); text-align: center; }
+.guide i, .chapters i { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--raised); font: 600 .8rem/22px var(--heading); text-align: center; }
 .guide i.done, .chapters i.done { color: #0f2a1b; background: var(--good); }
 .practice .solved strong { color: var(--good); }
 .practice form { display: flex; gap: 8px; }
@@ -136,7 +136,7 @@ dialog .switcher { flex-wrap: wrap; justify-self: start; }
 .guide { flex: 1; min-height: 0; display: flex; gap: var(--gap); }
 .guide > nav { flex: 0 0 236px; padding: 10px; overflow-y: auto; background: var(--card); border: 1px solid var(--line); border-radius: var(--round-card); }
 .guide > nav button { width: 100%; height: auto; min-height: 36px; padding: 6px 8px; justify-content: flex-start; gap: 9px; font-size: .92rem; text-align: left; }
-.guide > nav h3 { padding: 6px 8px 2px; font-size: .78rem; }
+.guide > nav h3 { padding: 6px 8px 2px; font-size: .84rem; }
 .guide-head { display: flex; align-items: center; gap: 14px; }
 .guide-head span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .lesson .buttons button { max-width: 100%; height: auto; min-height: var(--control); padding-block: 5px; text-align: left; }
@@ -164,7 +164,7 @@ figure ol { margin: 0; padding: 0; display: grid; gap: 5px; list-style: none; co
 figure li { display: flex; gap: 10px; counter-increment: point; }
 figure li::before {
   content: counter(point); flex: none; width: 21px; height: 21px; border-radius: 50%; color: #2a0b3a;
-  background: var(--yellow); font: 700 .75rem/21px var(--heading); text-align: center;
+  background: var(--yellow); font: 700 .8rem/21px var(--heading); text-align: center;
 }
 
 .shortcuts form > div:not(.buttons) { columns: 2; column-gap: 28px; }

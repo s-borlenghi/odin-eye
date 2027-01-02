@@ -205,7 +205,7 @@ export function DebuggerPage() {
   const note = now?.call && noteOf(now.call.name);
   return (
     <div className="emulator debugger">
-      <div className="code-area" onContextMenu={onMenu}>
+      <div className="code-area" role="group" aria-label={t('Code')} onContextMenu={onMenu}>
         <div className="code-head">
           <h2 title={isOutside ? now.place : code?.name}>{isOutside ? now.place : code?.name ?? t('Debugger')}</h2>
           {!isOver && <div className="buttons">
