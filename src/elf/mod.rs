@@ -137,6 +137,25 @@ pub fn read(bytes: &[u8]) -> Result<Contents, Error> {
         let start = header::from_base(table.address, base)?;
         Some((start, u32::try_from(table.size).ok()?))
     });
+    // A program with a fixed place has the addresses there already, and the loader changes nothing.
+    if let Some((start, size)) = slots_table.filter(|_| base != 0) {
+        let mut written: HashSet<u32> = addresses.iter().map(|address| address.0).collect();
+        written.extend(slots.keys());
+        let is_inside = |address: u32| {
+            let mut parts = sections.iter();
+            parts.any(|part| address.wrapping_sub(part.address) < part.memory_size)
+        };
+        for place in (0..size).step_by(kind.address_size()) {
+            let slot = start.saturating_add(place);
+            let value = file_layout
+                .position_of(slot)
+                .and_then(|position| header::Fields { bytes, kind }.word(position));
+            let to = value.and_then(|value| header::from_base(value, base));
+            if let Some(to) = to.filter(|&to| is_inside(to) && !written.contains(&slot)) {
+                addresses.push((slot, to));
+            }
+        }
+    }
     let is_fixed = |place: u32| {
         let mut parts = [fixed, slots_table].into_iter().flatten();
         parts.any(|(start, size)| place.wrapping_sub(start) < size)
@@ -477,6 +496,21 @@ mod tests {
         let contents = read(&bytes).unwrap();
         let expected = [(0x1900, 0x1020), (0x1908, 0x1020), (0x1918, 0x1020)];
         assert_eq!(contents.addresses[2..], expected);
+    }
+
+    #[test]
+    fn a_program_with_a_fixed_place_has_its_addresses_already() {
+        let mut bytes = small_elf(Kind::Bits64, &[0xC3]);
+        // The loader does nothing with the second place: kind 0.
+        put(&mut bytes, 0x720, &0_u64.to_le_bytes());
+        let slot = 0x1808;
+        put(&mut bytes, slot, &(BASE + 0x1010).to_le_bytes());
+        let contents = read(&bytes).unwrap();
+        assert_eq!(contents.extra.pointers.get(&0x1808), Some(&0x1010));
+        // No place of this program.
+        put(&mut bytes, slot, &(BASE + 0x9_0000).to_le_bytes());
+        let contents = read(&bytes).unwrap();
+        assert_eq!(contents.extra.pointers.get(&0x1808), None);
     }
 
     #[test]
