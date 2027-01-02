@@ -27,7 +27,7 @@ pub fn has_real_time(bytes: &[u8], header: &Header, layout: &Layout) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pe::bytes::testing::{put, small_file};
+    use crate::pe::testing::{put, small_file};
     use crate::pe::{Directory, Kind, read_sections};
 
     #[test]

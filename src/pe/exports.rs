@@ -87,7 +87,7 @@ pub fn read_exports(bytes: &[u8], header: &Header, layout: &Layout) -> Result<Ve
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pe::bytes::testing::{put, small_file};
+    use crate::pe::testing::{put, small_file};
     use crate::pe::{Directory, Kind, read_sections};
 
     /// Adds a list at 0x1100: function 5 is `Run`, 6 is missing, 7 has no name, 8 is elsewhere.

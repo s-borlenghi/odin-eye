@@ -1,15 +1,14 @@
 //! The command line program: reads the options, asks the library, prints the result.
 
-mod json;
-mod options;
-mod report;
+mod cli;
 
 use std::io::{self, BufWriter, ErrorKind, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
+use cli::options::{Command, HELP, Options};
+use cli::{json, options, report};
 use odin_eye::analysis::{Program, compare};
-use options::{Command, HELP, Options};
 
 const FILE_PROBLEM: u8 = 1;
 const WRONG_OPTIONS: u8 = 2;

@@ -3,8 +3,8 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 
-use super::floats::FLOAT_RESULT;
 use super::flow::{Flow, values_in};
+use super::lift::floats::FLOAT_RESULT;
 use super::lift::{Action, Block, Step, Target, rules_for};
 use super::structure::{Node, Test, Ways, has};
 use super::value::*;

@@ -9,10 +9,10 @@
 use std::collections::{HashMap, HashSet};
 
 use super::as_name;
+use super::calls::names::Names;
 use super::flow::{Flow, registers_in, values_in, written_by};
 use super::lift::{Action, Block, Target};
 use super::value::*;
-use super::windows::Names;
 use super::write::register_name;
 
 /// The registers before this one are followed, but not the top of the stack, `fs` and `gs`.

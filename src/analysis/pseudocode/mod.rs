@@ -11,31 +11,21 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-mod arguments;
-mod arm;
-mod arm_wide;
-mod decimals;
-mod floats;
+mod calls;
 mod flow;
 mod lift;
-mod parts;
-mod pushes;
-mod rules;
-mod stack;
 mod structure;
 mod value;
 mod variables;
-mod wide;
-mod windows;
 mod write;
 
-pub use arguments::count_arguments;
+pub use calls::arguments::count_arguments;
+pub use calls::names::{Names, names_of};
 use flow::Flow;
 use lift::{Action, has_register_arguments, lift, rules_for};
 use structure::{Ways, build, reached};
 use value::{PLACES, Value};
 use variables::Variables;
-pub use windows::{Names, names_of};
 use write::{Writer, register_name, slot_id};
 
 use super::{Function, Listing, Program, list_function};

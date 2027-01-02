@@ -1,7 +1,7 @@
 //! A tiny invented program for Linux, so that the tests need no real files.
 
 use crate::pe::Kind;
-use crate::pe::bytes::testing::put;
+use crate::pe::testing::put;
 
 /// Where the file is in memory.
 pub const BASE: u64 = 0x40_0000;

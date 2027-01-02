@@ -1,4 +1,4 @@
-//! Makes `src/analysis/known.txt` from libraries of a compiler (`.lib` files). Only for people who
+//! Makes `src/analysis/recognise/known.txt` from libraries of a compiler (`.lib` files). Only for people who
 //! work on the project:
 //!
 //! `cargo run --release --example learn -- <64|32> <library>... <64|32> <library>... > known.txt`

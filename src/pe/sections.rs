@@ -89,7 +89,7 @@ pub fn read_sections(bytes: &[u8], header: &Header) -> Result<Vec<Section>, Erro
 mod tests {
     use super::*;
     use crate::pe::Kind;
-    use crate::pe::bytes::testing::small_file;
+    use crate::pe::testing::small_file;
 
     fn sections() -> Vec<Section> {
         let bytes = small_file(Kind::Bits64);

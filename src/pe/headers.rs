@@ -213,7 +213,7 @@ impl Machine {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pe::bytes::testing::small_file;
+    use crate::pe::testing::small_file;
 
     #[test]
     fn reads_a_64_bit_header() {

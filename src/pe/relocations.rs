@@ -51,7 +51,7 @@ pub fn read_relocations(bytes: &[u8], header: &Header, layout: &Layout) -> Vec<u
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pe::bytes::testing::{put, small_file};
+    use crate::pe::testing::{put, small_file};
     use crate::pe::{Directory, read_sections};
 
     fn relocations(size: u32, block_size: u32) -> Vec<u32> {

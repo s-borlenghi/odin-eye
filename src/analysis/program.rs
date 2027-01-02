@@ -4,10 +4,10 @@ use std::collections::HashMap;
 
 use iced_x86::Mnemonic;
 
+use super::code::listing::instruction_at;
+use super::code::start::find_main;
 use super::code::{Code, Reference, is_readable, read_code};
-use super::known::recognise;
-use super::listing::instruction_at;
-use super::start::find_main;
+use super::recognise::known::recognise;
 use super::texts::{MOST_TEXTS, SHORTEST_IN_LIST, Text, find_texts, text_at};
 use crate::pe::{
     Error, Export, Format, Function, Header, Layout, Library, LoadConfig, Machine, Section,
@@ -307,8 +307,8 @@ mod tests {
     use crate::analysis::code::testing::code_file;
     use crate::elf::testing::small_elf;
     use crate::pe::Kind;
-    use crate::pe::bytes::testing::put;
-    use crate::pe::bytes::testing::small_file;
+    use crate::pe::testing::put;
+    use crate::pe::testing::small_file;
 
     #[test]
     fn names_come_from_the_file_or_the_user() {

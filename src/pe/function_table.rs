@@ -161,7 +161,7 @@ pub fn sort_entries(mut entries: Vec<TableEntry>) -> Vec<TableEntry> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pe::bytes::testing::{put, small_file};
+    use crate::pe::testing::{put, small_file};
     use crate::pe::{Directory, Kind, read_sections};
 
     #[test]

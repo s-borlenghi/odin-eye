@@ -17,6 +17,8 @@ mod other;
 mod relocations;
 mod sections;
 mod signature;
+#[cfg(test)]
+pub(crate) mod testing;
 
 pub use contents::{Contents, Extra, ThreadData};
 pub use debug::has_real_time;

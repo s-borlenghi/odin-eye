@@ -227,7 +227,7 @@ impl<'a> Iterator for Parts<'a> {
 mod tests {
     use super::*;
     use crate::pe::Kind;
-    use crate::pe::bytes::testing::{put, small_file};
+    use crate::pe::testing::{put, small_file};
 
     fn part(tag: u8, contents: &[&[u8]]) -> Vec<u8> {
         let content = contents.concat();

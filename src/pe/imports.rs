@@ -186,8 +186,8 @@ fn read_entry(bytes: &[u8], kind: Kind, table: usize, number: usize) -> Option<(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pe::bytes::testing::{put, small_file};
     use crate::pe::read_sections;
+    use crate::pe::testing::{put, small_file};
 
     fn imports(bytes: &[u8]) -> Result<Vec<Library>, Error> {
         let header = Header::read(bytes)?;

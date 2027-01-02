@@ -110,7 +110,7 @@ pub fn read_load_config(bytes: &[u8], header: &Header, layout: &Layout) -> LoadC
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pe::bytes::testing::{put, small_file};
+    use crate::pe::testing::{put, small_file};
     use crate::pe::{Directory, read_sections};
 
     fn read(bytes: &[u8]) -> LoadConfig {

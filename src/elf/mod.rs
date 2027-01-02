@@ -341,7 +341,7 @@ fn group(libraries: Vec<String>, functions: Vec<(Option<usize>, String, u32)>) -
 mod tests {
     use super::testing::*;
     use super::*;
-    use crate::pe::bytes::testing::put;
+    use crate::pe::testing::put;
     use crate::pe::{Format, Function, Kind, Machine};
 
     const KINDS: [Kind; 2] = [Kind::Bits32, Kind::Bits64];

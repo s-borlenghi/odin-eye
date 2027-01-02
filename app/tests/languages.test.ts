@@ -43,7 +43,7 @@ function textsOfGuide(): string[] {
 const tasks = TASKS.flatMap(({ title, text, hint, found, done }) => (
   [title, text, hint, found, ...(done.kind === 'choice' ? done.options : [])]
 ));
-const signs = [...read('src/analysis/signs.rs').split('#[cfg(test)]')[0]!
+const signs = [...read('src/analysis/recognise/signs.rs').split('#[cfg(test)]')[0]!
   .matchAll(/"((?:[^"\\]|\\.)*)",?\n/g)].map(([, text]) => text!).filter((text) => /^[A-Z].* /.test(text));
 const wanted = [...new Set([...textsOfPages(), ...textsOfGuide(), ...tasks, ...signs, ...Object.values(LANGUAGES).map(({ title }) => title), ...MESSAGES, ...FIXED_MESSAGES])];
 const optional = new Set([
@@ -70,7 +70,7 @@ test('no page writes English words without translating them', () => {
 });
 
 test('the messages of the Rust part are still the same', () => {
-  const code = ['app/src/lib/system.ts', 'src/pe/error.rs', 'src/pe/other.rs', 'src/analysis/search.rs', 'src/analysis/program.rs', 'src/analysis/compare.rs', 'src/pe/contents.rs', 'src/elf/mod.rs', 'src/elf/header.rs',
+  const code = ['app/src/lib/system.ts', 'src/pe/error.rs', 'src/pe/other.rs', 'src/analysis/search.rs', 'src/analysis/program.rs', 'src/analysis/versions/compare.rs', 'src/pe/contents.rs', 'src/elf/mod.rs', 'src/elf/header.rs',
     ...['commands', 'machine', 'notes', 'session', 'versions'].map((name) => `app/src-tauri/src/${name}.rs`)].map(read).join('\n');
   // The first words are enough: values are written in another way there.
   const plain = code.replaceAll('\\"', '"');
