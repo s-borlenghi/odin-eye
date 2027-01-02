@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use iced_x86::Mnemonic;
 
-use super::code::{Code, is_readable, read_code};
+use super::code::{Code, Reference, is_readable, read_code};
 use super::known::recognise;
 use super::listing::instruction_at;
 use super::start::find_main;
@@ -54,6 +54,8 @@ pub struct Program {
     given_names: HashMap<u32, String>,
     /// Functions of well-known libraries that were built into the program, sorted.
     library_functions: Vec<u32>,
+    /// Small functions that only jump to an import, sorted.
+    bridges: Vec<u32>,
 }
 
 impl Program {
@@ -107,6 +109,7 @@ impl Program {
             names: contents.extra.names,
             given_names: HashMap::new(),
             library_functions: contents.extra.not_own,
+            bridges: Vec::new(),
         };
         program.find_names();
         program.main = find_main(&program, contents.extra.main);
@@ -166,8 +169,20 @@ impl Program {
                 && only.kind == super::ReferenceKind::Jump
             {
                 names.insert(function.start, name.clone());
+                self.bridges.push(function.start);
+            }
+            // On Linux the reader has named them. They can begin with an instruction for protection.
+            if let [only] = references
+                && self.header.format == Format::Linux
+                && self.is_library_function(function.start)
+                && self.slots.contains_key(&only.to)
+                && names.get(&only.to) == names.get(&function.start)
+            {
+                self.bridges.push(function.start);
             }
         }
+        self.bridges.sort_unstable();
+        self.bridges.dedup();
 
         if self.header.start_address != 0 {
             let start = self.header.start_address;
@@ -205,6 +220,21 @@ impl Program {
                 names.or_insert_with(|| name.to_string());
             }
         }
+    }
+
+    /// Everything that uses an address. Many compilers call an import through a small function that
+    /// only jumps there. That one is not interesting: the places that use it are.
+    pub fn uses_of(&self, address: u32) -> impl Iterator<Item = &Reference> {
+        let references = self.code.references_to(address).iter();
+        references.flat_map(move |reference| {
+            let function = self.code.function_at(reference.from);
+            let bridge = function
+                .filter(|f| f.start != address && self.bridges.binary_search(&f.start).is_ok());
+            match bridge {
+                Some(bridge) => self.code.references_to(bridge.start),
+                None => std::slice::from_ref(reference),
+            }
+        })
     }
 
     /// The function that starts here belongs to a well-known library and not to the program itself.
@@ -274,6 +304,12 @@ mod tests {
         assert_eq!(program.name_of(0x1110).as_deref(), Some("Open"));
         assert_eq!(program.name_of(0x1101), None);
 
+        // The import is used where the function in between is called.
+        let uses: Vec<u32> = program.uses_of(0x1080).map(|r| r.from).collect();
+        assert_eq!(uses, [0x1100]);
+        let uses: Vec<u32> = program.uses_of(0x1110).map(|r| r.from).collect();
+        assert_eq!(uses, [0x1100]);
+
         program.set_name(0x1100, Some("first".to_string()));
         assert_eq!(program.name_of(0x1100).as_deref(), Some("first"));
         program.set_name(0x1100, None);
@@ -314,6 +350,17 @@ mod tests {
                 }
             }
             let _ = Program::read(good[..place].to_vec());
+        }
+    }
+
+    #[test]
+    fn imports_of_linux_programs_are_used_by_their_callers() {
+        for kind in [Kind::Bits32, Kind::Bits64] {
+            // call the small function for `Open`; ret
+            let bytes = small_elf(kind, &[0xE8, 0xFB, 3, 0, 0, 0xC3]);
+            let program = Program::read(bytes).unwrap();
+            let uses: Vec<u32> = program.uses_of(0x1800).map(|r| r.from).collect();
+            assert_eq!(uses, [0x1000]);
         }
     }
 

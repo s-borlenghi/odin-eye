@@ -106,7 +106,7 @@ pub fn read(session: &Session, list: List, numbers: &[u32]) -> Vec<Row> {
 fn row(session: &Session, list: List, number: u32) -> Option<Row> {
     let program = &session.program;
     let place = number as usize;
-    let uses = |address| program.code.references_to(address).len();
+    let uses = |address| program.uses_of(address).count();
     Some(match list {
         List::Functions => {
             let function = program.code.functions.get(place)?;

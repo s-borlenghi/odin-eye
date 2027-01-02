@@ -92,10 +92,10 @@ struct ReferenceRow {
 #[tauri::command(async)]
 pub fn read_references(state: tauri::State<State>, address: u32) -> Result<References, String> {
     state.read(|session| {
-        let references = session.program.code.references_to(address);
-        let rows = references.iter().take(MOST_REFERENCES);
+        let references = || session.program.uses_of(address);
+        let rows = references().take(MOST_REFERENCES);
         Ok(References {
-            total: references.len(),
+            total: references().count(),
             rows: rows
                 .map(|reference| ReferenceRow {
                     from: reference.from,
