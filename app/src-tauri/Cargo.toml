@@ -1,6 +1,6 @@
 [package]
 name = "odin-eye-app"
-version = "2.1.0"
+version = "3.0.0"
 edition = "2024"
 description = "The desktop app of odin-eye."
 license = "MIT"
