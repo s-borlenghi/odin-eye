@@ -11,9 +11,11 @@ flowchart LR
   analysis --> cli["src/cli<br>command line"]
   analysis --> app["app/src-tauri<br>answers questions"]
   app <--> page["app/src<br>the page in the window"]
+  app --> debugger["debugger<br>runs a program, only after a question"]
 ```
 
 - **The library** (`src/pe`, `src/elf`, `src/analysis`) does all the work. It prints nothing and knows nothing about the app.
+- **The debugger** (`debugger/`) is a package of its own, and only the app uses it. So the library and the command line tool cannot run anything.
 - **The command line tool** (`src/main.rs`, `src/cli/`) prints what the library found, as text or as JSON.
 - **The desktop app** has two sides. The Rust side (`app/src-tauri`) keeps the open file in memory. The page (`app/src`) only draws, and asks for what it needs.
 
@@ -76,6 +78,18 @@ The help beside the code comes from the page: `lib/code/explain.ts` reads the fi
 - **Limits:** 64 MB of memory, 50,000 steps to go back, 4096 repetitions in one step. The app stops a long run after 1.5 seconds and shows where it is.
 - An instruction that is not known stops the machine. It never guesses.
 
+## How the debugger works
+
+Windows tells only one thread what a program does: the one that started it. So `debugger/src/windows/mod.rs` is a thread of its own. `Debugger` sends it questions, and it writes what it knows into a `Snapshot`.
+
+- **Before it runs:** the page asks the user once for each file, and `debug.rs` checks that the file on the disk is still the one that was opened. The program starts inside of a job object. When the debugger is gone, for whatever reason, Windows ends the program and everything that it has started.
+- **A breakpoint** is the byte `0xCC`, written over the first byte of an instruction. To go on from there, the old byte is put back, the thread does one step while all others wait, and the breakpoint is written again. Reading memory shows the old byte.
+- **Step over** and **step out** write a breakpoint for once behind the call. It only counts for the same thread and not deeper in the stack, so functions that call themselves are no problem.
+- **Errors** are given to the program after the user has seen them, because it may handle them itself. Errors that languages such as C++ use all the time do not stop; they are in the list of what happened.
+- **Several threads** can report something at the same moment, and a report can come late, after a breakpoint is gone or a step was given up. Each of these cases has a comment. The test `busy_threads_survive_everything` finds mistakes here, but some only after a hundred rounds: after a change, run it again and again for some minutes.
+- **The list of calls:** 64-bit programs describe for each function how it moves the stack (`frames.rs` follows that). 32-bit ones do not, so there it is partly a guess.
+- **Addresses:** Windows loads a program somewhere else each time. `debug.rs` translates: the page shows the addresses of the file, and values are the real ones.
+
 ## How the page works
 
 - `state/workspace.ts` holds what all pages share: the open file, the history, and problems.
@@ -111,6 +125,7 @@ The tasks are in `app/src/guide/practice.ts`: what to find, which places on the 
 
 - `cargo test` uses small invented files from the `testing.rs` files in `src/pe`, `src/elf` and `src/analysis/code`. Some tests damage each byte of them, one after the other: nothing may crash.
 - `cargo run --release --example damage -- <folder>` reads damaged copies of the programs in a folder. Use it after a change in `src/pe` or `src/analysis`. It prints the number of each copy that crashed; the same folder gives the same copies.
+- `cargo test -p odin-eye-debugger` and two tests of the app run small invented programs in the debugger, on Windows only.
 - `npm test` checks the logic of the page and that each language is complete.
 - GitHub runs all tests on Windows, macOS and Linux after each push to `main`.
 - `run test` runs everything on your computer.

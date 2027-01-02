@@ -5,7 +5,10 @@ Newest first. `/design` adds a line after each decision.
 ## Decided
 | Date | Decision | Reason |
 |---|---|---|
-| 2027-01-02 | A debugger will be added. The user chooses for each file: only read it, which stays the normal way, or debug it, which runs it. It is our own, in Rust, first for Windows. Until it is there, nothing runs | The engineer wants a complete tool, as x64dbg and Ghidra are. Running is never a surprise: it needs a clear question for each file |
+| 2027-01-02 | The debugger is a package of its own, `debugger/`, that only the app uses | The library and the command line tool stay unable to run anything, and all `unsafe` code is in one place |
+| 2027-01-02 | `windows-sys` in the debugger | The definitions of Windows, from Microsoft. It was in the app already, through Tauri. Writing them ourselves would only add mistakes |
+| 2027-01-02 | The debugger starts programs, but does not join ones that run already | Starting covers nearly everything, and nobody can choose a wrong program by mistake. Can be added later |
+| 2027-01-02 | A debugger is added. The user chooses for each file: only read it, which stays the normal way, or debug it, which runs it. It is our own, in Rust, first for Windows | The engineer wants a complete tool, as x64dbg and Ghidra are. Running is never a surprise: it needs a clear question for each file |
 | 2027-01-02 | The Rust view leaves out how compilers guard the end of the stack (`__security_check_cookie`, `__stack_chk_fail`) | It says nothing about the program and hid the real result. The list still shows it |
 | 2027-01-02 | The Rust view writes short blocks twice if that saves a label or a `match` | `return 0;` where it is decided is how people write code. The price is that a line of machine code can stand there twice |
 | 2027-01-02 | Files are sorted into folders by what they are about, in the library and in the page. `src/pe` stays one folder | The folders had grown to 20 files. In `src/pe` each file is one list of the format, and the map of the format is the best order for them |
@@ -45,7 +48,7 @@ Newest first. `/design` adds a line after each decision.
 | 2026-12-31 | An installer (NSIS) for one user, and a zip file, from `app/scripts/package.mjs` | No administrator rights are needed, and the same script runs here and on GitHub |
 | 2026-12-31 | A guide inside the app, with and without AI | It should teach people, not only give answers |
 | 2026-12-31 | A reverse engineering tool with a desktop app, no longer only a first look | The engineer wants a tool to study programs and malware. The library stays usable without the app |
-| 2026-12-31 | Static only: files are never run, debugged or changed. Since 2027-01-01 the emulator can calculate their code, on an invented processor | Malware must not run on the user's computer. It also keeps the tool simple |
+| 2026-12-31 | Static only: files are never run, debugged or changed. Since 2027-01-01 the emulator can calculate their code, on an invented processor. Since 2027-01-02 the debugger can run them, after a question | Malware must not run on the user's computer. It also keeps the tool simple |
 | 2026-12-31 | `iced-x86` in the library | Reading Intel machine code correctly is years of work. It is written in Rust and needs nothing else |
 | 2026-12-31 | The app uses Tauri, React and TypeScript | The analysis stays in Rust, and the window uses the browser that Windows already has |
 | 2026-12-31 | Also in the app: `sha2`, `serde`, `tauri-plugin-dialog` | Fingerprints, JSON, and the window to choose a file |
@@ -60,6 +63,6 @@ Newest first. `/design` adds a line after each decision.
 |---|---|---|
 | 2027-01-01 | A sandbox of our own that runs programs | One mistake in it, and malware reaches the computer. An emulator is safer. A button for Windows Sandbox can be decided later |
 | 2027-01-01 | Log in with a Claude plan (Free, Pro, Max) inside the app | Anthropic does not allow it in apps of other developers: <https://code.claude.com/docs/en/legal-and-compliance> |
-| 2026-12-31 | Attach to running programs and change their memory | The malware would have to run |
+| 2026-12-31 | Attach to running programs and change their memory | The malware would have to run. Since 2027-01-02 the debugger can start a program and change its memory, but not join a running one |
 | 2026-12-31 | Wrap Ghidra, use its code or attach to it | odin-eye stands on its own |
 | 2026-12-31 | Say that it is better than Ghidra or x64dbg | It is not. It is faster to start and simpler, and does less |

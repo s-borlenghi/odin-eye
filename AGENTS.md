@@ -1,6 +1,6 @@
 # odin-eye
 
-A desktop app, command line tool and Rust library that show what is inside program files for Windows and Linux, on Windows, macOS and Linux, for people who want to understand a program or find out whether it is harmful. It only reads files. An emulator can calculate single functions on an invented processor.
+A desktop app, command line tool and Rust library that show what is inside program files for Windows and Linux, on Windows, macOS and Linux, for people who want to understand a program or find out whether it is harmful. It only reads files. An emulator can calculate single functions on an invented processor. A debugger runs a program for real, but only on its own page and after a question.
 
 ## Roles
 - **The engineer** makes the decisions, writes new code and core logic, builds, tests, does the QA and commits.
@@ -14,7 +14,9 @@ A desktop app, command line tool and Rust library that show what is inside progr
 - One purpose per change. Clean-up and new behaviour never share a commit.
 - A bug fix comes with a test that fails without it.
 - The engineer understands every line before it goes in.
-- Files are only read. Nothing in them ever runs on the real processor. Only the emulator calculates code from a file, when the user asks, and nothing in it reaches files, the internet or other programs.
+- Files are only read. Only `debugger/` runs a program on the real processor. It does this after the user has agreed for this file, and never for a file that has changed since it was opened.
+- The emulator calculates code from a file when the user asks, and nothing in it reaches files, the internet or other programs.
+- `unsafe` is only allowed in `debugger/`, to talk to Windows, with a comment that says why it is right.
 - No file may crash the tool. Read bytes only through `src/pe/bytes.rs`, and return an `Error` instead of `unwrap` or `bytes[..]`. Tests may use both.
 - Limit everything whose size comes from the file.
 - Text from a file is escaped before it is printed: it could send commands to the terminal.
@@ -66,12 +68,18 @@ A desktop app, command line tool and Rust library that show what is inside progr
 | `src/analysis/pseudocode/flow/` | `mod.rs` simplifies, `parts.rs` knows which bytes of a register are needed, `ends.rs` and `entries.rs` write short blocks twice to save labels, `protection.rs` leaves out the guard of the stack |
 | `src/analysis/pseudocode/calls/` | `rules.rs` has the rules for calls, `stack.rs`, `pushes.rs` and `arguments.rs` follow the stack and the arguments, `names.rs`, `windows.txt` and `linux.txt` know the arguments of library functions |
 | `src/emulator/` | Calculates code on an invented processor: `mod.rs` takes steps forwards and back, `memory.rs` knows who owns each address, `integers.rs` and `decimals.rs` have the instructions, `windows.rs` what a few harmless library functions do |
+| `debugger/` | Runs a program for real, step by step. A package of its own, so that the library and the command line tool cannot run anything |
+| `debugger/src/lib.rs` | What can be asked, and what is known about the running program |
+| `debugger/src/windows/` | `mod.rs` is the thread that controls the program: breakpoints, steps, errors. `process.rs` has all calls to Windows |
+| `debugger/src/frames.rs` | Finds the functions that are not finished, from the stack |
+| `debugger/src/lines.rs` | Writes instructions from memory, and knows where a call leads to |
+| `debugger/src/bin/target.rs` | The small invented program that the tests in `debugger/tests/` run |
 | `src/cli/` | The command line: `options.rs` reads it, `report.rs` turns the result into text, `json.rs` into JSON for other programs |
 | `src/main.rs` | Connects them, prints, and sets the exit code |
 | `tests/program.rs` | Runs the finished program |
 | `examples/learn.rs` | Makes `known.txt` from the libraries of a compiler |
 | `examples/damage.rs` | Reads damaged copies of real files, to find crashes |
-| `app/src-tauri/src/` | The app behind the window: `commands.rs` answers the page, `lists.rs` the long lists, `machine.rs` moves the emulator, `notes.rs` stores names and comments, `versions.rs` compares with an older file, `folders.rs` brings notes of old versions to their new folder. `installer.nsh` adds to the installer for Windows |
+| `app/src-tauri/src/` | The app behind the window: `commands.rs` answers the page, `lists.rs` the long lists, `machine.rs` moves the emulator, `debug.rs` the debugger, `values.rs` says what a value could mean, `notes.rs` stores names and comments, `versions.rs` compares with an older file, `folders.rs` brings notes of old versions to their new folder. `installer.nsh` adds to the installer for Windows |
 | `app/practice/` | The small program that the tutorial is about, and its source |
 | `app/src/` | The page: `api.ts` has all questions to the app, `pages/` one file for each page, `guide/` the lessons and the tasks of the tutorial, `languages/` the translations (a new text needs one in each file; a test finds missing ones), `styles/` the looks |
 | `app/src/state/` | `workspace.ts` is what all parts share, `kept.ts` what a page remembers, `recent.ts` the last files, `useChunks.ts` reads long lists piece by piece |
@@ -93,6 +101,7 @@ npx tauri dev
 npm test
 npm run build
 cargo test -p odin-eye-app
+cargo test -p odin-eye-debugger
 ```
 The app only compiles after `npm run build`.
 

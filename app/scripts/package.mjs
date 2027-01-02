@@ -15,7 +15,7 @@ const read = (program, args) => execFileSync(program, args, { cwd: root, encodin
 const { version } = JSON.parse(readFileSync(join(app, 'src-tauri/tauri.conf.json'), 'utf8'));
 const others = [
   JSON.parse(readFileSync(join(app, 'package.json'), 'utf8')).version,
-  ...['Cargo.toml', 'app/src-tauri/Cargo.toml'].map((file) => /^version = "(.+)"$/m.exec(readFileSync(join(root, file), 'utf8'))?.[1]),
+  ...['Cargo.toml', 'debugger/Cargo.toml', 'app/src-tauri/Cargo.toml'].map((file) => /^version = "(.+)"$/m.exec(readFileSync(join(root, file), 'utf8'))?.[1]),
 ];
 const tag = process.argv[2];
 if (others.some((other) => other !== version) || (tag && tag !== `v${version}`)) {

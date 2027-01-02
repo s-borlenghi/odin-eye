@@ -20,7 +20,7 @@
 
 Odin Eye is a free, open source tool for reverse engineering. It opens programs for Windows (`.exe`, `.dll`, `.sys` and others, such as `.ocx`, `.scr`, `.cpl`, `.efi` and `.pyd`) and for Linux (ELF files: programs, `.so` libraries and `.node` add-ons) on each of the three systems, and shows their functions, texts, imports and machine code, and points out what is unusual. It is made for people who study malware, check a program they do not trust, or want to learn how programs work.
 
-It only reads files. **Nothing in them ever runs on your computer.**
+It only reads files. **Nothing in them runs on your computer, unless you start the debugger and agree.**
 
 ## Install
 
@@ -52,10 +52,13 @@ To check your download first, compare its SHA-256 fingerprint with `SHA256SUMS.t
 | **Overview:** what the file is, and what is unusual about it | **Graph:** the decisions and loops of a function |
 | ![A task of the practice](docs/images/guide.webp) | ![A search for bytes](docs/images/search.webp) |
 | **Practice and guide:** tasks that show where to look, and lessons with pictures | **Search:** bytes, texts and numbers in the whole file |
+| ![Notepad stopped in the debugger](docs/images/debugger.webp) | ![A function in the emulator](docs/images/emulator.webp) |
+| **Debugger:** a real program, stopped where you want | **Emulator:** one function, without running the program |
 
 - **Windows and Linux:** the same views and signs for both, with code for Intel, AMD and 64-bit ARM processors. Names of C++ and Rust functions are shown in a readable form.
 - **Three views of each function:** machine code as a list, a graph, or simple Rust code. The Rust view follows fixed rules, names variables after the Windows and C library functions that use them, and lets you rename them.
 - **Emulator:** calculates a function step by step on an invented processor, with values that you choose, and can go back. It says why the program would crash, for example because memory is used that was given back. Nothing in it reaches your files or the internet.
+- **Debugger (on Windows, for Windows programs):** runs a program for real, 64-bit or 32-bit, and stops it where you want: at a line, at a Windows function such as `CreateFileW`, or at an error. It shows registers, the stack, memory, the list of calls and the arguments of the next one, and you can change values. It asks you before it runs anything.
 - **Known functions:** recognises functions of Microsoft's C and C++ libraries inside a program and can hide them, so that the code of the author is left.
 - **Two versions:** shows which functions an update changed, added or removed, line by line, and brings your names and comments to the new version.
 - **Help beside the code:** choose a line of Rust to read in simple words what it does, and what the Windows function in it is for.
@@ -84,6 +87,8 @@ To check your download first, compare its SHA-256 fingerprint with `SHA256SUMS.t
 | V | Name a variable in the Rust view |
 | F7, F8, F10 | Emulator: step, step over a call, step out of the function |
 | F4, F9, F6 | Emulator: go to the chosen line, run, step back |
+| F7, F8, F10, F4, F9 | Debugger: the same |
+| F12, F2 | Debugger: pause the program, set or remove a breakpoint |
 | Shift+arrow keys, Shift+click | Choose several lines |
 | Ctrl+C | Copy the chosen lines |
 | Ctrl+wheel | Zoom the graph |
@@ -94,7 +99,8 @@ To check your download first, compare its SHA-256 fingerprint with `SHA256SUMS.t
 
 - **Files stay on your computer.** Odin Eye sends nothing. It has no account.
 - **You decide what an AI sees.** "Copy for an AI" only copies a text, which you can read and change first. The name and folder of the file are not added. What you paste into an online AI leaves your computer.
-- **Study malware in a virtual machine** that has no access to your files and network. Odin Eye does not run the file, but one wrong double click does.
+- **The debugger really runs the program.** It can then do everything that it could do after a double click. Odin Eye asks you first for each file, ends the program with everything that it started when you close it, and cannot undo what it did.
+- **Study malware in a virtual machine** that has no access to your files and network. Without the debugger, Odin Eye does not run the file, but one wrong double click does.
 
 ## Command line
 
@@ -162,7 +168,8 @@ A file is analysed once, in O(n) steps for n bytes plus sorting. After that, eac
 
 ## Limits
 
-- **No running, debugging, unpacking or decrypting.** For a packed program you see only what the packer left visible. The signs name the packer if it is a common one.
+- **The debugger works only on Windows,** for programs for Windows with code for Intel and AMD. It starts a program, but cannot join one that runs already, and a library needs the program that uses it. A program can find out that it is debugged, also if this is hidden.
+- **No unpacking or decrypting.** For a packed program you see only what the packer left visible. The signs name the packer if it is a common one.
 - **Code for Intel, AMD and 64-bit ARM only,** not for 32-bit ARM or .NET. For ARM programs there is no emulator yet, and functions of Microsoft's libraries are not recognised.
 - **Programs for Linux:** those in Go have no names, and `main` is not found in every one. In 32-bit ones, texts are often not connected to the code that uses them.
 - **Some functions can be missing:** those that a program looks up while running, and some in 32-bit programs.

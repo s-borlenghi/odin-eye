@@ -1,11 +1,13 @@
 //! The file that is open now.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
 
 use odin_eye::analysis::Program;
 use sha2::{Digest, Sha256};
 
+use crate::debug::{Breakpoint, Debugging};
 use crate::machine::Running;
 use crate::notes::Notes;
 use crate::versions::Older;
@@ -24,6 +26,10 @@ pub struct Session {
     pub notes: Notes,
     /// The emulator, if the user has started it.
     pub running: Option<Running>,
+    /// The running program, if the user debugs it. It ends when another file is opened.
+    pub debugging: Option<Debugging>,
+    /// They stay when the program is started again.
+    pub breakpoints: BTreeSet<Breakpoint>,
     /// An older version that it is compared with.
     pub older: Option<Older>,
     /// Library and function of each import, so that they have one number.
@@ -67,6 +73,8 @@ impl Session {
             program,
             notes,
             running: None,
+            debugging: None,
+            breakpoints: BTreeSet::new(),
             older: None,
             imports,
         };
@@ -83,6 +91,12 @@ impl Session {
             }
         }
     }
+}
+
+/// Whether the file on the disk is still the one that was opened.
+pub fn is_same_file(session: &Session) -> Result<bool, String> {
+    let bytes = read_file(&session.path)?;
+    Ok(format!("{:x}", Sha256::digest(&bytes)) == session.sha256)
 }
 
 /// Reads a program and its fingerprint.

@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 use serde_json::{Value, json, to_value};
 
+use crate::debug::{self, DebugMove};
 use crate::lists::{self, List, Order};
 use crate::machine::{self, Move};
 use crate::session::{Session, State};
@@ -294,4 +295,260 @@ fn the_emulator_shows_values_and_asks_about_windows() {
     assert_eq!(view["address"], 0x1005);
     let view = to_value(machine::go(&mut session, Move::To, Some(0x1005)).unwrap()).unwrap();
     assert_eq!(view["stop"]["kind"], "end");
+}
+
+/// A 64-bit program that Windows can really start. Its code is at 0x1000, its data at 0x2000:
+/// it measures the text "invented" with `lstrlenA` and ends with the result plus 1.
+#[cfg(all(windows, target_arch = "x86_64"))]
+fn working_program() -> Vec<u8> {
+    let mut bytes = vec![0; 0x600];
+    let mut put = |place: usize, new: &[u8]| bytes[place..place + new.len()].copy_from_slice(new);
+    put(0, b"MZ");
+    put(0x3C, &[0x40]);
+    put(0x40, b"PE\0\0\x64\x86\x02");
+    put(0x54, &[240, 0, 0x22]); // can run, knows long addresses
+    put(0x58, &[0x0B, 0x02]);
+    put(0x70, &0x1_4000_0000_u64.to_le_bytes());
+    put(0x148, b".text");
+    put(0x170, b".data");
+    for (place, value) in [
+        (0x68, 0x1000_u32), // start address
+        (0x6C, 0x1000),
+        (0x78, 0x1000), // distance of sections in memory and in the file
+        (0x7C, 0x200),
+        (0x80, 6), // version of Windows
+        (0x88, 6),
+        (0x90, 0x3000), // size in memory, and of the headers
+        (0x94, 0x200),
+        (0x9C, 0x8100_0003), // writes text; addresses are not fixed
+        (0xC4, 16),
+        (0xD0, 0x2040), // imports
+        (0xD4, 40),
+        (0x150, 0x200),
+        (0x154, 0x1000),
+        (0x158, 0x200),
+        (0x15C, 0x200),
+        (0x16C, 0x6000_0020),
+        (0x178, 0x200),
+        (0x17C, 0x2000),
+        (0x180, 0x200),
+        (0x184, 0x400),
+        (0x194, 0xC000_0040),
+        (0x440, 0x2080),
+        (0x44C, 0x20E0),
+        (0x450, 0x20A0),
+    ] {
+        put(place, &value.to_le_bytes());
+    }
+    put(
+        0x200,
+        &[
+            0x48, 0x83, 0xEC, 0x28, // sub rsp, 28
+            0x48, 0x8D, 0x0D, 0xF5, 0x0F, 0, 0, // lea rcx, [2000]
+            0xFF, 0x15, 0x8F, 0x10, 0, 0, // call [20A0]
+            0xE8, 0x0A, 0, 0, 0, // call 1020
+            0x89, 0xC1, // mov ecx, eax
+            0xFF, 0x15, 0x8A, 0x10, 0, 0, // call [20A8]
+        ],
+    );
+    put(0x220, &[0x83, 0xC0, 1, 0xC3]); // add eax, 1; ret
+    put(0x400, b"invented\0");
+    for place in [0x480, 0x4A0] {
+        put(place, &0x20B0_u64.to_le_bytes());
+        put(place + 8, &0x20C0_u64.to_le_bytes());
+    }
+    put(0x4B2, b"lstrlenA");
+    put(0x4C2, b"ExitProcess");
+    put(0x4E0, b"KERNEL32.dll");
+    bytes
+}
+
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[test]
+fn debugs_the_open_program() {
+    let folder = Folder::new("debugger");
+    let mut session = folder.open(&working_program()).unwrap();
+    debug::set_breakpoint(&mut session, "0x140001020", true).unwrap();
+    assert!(debug::set_breakpoint(&mut session, "0x140002000", true).is_err());
+    assert!(debug::set_breakpoint(&mut session, "what is this", true).is_err());
+
+    let now = to_value(debug::start(&mut session, "one two", false, true).unwrap()).unwrap();
+    assert_eq!(now["state"], json!({"kind": "paused", "why": "start"}));
+    assert_eq!(now["address"], 0x1000);
+    assert!(
+        now["lines"][0]["text"]
+            .as_str()
+            .unwrap()
+            .starts_with("sub rsp")
+    );
+    assert_eq!(now["modules"][0]["name"], "invented");
+
+    // The addresses of the page lead to the right place, wherever Windows put the program.
+    let memory = to_value(debug::look(&session, "0x140002000").unwrap()).unwrap();
+    assert_eq!(memory[0]["text"], "invented........");
+    assert!(debug::look(&session, "nowhere").is_err());
+
+    let mut go = |how, to| {
+        // A slow computer may need longer than the page wants to wait.
+        let mut now = to_value(debug::go(&mut session, how, to).unwrap()).unwrap();
+        while now["state"]["kind"] == "running" {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            now = to_value(debug::view(&session).unwrap()).unwrap();
+        }
+        now
+    };
+    let now = go(DebugMove::To, Some(0x100B));
+    assert_eq!(now["address"], 0x100B);
+    assert_eq!(now["call"]["name"], "lstrlenA");
+    let rcx = &now["registers"][1];
+    assert_eq!(
+        (&rcx["name"], &rcx["note"]),
+        (&json!("rcx"), &json!("\"invented\""))
+    );
+    assert_eq!(go(DebugMove::Over, None)["registers"][0]["value"], "8");
+    let now = go(DebugMove::Run, None);
+    assert_eq!(now["state"]["why"], "breakpoint");
+    assert_eq!(now["address"], 0x1020);
+    assert_eq!(now["frames"][1]["address"], 0x1016);
+
+    debug::set_register(&mut session, "rax", "0x40").unwrap();
+    assert!(debug::set_register(&mut session, "rax", "many").is_err());
+    debug::set_breakpoint(&mut session, "ExitProcess", true).unwrap();
+    assert!(debug::set_breakpoint(&mut session, "NoSuchFunction", true).is_err());
+    let now = to_value(debug::go(&mut session, DebugMove::Run, None).unwrap()).unwrap();
+    assert_eq!(now["state"]["why"], "breakpoint");
+    assert_eq!(now["address"], Value::Null);
+    assert_eq!(now["place"], "ExitProcess");
+    assert_eq!(now["call"]["arguments"][0]["value"], "0x41");
+    let now = to_value(debug::go(&mut session, DebugMove::Run, None).unwrap()).unwrap();
+    assert_eq!(now["state"], json!({"kind": "ended", "code": "0x41"}));
+    assert!(debug::look(&session, "0x140002000").unwrap().is_empty());
+}
+
+/// The same as a 32-bit program. Windows runs it in another way.
+#[cfg(all(windows, target_arch = "x86_64"))]
+fn working_32_bit_program() -> Vec<u8> {
+    let mut bytes = vec![0; 0x600];
+    let mut put = |place: usize, new: &[u8]| bytes[place..place + new.len()].copy_from_slice(new);
+    put(0, b"MZ");
+    put(0x3C, &[0x40]);
+    put(0x40, b"PE\0\0\x4C\x01\x02");
+    put(0x54, &[224, 0, 0x02, 0x01]);
+    put(0x58, &[0x0B, 0x01]);
+    put(0x138, b".text");
+    put(0x160, b".data");
+    for (place, value) in [
+        (0x68, 0x1000_u32),
+        (0x74, 0x40_0000),
+        (0x78, 0x1000),
+        (0x7C, 0x200),
+        (0x80, 6),
+        (0x88, 6),
+        (0x90, 0x3000),
+        (0x94, 0x200),
+        (0x9C, 0x8100_0003),
+        (0xB4, 16),
+        (0xC0, 0x2040),
+        (0xC4, 40),
+        (0x140, 0x200),
+        (0x144, 0x1000),
+        (0x148, 0x200),
+        (0x14C, 0x200),
+        (0x15C, 0x6000_0020),
+        (0x168, 0x200),
+        (0x16C, 0x2000),
+        (0x170, 0x200),
+        (0x174, 0x400),
+        (0x184, 0xC000_0040),
+        (0x440, 0x2080),
+        (0x44C, 0x20E0),
+        (0x450, 0x20A0),
+        (0x480, 0x20B0),
+        (0x484, 0x20C0),
+        (0x4A0, 0x20B0),
+        (0x4A4, 0x20C0),
+    ] {
+        put(place, &value.to_le_bytes());
+    }
+    put(
+        0x200,
+        &[
+            0x68, 0, 0x20, 0x40, 0, // push 402000
+            0xFF, 0x15, 0xA0, 0x20, 0x40, 0, // call [4020A0]
+            0xE8, 0x10, 0, 0, 0,    // call 401020
+            0x50, // push eax
+            0xFF, 0x15, 0xA4, 0x20, 0x40, 0, // call [4020A4]
+        ],
+    );
+    put(0x220, &[0x83, 0xC0, 1, 0xC3]); // add eax, 1; ret
+    put(0x400, b"invented\0");
+    put(0x4B2, b"lstrlenA");
+    put(0x4C2, b"ExitProcess");
+    put(0x4E0, b"KERNEL32.dll");
+    bytes
+}
+
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[test]
+fn debugs_a_32_bit_program() {
+    for is_hidden in [false, true] {
+        let folder = Folder::new(&format!("debugger-32-{is_hidden}"));
+        let mut session = folder.open(&working_32_bit_program()).unwrap();
+        debug::set_breakpoint(&mut session, "0x401020", true).unwrap();
+        debug::start(&mut session, "", is_hidden, true).unwrap();
+        let mut go = |how, to| {
+            let mut now = to_value(debug::go(&mut session, how, to).unwrap()).unwrap();
+            while now["state"]["kind"] == "running" {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+                now = to_value(debug::view(&session).unwrap()).unwrap();
+            }
+            now
+        };
+        let now = go(DebugMove::Step, None);
+        assert_eq!(now["state"]["why"], "step");
+        assert_eq!(now["address"], 0x1005);
+        assert_eq!(now["call"]["name"], "lstrlenA");
+        assert_eq!(now["stack"][0]["note"], "\"invented\"");
+        assert_eq!(now["registers"].as_array().unwrap()[0]["name"], "eax");
+        assert_eq!(go(DebugMove::Over, None)["registers"][0]["value"], "8");
+        let now = go(DebugMove::Run, None);
+        assert_eq!(now["address"], 0x1020);
+        assert_eq!(now["frames"][1]["address"], 0x1010);
+        let now = go(DebugMove::Out, None);
+        assert_eq!(now["address"], 0x1010);
+        assert_eq!(now["registers"][0]["value"], "9");
+        let now = go(DebugMove::Run, None);
+        assert_eq!(now["state"], json!({"kind": "ended", "code": "9"}));
+    }
+}
+
+#[test]
+fn says_which_files_cannot_be_debugged() {
+    let folder = Folder::new("no-debugger");
+    let mut bytes = invented_program();
+    bytes[0x57] = 0x20; // a library
+    let mut session = folder.open(&bytes).unwrap();
+    let Err(problem) = debug::start(&mut session, "", false, true) else {
+        panic!("it was started");
+    };
+    let expected = if cfg!(windows) {
+        "A library"
+    } else {
+        "Programs can only"
+    };
+    assert!(problem.starts_with(expected), "{problem}");
+    assert!(debug::view(&session).is_none());
+    assert!(debug::go(&mut session, DebugMove::Run, None).is_err());
+}
+
+#[cfg(windows)]
+#[test]
+fn does_not_run_a_file_that_has_changed() {
+    let folder = Folder::new("changed");
+    let mut session = folder.open(&invented_program()).unwrap();
+    std::fs::write(&session.path, b"something else").unwrap();
+    let Err(problem) = debug::start(&mut session, "", false, true) else {
+        panic!("it was started");
+    };
+    assert!(problem.starts_with("The file has changed"));
 }

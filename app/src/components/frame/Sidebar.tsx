@@ -21,6 +21,7 @@ export function Sidebar() {
     { title: 'Look inside', pages: [
       ['code', 'Code', overview?.functions],
       ['emulator', 'Emulator'],
+      ['debugger', 'Debugger'],
       ['search', 'Search'],
       ['bytes', 'Bytes'],
       ['compare', 'Compare'],

@@ -4,6 +4,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod debug;
 mod folders;
 mod lists;
 mod machine;
@@ -11,6 +12,7 @@ mod notes;
 mod session;
 #[cfg(test)]
 mod tests;
+mod values;
 mod versions;
 mod views;
 
@@ -46,6 +48,17 @@ fn main() {
             commands::move_machine,
             commands::answer_machine,
             commands::look_machine,
+            commands::start_debugger,
+            commands::read_debugger,
+            commands::move_debugger,
+            commands::pause_debugger,
+            commands::stop_debugger,
+            commands::set_breakpoint,
+            commands::read_breakpoints,
+            commands::show_thread,
+            commands::set_register,
+            commands::look_debugger,
+            commands::write_debugger,
             commands::open_site,
         ])
         .run(tauri::generate_context!())

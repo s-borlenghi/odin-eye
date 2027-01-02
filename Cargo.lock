@@ -2022,12 +2022,21 @@ name = "odin-eye-app"
 version = "2.1.0"
 dependencies = [
  "odin-eye",
+ "odin-eye-debugger",
  "serde",
  "serde_json",
  "sha2 0.10.9",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
+]
+
+[[package]]
+name = "odin-eye-debugger"
+version = "2.1.0"
+dependencies = [
+ "iced-x86",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

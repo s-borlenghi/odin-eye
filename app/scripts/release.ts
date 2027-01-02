@@ -12,7 +12,8 @@ export type Step = (typeof STEPS)[number];
 /** Every place that holds the version, and how often. The part in brackets stays. */
 const PLACES: [file: string, place: RegExp, count: number][] = [
   ['Cargo.toml', /^(version = ")[^"]+/gm, 1],
-  ['Cargo.lock', /(name = "odin-eye(?:-app)?"\r?\nversion = ")[^"]+/g, 2],
+  ['Cargo.lock', /(name = "odin-eye(?:-app|-debugger)?"\r?\nversion = ")[^"]+/g, 3],
+  ['debugger/Cargo.toml', /^(version = ")[^"]+/gm, 1],
   ['app/package.json', /^( {2}"version": ")[^"]+/gm, 1],
   ['app/package-lock.json', /("name": "odin-eye-app",\s+"version": ")[^"]+/g, 2],
   ['app/src-tauri/Cargo.toml', /^(version = ")[^"]+/gm, 1],

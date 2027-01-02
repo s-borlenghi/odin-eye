@@ -107,6 +107,23 @@ marker.no path { fill: var(--bad); }
   .emulator .code-head .buttons { flex-wrap: wrap; }
 }
 
+/* The debugger looks like the emulator, with a place for breakpoints beside each line. */
+.mark { flex: 0 0 12px; width: 12px; height: 12px; margin: 0 -6px 0 -6px; padding: 0; border: 1px solid transparent; border-radius: 50%; background: none; }
+.line:hover .mark { border-color: var(--bad); }
+.mark.on { background: var(--bad); }
+.outside { flex: 1; min-height: 0; overflow: auto; padding: 6px 0; }
+.outside .address { min-width: 130px; }
+.debugger .check { grid-template-columns: auto 1fr; }
+.debugger .values dd button { height: auto; padding: 0; border: 0; background: none; color: inherit; font: inherit; }
+.debugger .values dd button:hover { text-decoration: underline; }
+.places li { display: flex; align-items: center; gap: 8px; padding: 0 6px; font: 12px/1.7 var(--mono); }
+.places li > :first-child { flex: 1; min-width: 0; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; user-select: text; }
+.places li .link { width: auto; height: auto; padding: 0; line-height: inherit; }
+.places li .link[aria-current="true"] { font-weight: 700; }
+.places li small { flex: none; }
+.warning-text { color: var(--bad); }
+.tag.running { color: #3a0713; background: var(--bad); }
+
 /* Two versions: the list of differences at the left, the lines of one function at the right. */
 .compare { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--gap); }
 .compare > .card > header { align-items: center; flex-wrap: wrap; }

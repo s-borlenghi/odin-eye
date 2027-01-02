@@ -33,7 +33,7 @@ export function WelcomePage() {
       </Card>
       <Card title={t('Studying malware')}>
         <p className="muted">
-          {t('Keep harmful files in a virtual machine that has no access to your own files or network, even though Odin Eye does not run them. One wrong double click is enough.')}
+          {t('Keep harmful files in a virtual machine that has no access to your own files or network, even though Odin Eye runs nothing before you ask for it. One wrong double click is enough.')}
         </p>
       </Card>
     </div>

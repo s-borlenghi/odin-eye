@@ -1,5 +1,5 @@
 [workspace]
-members = ["app/src-tauri"]
+members = ["app/src-tauri", "debugger"]
 # `cargo test` and `cargo run` mean the library and the command line tool. The desktop app needs
 # its web page to be built first; see README.md.
 default-members = ["."]
@@ -16,7 +16,7 @@ readme = "README.md"
 keywords = ["pe", "exe", "dll", "reverse-engineering", "disassembler"]
 categories = ["command-line-utilities", "parser-implementations"]
 # Only for people who work on the project, not for those who use it.
-exclude = [".claude", ".github", "app", "docs", "AGENTS.md", "run.cmd"]
+exclude = [".claude", ".github", "app", "debugger", "docs", "AGENTS.md", "run.cmd"]
 
 [dependencies]
 cpp_demangle = "0.6"

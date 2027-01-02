@@ -57,7 +57,7 @@ const fill = (text: string, values: Record<string, string | number>) => (
 /** Messages of the Rust part that contain a value. */
 export const MESSAGES = [
   '"{text}" is no name or address here.', 'Cannot search: {reason}.',
-  'The notes in {path} are damaged: {reason}', 'The notes cannot be read: {reason}',
+  'The notes in {path} are damaged: {reason}', 'The program cannot be started: {reason}', 'The program cannot be kept under control: {reason}', 'The notes cannot be read: {reason}',
   'The notes cannot be saved: {reason}', 'The browser could not be opened: {reason}.',
   'The import list cannot be read: {reason}.', 'The export list cannot be read: {reason}.',
   'The list of libraries that are loaded later cannot be read: {reason}.',
@@ -82,6 +82,13 @@ export const FIXED_MESSAGES = [
   'The emulator is not started.', 'The program leaves no room in memory for the emulator.',
   'This is neither a number nor a text in quotation marks.', 'The answer must be a number, for example 0 or 0x1f.',
   'This is no address, for example 0x140001000 or rsp.',
+  'This program needs the rights of an administrator. Start Odin Eye as administrator to debug it.',
+  'The arguments are too long.', 'The file has changed on the disk. Open it again first.', 'Programs can only be debugged on Windows.',
+  'This is a program for Linux. Only programs for Windows can be debugged.', 'The debugger only knows the processors of Intel and AMD.',
+  'A library does not run alone. Open the program that uses it.', 'The program of the tutorial is only inside of the app and cannot be run.',
+  'The program is not running.', 'Values can only be changed while the program is paused.', 'This is no number, for example 5 or 0x1f.',
+  'Write an address of the program or the name of a Windows function, for example CreateFileW.', 'There is no code at this address.',
+  'No library that is loaded now has this function.', 'No breakpoint can be set here.', 'Write bytes like this: 90 90 c3', 'This memory cannot be changed.',
   'a name in the file does not end', 'there is nothing to search for', 'this is not a number of that size',
 ];
 const PATTERNS = MESSAGES.map((text) => ({

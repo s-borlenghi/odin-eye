@@ -12,12 +12,14 @@ type Props = {
   onCopy(): void;
   /** Opens the function in the emulator, if that knows the processor. */
   onCalculate?(): void;
+  /** Opens it in the debugger, if that knows the program. */
+  onDebug?(): void;
   /** What the chosen line does, where that is known. */
   help?: ReactNode;
 };
 
 /** The panel beside the code: who uses what. */
-export function Details({ code, subject, onRename, onCopy, onCalculate, help }: Props) {
+export function Details({ code, subject, onRename, onCopy, onCalculate, onDebug, help }: Props) {
   const { full, goTo, version, report } = useWorkspace();
   const [references, setReferences] = useState<{ total: number; rows: Reference[] }>();
 
@@ -38,6 +40,7 @@ export function Details({ code, subject, onRename, onCopy, onCalculate, help }: 
           <button data-tour="rename" onClick={onRename}>{t('Rename')}</button>
           <button title={t('Shift and the arrow keys, or Shift and a click, choose several lines.')} onClick={onCopy}>{t('Copy for an AI')}</button>
           {onCalculate && <button data-tour="calculate" title={t('Calculates the function step by step with values that you choose.')} onClick={onCalculate}>{t('Calculate')}</button>}
+          {onDebug && <button title={t('Opens the function in the debugger, which really runs the program after a question.')} onClick={onDebug}>{t('Debug')}</button>}
         </div>
       </section>
       {help}

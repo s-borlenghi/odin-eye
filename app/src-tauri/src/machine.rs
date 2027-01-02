@@ -9,17 +9,17 @@ use odin_eye::pe::Kind;
 use serde::{Deserialize, Serialize};
 
 use crate::session::Session;
-use crate::views::{hex, name_at};
+use crate::values::{
+    Cell, LONGEST_NOTE, MOST_LOOKED_AT, MemoryRow, SHOWN_STACK, address_of, decimal_cells, flags,
+    number_text, plain, register_names, rows, text_in,
+};
+use crate::views::name_at;
 
 /// The window must not wait longer. The user can press the button again.
 const LONGEST_RUN: Duration = Duration::from_millis(1500);
 const STEPS_BETWEEN_LOOKS: u32 = 1024;
 const MOST_ARGUMENTS: usize = 16;
 const LONGEST_ARGUMENT: usize = 4096;
-const SHOWN_STACK: u64 = 24;
-const MOST_LOOKED_AT: usize = 256;
-const LONGEST_NOTE: usize = 48;
-const SHORTEST_TEXT: usize = 3;
 
 /// The machine, and what the page needs to remember about it.
 pub struct Running {
@@ -60,16 +60,6 @@ pub struct MachineView {
     stack: Vec<Cell>,
 }
 
-/// A name or place, its value, and what the value could mean.
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct Cell {
-    name: String,
-    value: String,
-    note: Option<String>,
-    is_changed: bool,
-}
-
 #[derive(Serialize)]
 #[serde(
     tag = "kind",
@@ -94,13 +84,6 @@ enum StopView {
         address: Option<String>,
         inside: Option<String>,
     },
-}
-
-#[derive(Serialize)]
-pub struct MemoryRow {
-    address: String,
-    bytes: String,
-    text: String,
 }
 
 pub fn start(
@@ -187,27 +170,9 @@ pub fn look(session: &Session, place: &str) -> Result<Vec<MemoryRow>, String> {
         .as_ref()
         .ok_or("The emulator is not started.")?;
     let (machine, program) = (&running.machine, &session.program);
-    let place = place.trim().to_ascii_lowercase();
-    let register = registers(machine, program)
-        .into_iter()
-        .find(|(name, _)| *name == place);
-    let digits = place.strip_prefix("0x").unwrap_or(&place);
-    let address = register
-        .map(|(_, value)| value)
-        .or_else(|| u64::from_str_radix(digits, 16).ok());
-    let address = address.ok_or("This is no address, for example 0x140001000 or rsp.")?;
+    let address = address_of(place, &registers(machine, program))?;
     let bytes = machine.look(program, address, MOST_LOOKED_AT);
-    let rows = bytes.chunks(16).enumerate();
-    Ok(rows
-        .map(|(number, bytes)| MemoryRow {
-            address: number_text(address + number as u64 * 16),
-            bytes: hex(bytes),
-            text: bytes
-                .iter()
-                .map(|&byte| letter(byte).unwrap_or('.'))
-                .collect(),
-        })
-        .collect())
+    Ok(rows(address, &bytes))
 }
 
 /// Nothing if the machine was not started.
@@ -229,17 +194,10 @@ pub fn view(session: &mut Session) -> Option<MachineView> {
             ..cell(session, machine, name, value)
         })
         .collect();
-    for (place, &value) in machine.registers.decimals.iter().enumerate() {
-        let is_changed = running.before.decimals[place] != value;
-        if value != 0 || is_changed {
-            values.push(Cell {
-                name: format!("xmm{place}"),
-                value: format!("{value:#x}"),
-                note: Some(decimals(value)),
-                is_changed,
-            });
-        }
-    }
+    values.extend(decimal_cells(
+        &machine.registers.decimals,
+        &running.before.decimals,
+    ));
     values.push(Cell {
         name: "flags".to_string(),
         value: flags(machine.registers.flags),
@@ -349,20 +307,11 @@ fn stop_view(session: &Session, machine: &Machine, stop: &Stop) -> StopView {
     }
 }
 
-const NAMES: [&str; 8] = ["ax", "cx", "dx", "bx", "sp", "bp", "si", "di"];
-
 fn registers(machine: &Machine, program: &Program) -> Vec<(String, u64)> {
-    let (count, letter) = match program.header.kind {
-        Kind::Bits32 => (8, 'e'),
-        Kind::Bits64 => (16, 'r'),
-    };
-    let name = |place: usize| match NAMES.get(place) {
-        Some(name) => format!("{letter}{name}"),
-        None => format!("r{place}"),
-    };
-    let values = machine.registers.general.iter().take(count).enumerate();
-    values
-        .map(|(place, &value)| (name(place), cut(program, value)))
+    let names = register_names(program.header.kind == Kind::Bits64).into_iter();
+    let values = machine.registers.general.iter();
+    names
+        .zip(values.map(|&value| cut(program, value)))
         .collect()
 }
 
@@ -370,13 +319,6 @@ fn cut(program: &Program, value: u64) -> u64 {
     match program.header.kind {
         Kind::Bits32 => value & u64::from(u32::MAX),
         Kind::Bits64 => value,
-    }
-}
-
-fn number_text(value: u64) -> String {
-    match value {
-        0..=9 => value.to_string(),
-        _ => format!("{value:#x}"),
     }
 }
 
@@ -395,15 +337,11 @@ fn note(session: &Session, machine: &Machine, value: u64) -> Option<String> {
     if let Some(name) = machine.windows_function(value) {
         return Some(name.to_string());
     }
-    let size = program.header.kind.address_size() as u32;
+    let size = program.header.kind.address_size();
     let Some(owner) = machine.owner_of(value) else {
-        let signed = match (size, value >> 31) {
-            (4, 1) | (8, 1) => i64::from(value as u32 as i32),
-            _ => value as i64,
-        };
-        return matches!(signed, -1_000_000..=-1 | 10..=999_999_999).then(|| signed.to_string());
+        return plain(size, value);
     };
-    if let Some(text) = text_at(machine, program, value) {
+    if let Some(text) = text_in(&machine.look(program, value, LONGEST_NOTE * 2)) {
         return Some(format!("\"{text}\""));
     }
     (owner == Owner::File).then(|| {
@@ -411,62 +349,4 @@ fn note(session: &Session, machine: &Machine, value: u64) -> Option<String> {
             .place_in_file(value)
             .map(|place| name_at(session, place))
     })?
-}
-
-/// A text that stands at an address now, with one or two bytes for each letter.
-fn text_at(machine: &Machine, program: &Program, address: u64) -> Option<String> {
-    let bytes = machine.look(program, address, LONGEST_NOTE * 2);
-    let narrow: String = bytes
-        .iter()
-        .map_while(|&byte| letter(byte))
-        .take(LONGEST_NOTE)
-        .collect();
-    if narrow.len() >= SHORTEST_TEXT {
-        return Some(narrow);
-    }
-    let pairs = bytes
-        .as_chunks::<2>()
-        .0
-        .iter()
-        .map(|pair| u16::from_le_bytes([pair[0], pair[1]]));
-    let wide: String = pairs
-        .map_while(|pair| letter(u8::try_from(pair).ok()?))
-        .collect();
-    (wide.len() >= SHORTEST_TEXT).then_some(wide)
-}
-
-fn letter(byte: u8) -> Option<char> {
-    matches!(byte, b' '..=b'~').then_some(byte as char)
-}
-
-/// The same bits can be one long number or two short ones. Only the one that looks sensible helps.
-fn decimals(value: u128) -> String {
-    let long = f64::from_bits(value as u64);
-    let short = f32::from_bits(value as u32);
-    let is_sensible = |number: f64| number == 0.0 || (1e-6..1e15).contains(&number.abs());
-    match is_sensible(long) && value as u64 != 0 || value as u32 == 0 {
-        true => format!("{long}"),
-        false if is_sensible(short.into()) => format!("{short}"),
-        false => format!("{long:e}"),
-    }
-}
-
-/// The names of those that are on, as the processor's manual writes them.
-fn flags(flags: u64) -> String {
-    let names = [
-        (0, "CF"),
-        (2, "PF"),
-        (4, "AF"),
-        (6, "ZF"),
-        (7, "SF"),
-        (10, "DF"),
-        (11, "OF"),
-    ];
-    let on = names.iter().filter(|(bit, _)| flags >> bit & 1 != 0);
-    let on: Vec<&str> = on.map(|&(_, name)| name).collect();
-    if on.is_empty() {
-        "-".to_string()
-    } else {
-        on.join(" ")
-    }
 }

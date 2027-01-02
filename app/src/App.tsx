@@ -10,6 +10,7 @@ import { isShortcut, systemOf } from './lib/system.ts';
 import { BytesPage } from './pages/BytesPage.tsx';
 import { CodePage } from './pages/CodePage.tsx';
 import { ComparePage } from './pages/ComparePage.tsx';
+import { DebuggerPage } from './pages/DebuggerPage.tsx';
 import { EmulatorPage } from './pages/EmulatorPage.tsx';
 import { GuidePage } from './pages/GuidePage.tsx';
 import { ListPage } from './pages/ListPage.tsx';
@@ -78,6 +79,7 @@ function Page({ page }: { page: Exclude<PageName, 'guide' | 'home'> }) {
     case 'code': return <CodePage />;
     case 'compare': return <ComparePage />;
     case 'emulator': return <EmulatorPage />;
+    case 'debugger': return <DebuggerPage />;
     case 'texts': case 'imports': case 'exports': return <ListPage key={page} list={page} />;
     case 'search': return <SearchPage />;
     case 'bytes': return <BytesPage />;

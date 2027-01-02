@@ -6,10 +6,12 @@ use odin_eye::analysis::{Function, Pattern, ReferenceKind};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
+use crate::debug::{self, BreakpointView, DebugMove, DebugView};
 use crate::lists::{self, List, Order, Row};
-use crate::machine::{self, MachineView, MemoryRow, Move};
+use crate::machine::{self, MachineView, Move};
 use crate::notes::Added;
 use crate::session::{Session, State};
+use crate::values::MemoryRow;
 use crate::versions::{self, ComparisonView, Differences, DifferentLine, Kind};
 use crate::views::{FunctionView, Overview, RustView, hex, name_at};
 
@@ -411,6 +413,86 @@ pub fn answer_machine(state: tauri::State<State>, answer: &str) -> Result<Machin
 #[tauri::command(async)]
 pub fn look_machine(state: tauri::State<State>, place: &str) -> Result<Vec<MemoryRow>, String> {
     state.read(|session| machine::look(session, place))
+}
+
+/// Runs the open program for real. The page asks the user before.
+#[tauri::command(async)]
+pub fn start_debugger(
+    state: tauri::State<State>,
+    arguments: &str,
+    is_hidden: bool,
+) -> Result<DebugView, String> {
+    state.change(|session| debug::start(session, arguments, is_hidden, false))
+}
+
+#[tauri::command(async)]
+pub fn read_debugger(state: tauri::State<State>) -> Result<Option<DebugView>, String> {
+    state.read(|session| Ok(debug::view(session)))
+}
+
+#[tauri::command(async)]
+pub fn move_debugger(
+    state: tauri::State<State>,
+    how: DebugMove,
+    to: Option<u32>,
+) -> Result<DebugView, String> {
+    state.change(|session| debug::go(session, how, to))
+}
+
+#[tauri::command(async)]
+pub fn pause_debugger(state: tauri::State<State>) -> Result<DebugView, String> {
+    state.read(debug::pause)
+}
+
+#[tauri::command(async)]
+pub fn stop_debugger(state: tauri::State<State>) -> Result<(), String> {
+    state.change(|session| {
+        session.debugging = None;
+        Ok(())
+    })
+}
+
+/// `place`: an address of the file, or the name of a function of a library.
+#[tauri::command(async)]
+pub fn set_breakpoint(
+    state: tauri::State<State>,
+    place: &str,
+    is_on: bool,
+) -> Result<Vec<BreakpointView>, String> {
+    state.change(|session| debug::set_breakpoint(session, place, is_on))
+}
+
+#[tauri::command(async)]
+pub fn read_breakpoints(state: tauri::State<State>) -> Result<Vec<BreakpointView>, String> {
+    state.read(|session| Ok(debug::breakpoints(session)))
+}
+
+#[tauri::command(async)]
+pub fn show_thread(state: tauri::State<State>, id: u32) -> Result<DebugView, String> {
+    state.change(|session| debug::show_thread(session, id))
+}
+
+#[tauri::command(async)]
+pub fn set_register(
+    state: tauri::State<State>,
+    name: &str,
+    value: &str,
+) -> Result<DebugView, String> {
+    state.change(|session| debug::set_register(session, name, value))
+}
+
+#[tauri::command(async)]
+pub fn look_debugger(state: tauri::State<State>, place: &str) -> Result<Vec<MemoryRow>, String> {
+    state.read(|session| debug::look(session, place))
+}
+
+#[tauri::command(async)]
+pub fn write_debugger(
+    state: tauri::State<State>,
+    place: &str,
+    bytes: &str,
+) -> Result<DebugView, String> {
+    state.read(|session| debug::write(session, place, bytes))
 }
 
 /// The web pages that the app can open. No address ever comes from the page or from a file.

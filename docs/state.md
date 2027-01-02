@@ -3,7 +3,7 @@
 At most one page. `/check` keeps it up to date.
 
 ## Now
-Goal: a complete tool. First a Rust view that reads like written code (2.1.0), then a debugger that the user has to choose, then types in the Rust view.
+Goal: a complete tool. A Rust view that reads like written code came in 2.1.0, and a debugger that the user has to choose in 3.0.0. Next are types in the Rust view.
 
 | Step | Who | State |
 |---|---|---|
@@ -29,8 +29,8 @@ Each step ends with tests, a hunt for bugs, a merge and a version on GitHub.
 | 10 | The guide: read every lesson again, and add a tutorial that shows in the app where to look | done |
 | 11 | Code for 64-bit ARM processors: list, graph, Rust view, comparing | done |
 | 12 | Rust view: functions in one piece, results where they are decided, fewer labels, divisions, no copies | done |
-| 13 | Debugger for Windows: start or attach, breakpoints, steps, registers, memory, calls. Only after a question | next |
-| 14 | Rust view: types, such as structures and lists | open |
+| 13 | Debugger for Windows: breakpoints, steps, registers, memory, calls, threads. Only after a question | done |
+| 14 | Rust view: types, such as structures and lists | next |
 | 15 | Debugger for Linux | open |
 
 ## Checked
@@ -41,12 +41,14 @@ On this computer with Windows, in six languages and a small window. Older number
 - **Rust view, 2.1.0:** 400,000 random programs did the same before and after. 61,000 functions of 560 real files: no crash, 0.17 s at most. In the same 10,000 functions there are 18% fewer lines with a label, and 61 instead of 165 functions are a `match` over addresses.
 - **ARM:** the Rust compiler made ARM code from 7,400 random functions, with five settings. The Rust view translated it, and the calculated results were those of the original in all 57,432 comparisons, before and after simplifying. Functions with calls or some instructions for several numbers were skipped. 96,000 random programs did the same before and after simplifying. Eleven real files for Windows and Linux (C++, Rust, Go, up to 60 MB): 1.5 s at most, and 0.03% of the lines or less are still machine code. 19,000 damaged copies: no crash.
 - **Emulator:** random instructions of 275 kinds gave the same as the processor of this computer, for 64-bit code. 32-bit code has only fixed tests.
+- **Debugger:** all its tests 300 times in a row, each with 120 stops of a program with four busy threads. Eleven tools of Windows, with 64 and 32 bits, hidden or not: each ended with the same number as without the debugger, three of them also after 3,000 single steps. Notepad in the real window.
 - **Tutorial:** played from the first to the last task in the real app, also with wrong answers, and each task was looked at in five more languages.
 - **Names:** 50,606 of 52,962 functions got the right partner in another version of their file, 271 a wrong one. All recognised library functions that could be checked had the right name.
 - **Signs:** tried with 18,772 honest Windows files, not with malware. Those for Linux only with a few honest files.
 - **Not tried:** the app on a real Mac or Linux desktop, the dialogs that choose a file, the descriptions of instructions for several numbers against a processor.
 
 ## Ideas, not decided
+- Debugger: join a program that runs already, stop when a place in memory changes, conditions for breakpoints, debug a library alone.
 - Emulator for ARM code.
 - Compare two saved memory snapshots (`.dmp`): what changed?
 - Recognise functions of other compilers (MinGW, Rust, Go) and older libraries of Microsoft.
@@ -56,6 +58,7 @@ On this computer with Windows, in six languages and a small window. Older number
 
 ## Known problems
 - ARM: no emulator, and no library functions are recognised. Instructions for registers of any length (SVE) are shown as unknown.
+- Debugger: on ARM computers it does not work. A breakpoint at a Windows function reaches a library that is loaded later only after the next pause. A program that checks its own code sees the breakpoints. In 32-bit programs the list of calls is partly a guess.
 - Linux: 32-bit programs that can be anywhere in memory find their data through a register, so texts are not connected to the code. Some jumps of a `switch` are not understood. `main` is not found in every program that holds the C library `musl`. Blocks that only run after an error (C++ and Rust) are counted but not shown.
 - Rust view: instructions of the newest processors with 64-byte registers (AVX-512) stay as they are.
 - Comparing: functions that changed a lot, and whose neighbours and callers did too, count as gone and new.

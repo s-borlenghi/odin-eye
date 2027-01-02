@@ -11,7 +11,7 @@ import { type PracticeProgress, readPractice, storePractice } from '../guide/pra
 import { readRecent, rememberRecent } from './recent.ts';
 
 export type PageName =
-  'home' | 'overview' | 'code' | 'emulator' | 'compare' | 'texts' | 'imports' | 'exports' | 'search' | 'bytes' | 'guide';
+  'home' | 'overview' | 'code' | 'emulator' | 'debugger' | 'compare' | 'texts' | 'imports' | 'exports' | 'search' | 'bytes' | 'guide';
 /** How the code of a function is shown. */
 export type CodeStyle = 'list' | 'graph' | 'rust';
 /** `address` belongs to the code, `position` to the bytes of the file. */
@@ -39,6 +39,9 @@ export type Workspace = {
   markPlace(mark: Mark | undefined): void;
   goBack(): void;
   goForward(): void;
+  /** Whether the open program really runs now. */
+  isDebugging: boolean;
+  setIsDebugging(isDebugging: boolean): void;
   /** Goes to a name or address that the user typed. */
   goToText(text: string): Promise<void>;
   goTo(address: number): Promise<void>;
@@ -99,6 +102,7 @@ export function useNewWorkspace(): Workspace {
   const [history, setHistory] = useState<History<View>>(() => start({ page: 'home' }));
   const [codeAddress, setCodeAddress] = useState<number>();
   const [codeStyle, setCodeStyle] = useState<CodeStyle>('list');
+  const [isDebugging, setIsDebugging] = useState(false);
   const [busy, setBusy] = useState('');
   const [problem, setProblem] = useState('');
   const [message, say] = useState('');
@@ -133,6 +137,15 @@ export function useNewWorkspace(): Workspace {
     const timer = setTimeout(() => say(''), 2000 + message.length * 50);
     return () => clearTimeout(timer);
   }, [message]);
+
+  useEffect(() => {
+    if (!isDebugging) return undefined;
+    // It can also end while another page is shown.
+    const timer = setInterval(() => {
+      api.readDebugger().then((found) => { if (!found || found.state.kind === 'ended') setIsDebugging(false); }, report);
+    }, 2000);
+    return () => clearInterval(timer);
+  }, [isDebugging, report]);
 
   const markPlace = useCallback((next: Mark | undefined) => { mark.current = next; }, []);
   /** Moves in the history, and remembers the chosen line of the code that is left. */
@@ -179,6 +192,8 @@ export function useNewWorkspace(): Workspace {
       const next = await read();
       forgetKept();
       setOverview(next);
+      // The program of the old file has ended.
+      setIsDebugging(false);
       setCodeAddress(next.main ?? next.start ?? undefined);
       setHistory(start({ page }));
       setVersion((old) => old + 1);
@@ -253,7 +268,7 @@ export function useNewWorkspace(): Workspace {
     exportNotes, importNotes, addNotes,
     overview, view, codeAddress, codeStyle, setCodeStyle, busy, problem, recent, version, report,
     language, setLanguage, show, markPlace, goToText, full,
-    openPath, chooseFile, practice, changePractice, openPractice, message, say,
+    openPath, chooseFile, practice, changePractice, openPractice, message, say, isDebugging, setIsDebugging,
     canGoBack: history.past.length > 0,
     canGoForward: history.next.length > 0,
     goBack: () => move(back),
@@ -262,7 +277,7 @@ export function useNewWorkspace(): Workspace {
     setName: (address, name) => change(api.setName(address, name)),
     setComment: (address, comment) => change(api.setComment(address, comment)),
     setVariable: (start, id, name) => change(api.setVariable(start, id, name)),
-  }), [overview, view, history, codeAddress, codeStyle, busy, problem, recent, version, report, language, setLanguage, show, goToText,
+  }), [overview, isDebugging, view, history, codeAddress, codeStyle, busy, problem, recent, version, report, language, setLanguage, show, goToText,
     full, openPath, chooseFile, practice, changePractice, openPractice, change, message, markPlace, move, exportNotes, importNotes, addNotes]);
 }
 

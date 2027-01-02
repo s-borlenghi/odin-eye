@@ -1,0 +1,28 @@
+[package]
+name = "odin-eye-debugger"
+version = "2.1.0"
+edition = "2024"
+description = "Runs a program step by step, for the desktop app of odin-eye."
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "debugger-target"
+path = "src/bin/target.rs"
+test = false
+
+[dependencies]
+iced-x86 = { version = "1.21", default-features = false, features = ["std", "decoder", "instr_info", "intel"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_JobObjects",
+    "Win32_System_Kernel",
+    "Win32_System_Memory",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+] }

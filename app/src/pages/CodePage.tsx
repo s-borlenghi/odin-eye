@@ -227,6 +227,7 @@ export function CodePage() {
       </div>
       {code && subject && <Details code={code} subject={subject} onRename={() => rename(code)} onCopy={() => setIsCopying(true)}
         onCalculate={overview.machine === 'ARM64' ? undefined : () => show({ page: 'emulator', address: code.start })}
+        onDebug={overview.system !== 'Windows' || overview.machine === 'ARM64' ? undefined : () => show({ page: 'debugger', address: code.lines[selected]?.address ?? code.start })}
         help={rust && rustLine && <LineHelp lines={rust} line={rustLine} variables={variables} onName={nameVariable} />} />}
       {code && isCopying && (
         <CopyDialog parts={copyParts(code)} questions={QUESTIONS.map(({ question, title }) => ({ question, title: t(title) }))}

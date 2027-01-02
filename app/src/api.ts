@@ -72,6 +72,32 @@ export type MachineView = {
 export type Move = 'step' | 'over' | 'out' | 'run' | 'to' | 'back';
 export type MemoryRow = { address: string; bytes: string; text: string };
 
+/** Why the running program stands still, or how it ended. */
+export type DebugState =
+  | { kind: 'running' }
+  | { kind: 'paused'; why: 'start' | 'early' | 'breakpoint' | 'ownBreakpoint' | 'step' | 'asked' }
+  | { kind: 'error'; code: string; access: 'read' | 'write' | 'run' | null; address: string | null; isLast: boolean }
+  | { kind: 'ended'; code: string };
+/** The open program while it really runs. Addresses in texts are the real ones, numbers those of the file. */
+export type DebugView = {
+  state: DebugState; arguments: string; process: number; base: string;
+  /** The next instruction, if it belongs to the file. */
+  address: number | null;
+  /** The function or library where the program is. */
+  place: string;
+  lines: { address: string; text: string }[];
+  /** A function that is called next, or that has just been called. */
+  call: { name: string; arguments: Cell[] } | null;
+  registers: Cell[]; stack: Cell[];
+  frames: { name: string; address: number | null }[];
+  threads: number[]; thread: number;
+  modules: { name: string; path: string; base: string }[];
+  events: { kind: 'library' | 'thread' | 'threadEnd' | 'text' | 'passed'; text: string }[];
+};
+/** Without an address it is a function of a library. */
+export type BreakpointView = { name: string; address: number | null };
+export type DebugMove = 'step' | 'over' | 'out' | 'to' | 'run';
+
 /** How an older version and the open file compare. The numbers say how many there are. */
 export type Comparison = {
   name: string; isSame: boolean; imageBase: string;
@@ -119,6 +145,19 @@ export const api = {
   moveMachine: (how: Move, to: number | null) => invoke<MachineView>('move_machine', { how, to }),
   answerMachine: (answer: string) => invoke<MachineView>('answer_machine', { answer }),
   lookMachine: (place: string) => invoke<MemoryRow[]>('look_machine', { place }),
+  /** Really runs the open program. Only after the user has agreed. */
+  startDebugger: (given: string, isHidden: boolean) => invoke<DebugView>('start_debugger', { arguments: given, isHidden }),
+  readDebugger: () => invoke<DebugView | null>('read_debugger'),
+  moveDebugger: (how: DebugMove, to: number | null) => invoke<DebugView>('move_debugger', { how, to }),
+  pauseDebugger: () => invoke<DebugView>('pause_debugger'),
+  stopDebugger: () => invoke<void>('stop_debugger'),
+  /** `place`: a full address of the file, or the name of a function of a library. */
+  setBreakpoint: (place: string, isOn: boolean) => invoke<BreakpointView[]>('set_breakpoint', { place, isOn }),
+  readBreakpoints: () => invoke<BreakpointView[]>('read_breakpoints'),
+  showThread: (id: number) => invoke<DebugView>('show_thread', { id }),
+  setRegister: (name: string, value: string) => invoke<DebugView>('set_register', { name, value }),
+  lookDebugger: (place: string) => invoke<MemoryRow[]>('look_debugger', { place }),
+  writeDebugger: (place: string, bytes: string) => invoke<DebugView>('write_debugger', { place, bytes }),
   /** Opens one of two fixed web pages in the browser. */
   openSite: (site: 'project' | 'author') => invoke<void>('open_site', { site }),
 };
