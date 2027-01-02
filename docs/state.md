@@ -31,7 +31,7 @@ Each step ends with tests, a hunt for bugs, a merge and a version on GitHub.
 | 12 | Rust view: functions in one piece, results where they are decided, fewer labels, divisions, no copies | done |
 | 13 | Debugger for Windows: breakpoints, steps, registers, memory, calls, threads. Only after a question | done |
 | 14 | Rust view: types, such as structures and lists | done |
-| 15 | Debugger for Linux | open, after step 21 |
+| 15 | Debugger for Linux | open |
 | 16 | Easier tutorial, a calmer window with a menu that can be folded, and an installer that updates | done |
 | 17 | Window: right-click menu, panels that can be made wider, a list of all keys, only the texts that code uses | done |
 | 18 | Texts that are not only about Windows | done |
