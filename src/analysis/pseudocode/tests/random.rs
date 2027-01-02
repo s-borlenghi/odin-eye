@@ -52,6 +52,9 @@ struct Machine {
     /// The variables of the finished code, and what each of them holds.
     variables: Option<Variables>,
     held: HashMap<u32, u128>,
+    types: Types,
+    /// How many fields and items of lists were compared with their address.
+    spots: usize,
     /// Everything that can be seen from outside: address of the step, and values.
     seen: Vec<(u32, Vec<u128>)>,
 }
@@ -83,6 +86,8 @@ impl Machine {
             found_lost: Cell::new(false),
             variables: None,
             held: HashMap::new(),
+            types: Types::default(),
+            spots: 0,
             seen: Vec::new(),
         }
     }
@@ -207,6 +212,36 @@ impl Machine {
         }
     }
 
+    /// A field or an item of a list must be the place whose address it replaces.
+    fn check_spots(&mut self, key: (usize, usize), value: &Value) {
+        let Some(variables) = &self.variables else {
+            return;
+        };
+        let mut found = 0;
+        value.each(&mut |part| {
+            let Value::Read { size, place } = part else {
+                return;
+            };
+            let Some(spot) = self.types.spot(place, *size, variables, key) else {
+                return;
+            };
+            let (index, offset) = match spot.what {
+                What::Field => (0, spot.field.offset),
+                What::Item { index, more } => (
+                    index.map_or(0, |index| self.ask(index) as i64),
+                    more * i64::from(spot.field.size),
+                ),
+            };
+            let sum = (self.ask(spot.base) as i64)
+                .wrapping_add(index.wrapping_mul(spot.field.size.into()))
+                .wrapping_add(offset);
+            let word = mask(self.types.word());
+            assert_eq!(sum as u64 & word, self.ask(place) as u64 & word, "{part:?}");
+            found += 1;
+        });
+        self.spots += found;
+    }
+
     fn fill_variables(&mut self, key: Option<(usize, usize)>) {
         let Some(all) = &self.variables else { return };
         let written = key.map_or(all.all_first(), |key| all.all_written(key));
@@ -223,6 +258,12 @@ impl Machine {
             for (place, step) in blocks[block].steps.iter().enumerate() {
                 let key = (block, place);
                 self.check_variables(key);
+                for value in values_in(&step.action) {
+                    self.check_spots(key, value);
+                }
+                if let Action::Write { size, place, .. } = &step.action {
+                    self.check_spots(key, &read(*size, place.clone()));
+                }
                 let address = step.address;
                 let top = self.registers[RSP as usize];
                 match &step.action {
@@ -609,6 +650,8 @@ struct Sums {
     before: usize,
     after: usize,
     excused: usize,
+    /// Fields and items of lists.
+    spots: usize,
 }
 
 /// The shorter steps must do the same as the ones that come straight from the instructions. Runs
@@ -663,8 +706,11 @@ fn compare_steps(program: &Program, round: u64, sums: &mut Sums) {
         let (plain, hidden): (Vec<_>, Vec<_>) = plain.seen.iter().partition(is_kept);
         let places = hidden.iter().map(|seen| seen.1[0] as u64);
         short.hidden = places.flat_map(|place| place..place + 8).collect();
-        short.variables = Some(Variables::find(&flow));
+        let variables = Variables::find(&flow);
+        short.types = Types::find(&flow, &variables, 8);
+        short.variables = Some(variables);
         short.run(&flow.blocks, &split_ways);
+        sums.spots += short.spots;
         // A real program does not go from one variable to a saved register.
         if short.found_hidden.get() {
             sums.excused += 1;
@@ -705,7 +751,9 @@ fn simple_code_does_the_same_as_before() {
         before,
         after,
         excused,
+        spots,
     } = sums;
+    assert!(spots > 100, "{spots}");
     assert!(events > 50_000, "{events}");
     assert!(after < before * 9 / 10, "{after} of {before}");
     assert!(excused < 60, "{excused}");
@@ -857,7 +905,9 @@ fn simple_arm_code_does_the_same_as_before() {
         before,
         after,
         excused,
+        spots,
     } = sums;
+    assert!(spots > 100, "{spots}");
     assert!(events > 30_000, "{events}");
     assert!(after < before * 9 / 10, "{after} of {before}");
     assert!(excused < 20, "{excused}");
@@ -938,7 +988,7 @@ fn invent_code_32(numbers: &mut Numbers) -> Vec<u8> {
 fn simple_32_bit_code_does_the_same_as_before() {
     let mut numbers = Numbers(7);
     let (mut events, mut calls, mut found, mut pushes) = (0, 0, 0, [0, 0]);
-    let mut excused = 0;
+    let (mut excused, mut spots) = (0, 0);
     for round in 0..1_500 {
         let code = invent_code_32(&mut numbers);
         let mut program = Program::read(code_file(Kind::Bits32, &code)).unwrap();
@@ -1003,8 +1053,11 @@ fn simple_32_bit_code_does_the_same_as_before() {
             let mut short = Machine::new(0);
             short.registers = plain.registers;
             plain.run(&blocks, &ways);
-            short.variables = Some(Variables::find(&flow));
+            let variables = Variables::find(&flow);
+            short.types = Types::find(&flow, &variables, 4);
+            short.variables = Some(variables);
             short.run(&flow.blocks, &split_ways);
+            spots += short.spots;
             let found_lost = plain.found_lost.get();
             let plain = plain.seen.iter().filter(|seen| kept.contains(&seen.0));
             let plain: Vec<_> = plain.collect();
@@ -1041,6 +1094,7 @@ fn simple_32_bit_code_does_the_same_as_before() {
         }
     }
     assert!(events > 30_000, "{events}");
+    assert!(spots > 100, "{spots}");
     assert!(excused < 5, "{excused}");
     assert!(found > calls / 2, "{found} of {calls}");
     assert!(pushes[1] < pushes[0] / 2, "{pushes:?}");

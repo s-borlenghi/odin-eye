@@ -1,18 +1,23 @@
 //! Writes calculations and steps as Rust.
 
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
-use super::flow::{Flow, values_in};
+use super::flow::{Flow, registers_in, values_in};
 use super::lift::floats::FLOAT_RESULT;
 use super::lift::{Action, Block, Step, Target, rules_for};
 use super::structure::{Node, Test, Ways, has};
+use super::types::{Types, What, field_name};
 use super::value::*;
 use super::variables::{QUESTION, Variables};
 use super::{RustLine, as_name};
 use crate::analysis::Program;
 
 const LONGEST_TEXT: usize = 80;
+/// A longer structure gets a line for each field.
+const LONGEST_STRUCTURE: usize = 100;
+/// So many variables are named beside a structure.
+const MOST_HOLDERS: usize = 8;
 
 // How strongly the parts of a calculation belong together. Weaker parts get brackets.
 const WHOLE: u8 = 10;
@@ -47,11 +52,14 @@ pub struct Writer<'a> {
     shows_stack: bool,
     /// The code belongs to another function, and only that one knows what stands on the stack.
     pub is_part: bool,
+    /// The result can be a whole or a decimal number.
+    pub has_open_result: bool,
     /// The loops and labelled blocks around the current line. A label only counts for `break`.
     around: Vec<Option<usize>>,
     pub lines: Vec<RustLine>,
     pub depth: usize,
     variables: &'a Variables,
+    types: &'a Types,
     slot_names: HashMap<i64, String>,
     /// The block and the step that is written now. It decides which variable a register holds.
     now: Cell<(usize, usize)>,
@@ -66,6 +74,7 @@ impl<'a> Writer<'a> {
         starts: Vec<u64>,
         switches: Vec<&'a [(u32, u32)]>,
         variables: &'a Variables,
+        types: &'a Types,
         slot_names: HashMap<i64, String>,
     ) -> Self {
         let mut slots = HashMap::new();
@@ -112,10 +121,12 @@ impl<'a> Writer<'a> {
             shared,
             shows_stack,
             is_part: false,
+            has_open_result: false,
             around: Vec::new(),
             lines: Vec::new(),
             depth: 0,
             variables,
+            types,
             slot_names,
             now: Cell::new((0, 0)),
             words: RefCell::default(),
@@ -194,32 +205,157 @@ impl<'a> Writer<'a> {
         });
     }
 
+    /// The structures that the function uses, and which variables hold the address of one.
+    pub fn write_structures(&mut self) {
+        for structure in self.types.structures() {
+            let word = self.program.header.kind.address_size() as u8;
+            let variables = structure.variables.iter().filter_map(|&variable| {
+                let label = self.variables.label_of(variable)?;
+                Some(self.word_for(Some(variable), label.place, word, true).0)
+            });
+            let slots = structure.slots.iter();
+            let slots = slots.filter(|slot| self.slots.contains_key(slot));
+            let mut holders: Vec<String> = variables
+                .chain(slots.map(|&slot| self.slot_name(slot)))
+                .collect();
+            if holders.len() > MOST_HOLDERS {
+                holders.truncate(MOST_HOLDERS);
+                holders.push("...".to_string());
+            }
+            let note = match holders.is_empty() {
+                true => String::new(),
+                false => format!(" // {}", holders.join(", ")),
+            };
+            let name = structure.name;
+            let fields = structure.fields.join(", ");
+            if fields.len() <= LONGEST_STRUCTURE {
+                self.add(format!("struct {name} {{ {fields} }}{note}"));
+                continue;
+            }
+            self.add(format!("struct {name} {{{note}"));
+            self.depth += 1;
+            for field in structure.fields {
+                self.add(format!("{field},"));
+            }
+            self.depth -= 1;
+            self.add("}");
+        }
+    }
+
+    /// An argument in a register, with its type.
+    fn argument(&self, place: u8) -> String {
+        let variable = self.variables.first(place);
+        let label = variable.and_then(|variable| self.variables.label_of(variable));
+        let word = self.program.header.kind.address_size() as u8;
+        if place >= XMM0 {
+            let name = self.word_for(variable, place, 8, true).0;
+            return match variable {
+                Some(variable) => format!("{name}: {}", self.types.of_decimal(variable)),
+                None => name,
+            };
+        }
+        // As it is called below, where often only a part of it is used.
+        let size = label.map_or(word, |label| label.size);
+        let size = if size == 0 { word } else { size.min(word) };
+        let name = self.word_for(variable, place, size, true).0;
+        let known = variable.and_then(|variable| self.types.of_variable(variable));
+        format!("{name}: {}", known.unwrap_or_else(|| unsigned(size)))
+    }
+
+    /// What the function gives back. Nothing if that is not known.
+    fn result_type(&self, order: &[usize]) -> Option<String> {
+        if self.has_open_result {
+            return None;
+        }
+        let word = self.program.header.kind.address_size() as u8;
+        let (mut size, mut is_mixed) = (0, false);
+        let mut known = BTreeSet::new();
+        let mut add = |name: String| {
+            known.insert(name);
+        };
+        for &block in order {
+            for (place, step) in self.blocks[block].steps.iter().enumerate() {
+                let Action::Return(value) = &step.action else {
+                    continue;
+                };
+                let key = (block, place);
+                let steps = &self.blocks[block].steps;
+                let before = place.checked_sub(1).map(|before| &steps[before].action);
+                // Nobody knows whether the other function gives back something.
+                if matches!(before, Some(Action::Call { .. })) && registers_in(value) == 1 << RAX {
+                    continue;
+                }
+                match value {
+                    Value::Unknown(_) => return None,
+                    Value::Variable(Variable::Register(register)) if is_large(value) => {
+                        let variable = self.variables.read(key, *register);
+                        let kind = self.types.of_decimal(variable?);
+                        if !kind.starts_with('f') {
+                            return None;
+                        }
+                        add(kind.to_string());
+                    }
+                    value if is_decimal(value) => add(decimal(value.size().min(8))),
+                    Value::Number(0) => size = size.max(4),
+                    value => match self.types.of_value(value, self.variables, key) {
+                        Some(name) => add(name),
+                        None => {
+                            let least = if matches!(value, Value::Number(_)) {
+                                4
+                            } else {
+                                1
+                            };
+                            size = size.max(value.size().clamp(least, word));
+                            // Numbers that are no address are also given back.
+                            is_mixed |= size > 4;
+                        }
+                    },
+                }
+            }
+        }
+        is_mixed |= known.len() > 1;
+        match known.pop_first() {
+            Some(name) if !is_mixed => Some(name),
+            Some(_) => Some(unsigned(word)),
+            None => (size > 0).then(|| unsigned(size)),
+        }
+    }
+
     /// The first line, with the arguments. `used` are the registers that hold something.
-    pub fn write_head(&mut self, name: &str, used: Places) {
+    pub fn write_head(&mut self, name: &str, used: Places, order: &[usize]) {
         let word = self.program.header.kind.address_size() as u8;
         let is_used = |place: u8| used >> place & 1 == 1;
         let rules = rules_for(self.program);
         let places = rules.argument_places(is_used).into_iter();
-        let mut arguments: Vec<String> = places
-            .map(|place| {
-                let variable = self.variables.first(place);
-                self.word_for(variable, place, 8, true).0
-            })
-            .collect();
+        let mut arguments: Vec<String> = places.map(|place| self.argument(place)).collect();
         // Some functions of 32-bit programs get their first arguments in these two.
         if word == 4 && !self.is_part {
-            for place in [RCX, RDX].into_iter().filter(|&place| is_used(place)) {
-                let variable = self.variables.first(place);
-                arguments.push(self.word_for(variable, place, 4, true).0);
-            }
+            let places = [RCX, RDX].into_iter().filter(|&place| is_used(place));
+            arguments.extend(places.map(|place| self.argument(place)));
         }
         // There are more of them on the stack.
         let first = rules.first_on_stack;
         let mut slots: Vec<i64> = self.slots.keys().copied().collect();
         slots.retain(|&slot| slot >= first && !self.is_part);
         slots.sort_unstable();
-        arguments.extend(slots.into_iter().map(|slot| self.slot_name(slot)));
-        self.add(format!("fn {name}({}) {{", arguments.join(", ")));
+        arguments.extend(slots.into_iter().map(|slot| {
+            let size = match self.slots.get(&slot) {
+                Some(&size) if size > 0 => size,
+                _ => word,
+            };
+            let known = self.types.of_slot(slot);
+            let name = self.slot_name(slot);
+            format!(
+                "{name}: {}",
+                known.unwrap_or_else(|| match size {
+                    4 | 8 if self.types.is_decimal_slot(slot) => decimal(size),
+                    _ => unsigned(size),
+                })
+            )
+        }));
+        let result = self.result_type(order);
+        let result = result.map_or_else(String::new, |result| format!(" -> {result}"));
+        self.add(format!("fn {name}({}){result} {{", arguments.join(", ")));
     }
 
     /// Whether nothing is written for a block.
@@ -562,6 +698,19 @@ impl<'a> Writer<'a> {
                 let old = read(*size, place.clone());
                 match self.slot(place, *size) {
                     Some(name) => self.set(&name, *size, value, &old),
+                    None if let Some((name, whole, is_number)) = self.spot(place, *size)
+                        && whole == *size =>
+                    {
+                        match is_number {
+                            true if !is_decimal(value) => {
+                                format!("{name} = {};", self.show_decimal(value, *size).0)
+                            }
+                            false if is_decimal(value) => {
+                                format!("{name} = {};", self.sized(value, *size))
+                            }
+                            _ => self.set(&name, *size, value, &old),
+                        }
+                    }
                     None if is_decimal(value) => format!(
                         "write::<{}>({}, {});",
                         decimal(*size),
@@ -590,6 +739,8 @@ impl<'a> Writer<'a> {
             },
             Action::Push(value) => format!("push({});", self.text(value)),
             Action::Pop(place) => format!("{} = pop();", self.variable(*place, 4, true).0),
+            // The function gives back nothing.
+            Action::Return(Value::Unknown(_)) => "return;".to_string(),
             Action::Return(value) if is_large(value) || is_decimal(value) => {
                 format!(
                     "return {};",
@@ -663,6 +814,7 @@ impl<'a> Writer<'a> {
                 && before.ends_with('(')
                 && after.starts_with(')')
                 && self.slot(place, *size).is_none()
+                && self.spot(place, *size).is_none()
             {
                 let word = before[..before.len() - 1].rfind(|l: char| !l.is_ascii_alphanumeric());
                 let word = &before[word.map_or(0, |place| place + 1)..before.len() - 1];
@@ -807,6 +959,47 @@ impl<'a> Writer<'a> {
         }
     }
 
+    /// A field of a structure or an item of a list: its text, how many bytes it has, and whether it
+    /// is a decimal number. `size`: how many bytes of it are wanted, and it has at least these.
+    fn spot(&self, place: &Value, size: u8) -> Option<(String, u8, bool)> {
+        let key = self.now.get();
+        let spot = self.types.spot(place, size, self.variables, key)?;
+        let field = &spot.field;
+        if field.size < size {
+            return None;
+        }
+        let base = self.within(spot.base, WHOLE);
+        let text = match spot.what {
+            What::Field => format!("{base}.{}", field_name(field)),
+            What::Item { index, more } => {
+                let steps = number_text(more.unsigned_abs());
+                let index = match (index, more) {
+                    // Nothing stands before the first one.
+                    (None, ..0) => return None,
+                    (None, _) => steps,
+                    (Some(index), 0) => self.text(index),
+                    (Some(index), 1..) => format!("{} + {steps}", self.within(index, 6)),
+                    (Some(index), _) => format!("{} - {steps}", self.within(index, 6)),
+                };
+                format!("{base}[{index}]")
+            }
+        };
+        Some((text, field.size, field.is_decimal))
+    }
+
+    /// What is read there, as a number without a point.
+    fn show_spot(&self, place: &Value, size: u8) -> Option<(String, u8)> {
+        let (text, whole, is_number) = self.spot(place, size)?;
+        let text = match is_number {
+            true => format!("{text}.to_bits()"),
+            false => text,
+        };
+        Some(match whole > size {
+            true => (format!("{text} as {}", unsigned(size)), CAST),
+            false => (text, WHOLE),
+        })
+    }
+
     fn slot_name(&self, slot: i64) -> String {
         let id = slot_id(slot, self.is_part);
         let word = self.slot_names.get(&slot).unwrap_or(&id).clone();
@@ -854,10 +1047,10 @@ impl<'a> Writer<'a> {
             Value::Stack(slot) => (format!("&{}", self.slot_name(*slot)), UNARY),
             Value::Read { size, place } => match self.slot(place, *size) {
                 Some(name) => (name, WHOLE),
-                None => (
-                    format!("read::<{}>({})", unsigned(*size), self.text(place)),
-                    WHOLE,
-                ),
+                None => self.show_spot(place, *size).unwrap_or_else(|| {
+                    let kind = unsigned(*size);
+                    (format!("read::<{kind}>({})", self.text(place)), WHOLE)
+                }),
             },
             Value::Cut { size, value } => match **value {
                 Value::Variable(Variable::Register(place)) => match (XMM0..FS).contains(&place) {
@@ -926,10 +1119,14 @@ impl<'a> Writer<'a> {
             Value::Cut { value: inner, .. } if is_large(inner) => self.show_decimal(inner, size),
             Value::Read { size, place } => match self.slot(place, *size) {
                 Some(name) => (name, WHOLE),
-                None => (
-                    format!("read::<{}>({})", decimal(*size), self.text(place)),
-                    WHOLE,
-                ),
+                None => match self.spot(place, *size) {
+                    Some((name, whole, true)) if whole == *size => (name, WHOLE),
+                    Some(_) => self.show_bits(value, *size),
+                    None => (
+                        format!("read::<{}>({})", decimal(*size), self.text(place)),
+                        WHOLE,
+                    ),
+                },
             },
             Value::Convert {
                 how, from, value, ..
@@ -1254,7 +1451,7 @@ fn is_large(value: &Value) -> bool {
 }
 
 /// The value is the result of a calculation with decimal numbers, or stands where these do.
-fn is_decimal(value: &Value) -> bool {
+pub fn is_decimal(value: &Value) -> bool {
     match value {
         Value::Decimal { .. } => true,
         Value::Convert { how, .. } => !matches!(how, Conversion::ToWhole | Conversion::ToNearest),

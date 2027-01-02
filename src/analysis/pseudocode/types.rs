@@ -1,0 +1,754 @@
+//! Finds structures and lists: variables that hold an address, and what is used behind it.
+//!
+//! Each variable, each place on the stack and each field has a node. Nodes that get the same value
+//! are joined, and so are the fields at the same place behind them. A list such as
+//! `next = next.field_0` leads back to its own structure that way. What speaks against a type
+//! takes it away: then the lines stay as they are, with `read` and `write`. The types are only
+//! another way to write the same addresses, so a wrong guess does not change what the code does.
+//!
+//! O(n log n) steps: each join takes one node away.
+
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+
+use super::flow::{Flow, values_in};
+use super::lift::Action;
+use super::value::*;
+use super::variables::{QUESTION, Variables};
+use super::write::is_decimal;
+
+/// Behind this it is more likely something else.
+const LONGEST_STRUCTURE: i64 = 0x10_0000;
+
+type Key = (usize, usize);
+
+/// What stands at one distance from an address.
+#[derive(Debug, Clone, Default)]
+struct Use {
+    /// The sizes that are read or written, one bit for each.
+    sizes: u64,
+    /// Those of them that are used as decimal numbers.
+    decimals: u64,
+    /// The node of what stands there, if it can be an address.
+    inner: Option<usize>,
+}
+
+#[derive(Debug, Default)]
+struct Node {
+    above: Option<usize>,
+    uses: BTreeMap<i64, Use>,
+    /// What is used at a distance that is calculated from a number: a list.
+    items: Use,
+    /// The address moves on by these distances, and the shortest one of them counts.
+    step: Option<u64>,
+    /// It is changed in a way that fits no structure.
+    is_mixed: bool,
+    /// How many nodes were joined with it.
+    members: usize,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Field {
+    pub offset: i64,
+    pub size: u8,
+    pub is_decimal: bool,
+    inner: Option<usize>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum Kind {
+    /// The number of a structure, and its fields.
+    Structure(usize, Vec<Field>),
+    List(Field),
+}
+
+/// A place in memory that belongs to a structure or a list.
+pub struct Spot<'a> {
+    /// The address of the whole.
+    pub base: &'a Value,
+    pub field: Field,
+    pub what: What<'a>,
+}
+
+pub enum What<'a> {
+    Field,
+    /// Which one in a list.
+    Item {
+        index: Option<&'a Value>,
+        more: i64,
+    },
+}
+
+/// The parts of an address.
+struct Parts<'a> {
+    base: &'a Value,
+    node: usize,
+    index: Option<&'a Value>,
+    offset: i64,
+}
+
+#[derive(Default)]
+pub struct Types {
+    /// How many bytes an address has.
+    word: u8,
+    nodes: Vec<Node>,
+    variables: HashMap<u32, usize>,
+    slots: HashMap<i64, usize>,
+    /// The places on the stack that are used as decimal numbers.
+    decimal_slots: HashSet<i64>,
+    /// How many bytes are used of the variables for large values.
+    decimals: HashMap<u32, u8>,
+    kinds: HashMap<usize, Kind>,
+    /// The nodes of the structures, in the order of their names.
+    structures: Vec<usize>,
+}
+
+fn bit(size: u8) -> u64 {
+    1 << (size.min(63))
+}
+
+fn largest(sizes: u64) -> u8 {
+    63_u32.saturating_sub(sizes.leading_zeros()) as u8
+}
+
+impl Types {
+    pub fn find(flow: &Flow, variables: &Variables, word: u8) -> Types {
+        let mut types = Types {
+            word,
+            ..Types::default()
+        };
+        // First everything whose meaning is clear. Of two added variables, the one that is known to
+        // be an address then is the list.
+        let mut moves = Vec::new();
+        for &block in flow.order {
+            for (place, step) in flow.blocks[block].steps.iter().enumerate() {
+                let key = (block, place);
+                for value in values_in(&step.action) {
+                    types.add_variables(value, variables, key);
+                    types.note_all(value, false, variables, key);
+                }
+                types.follow(&step.action, variables, key, &mut moves);
+            }
+            if let Some(question) = &flow.blocks[block].question {
+                types.add_variables(question, variables, (block, QUESTION));
+                types.note_all(question, false, variables, (block, QUESTION));
+            }
+        }
+        for (to, from, by) in moves {
+            let to = types.root(to);
+            if to == types.root(from) {
+                let node = &mut types.nodes[to];
+                match by {
+                    Some(by) => node.step = Some(node.step.map_or(by, |step| step.min(by))),
+                    None => node.is_mixed = true,
+                }
+            }
+        }
+        let mut bytes = Vec::new();
+        for &block in flow.order {
+            let steps = flow.blocks[block].steps.iter().enumerate();
+            for (place, step) in steps {
+                if let Action::Write {
+                    size: 1, place: at, ..
+                } = &step.action
+                {
+                    bytes.extend(types.list_of_bytes(at, variables, (block, place)));
+                }
+                for value in values_in(&step.action) {
+                    types.find_bytes(value, variables, (block, place), &mut bytes);
+                }
+            }
+            if let Some(question) = &flow.blocks[block].question {
+                types.find_bytes(question, variables, (block, QUESTION), &mut bytes);
+            }
+        }
+        for node in bytes {
+            types.nodes[node].items.sizes |= bit(1);
+        }
+        types.decide();
+        types
+    }
+
+    #[cfg(test)]
+    pub fn word(&self) -> u8 {
+        self.word
+    }
+
+    fn root(&self, mut node: usize) -> usize {
+        while let Some(above) = self.nodes[node].above {
+            node = above;
+        }
+        node
+    }
+
+    fn add(&mut self) -> usize {
+        self.nodes.push(Node::default());
+        self.nodes.len() - 1
+    }
+
+    /// Every variable and place on the stack that is used gets a node.
+    fn add_variables(&mut self, value: &Value, variables: &Variables, key: Key) {
+        let word = self.word;
+        // The value inside of a cut is seen right after it.
+        let mut shown = 16;
+        value.each(&mut |part| {
+            match part {
+                Value::Variable(Variable::Register(place)) => {
+                    if let Some(variable) = variables.read(key, *place) {
+                        self.add_variable(variable, *place);
+                        self.measure(variable, *place, shown);
+                    }
+                }
+                Value::Read { size, place } if *size == word => {
+                    if let Value::Stack(slot) = **place {
+                        self.add_slot(slot);
+                    }
+                }
+                _ => {}
+            }
+            shown = match part {
+                Value::Cut { size, .. } => *size,
+                _ => 16,
+            };
+        });
+    }
+
+    /// A copy takes all bytes, also if only some of them mean something. So the fewest count.
+    fn measure(&mut self, variable: u32, place: u8, size: u8) {
+        if (XMM0..FS).contains(&place) && size >= 4 {
+            let known = self.decimals.entry(variable).or_insert(size);
+            *known = size.min(*known);
+        }
+    }
+
+    /// The type of a variable for large values.
+    pub fn of_decimal(&self, variable: u32) -> &'static str {
+        match self.decimals.get(&variable) {
+            Some(4) => "f32",
+            Some(8) => "f64",
+            _ => "u128",
+        }
+    }
+
+    fn add_variable(&mut self, variable: u32, place: u8) -> Option<usize> {
+        if place >= XMM0 || place == RSP {
+            return None;
+        }
+        if let Some(&node) = self.variables.get(&variable) {
+            return Some(node);
+        }
+        let node = self.add();
+        self.variables.insert(variable, node);
+        Some(node)
+    }
+
+    fn add_slot(&mut self, slot: i64) -> usize {
+        if let Some(&node) = self.slots.get(&slot) {
+            return node;
+        }
+        let node = self.add();
+        self.slots.insert(slot, node);
+        node
+    }
+
+    /// Without the cut that changes nothing, because addresses are not longer.
+    fn whole<'a>(&self, value: &'a Value) -> &'a Value {
+        match value {
+            Value::Cut { size, value } if *size >= self.word => self.whole(value),
+            value => value,
+        }
+    }
+
+    fn node_of(&self, value: &Value, variables: &Variables, key: Key) -> Option<usize> {
+        match self.whole(value) {
+            Value::Variable(Variable::Register(place)) if *place < XMM0 && *place != RSP => {
+                let variable = variables.read(key, *place)?;
+                self.variables.get(&variable).map(|&node| self.root(node))
+            }
+            Value::Read { size, place } if *size == self.word => {
+                if let Value::Stack(slot) = **place {
+                    return self.slots.get(&slot).map(|&node| self.root(node));
+                }
+                let parts = self.parts_of(place, *size, variables, key)?;
+                let node = &self.nodes[parts.node];
+                let used = match parts.index {
+                    Some(_) => &node.items,
+                    None => node.uses.get(&parts.offset)?,
+                };
+                used.inner.map(|inner| self.root(inner))
+            }
+            _ => None,
+        }
+    }
+
+    /// Takes an address apart: where the whole begins, which item of a list, and how far behind it.
+    fn parts_of<'a>(
+        &self,
+        place: &'a Value,
+        size: u8,
+        variables: &Variables,
+        key: Key,
+    ) -> Option<Parts<'a>> {
+        let (rest, offset) = match self.whole(place) {
+            Value::Pair {
+                operation: Operation::Add,
+                size: own,
+                a,
+                b,
+            } => match **b {
+                Value::Number(number) => (&**a, signed(*own, number)),
+                _ => (place, 0),
+            },
+            _ => (place, 0),
+        };
+        let found = |base: &'a Value, index| {
+            let node = self.node_of(base, variables, key)?;
+            Some(Parts {
+                base,
+                node,
+                index,
+                offset,
+            })
+        };
+        let Value::Pair {
+            operation: Operation::Add,
+            a,
+            b,
+            ..
+        } = self.whole(rest)
+        else {
+            return found(rest, None);
+        };
+        if let Some(index) = self.index_in(b, size) {
+            return found(a, Some(index));
+        }
+        if let Some(index) = self.index_in(a, size) {
+            return found(b, Some(index));
+        }
+        if size != 1 {
+            return None;
+        }
+        // Only an address that is known from another line.
+        let is_known = |value: &Value| {
+            let node = self.node_of(value, variables, key);
+            node.is_some_and(|node| {
+                let node = &self.nodes[node];
+                !node.uses.is_empty() || node.items.sizes != 0
+            })
+        };
+        match (is_known(a), is_known(b)) {
+            (true, false) => found(a, Some(b)),
+            (false, true) => found(b, Some(a)),
+            _ => None,
+        }
+    }
+
+    /// The number that is multiplied with the size of an item.
+    fn index_in<'a>(&self, value: &'a Value, size: u8) -> Option<&'a Value> {
+        let Value::Pair {
+            operation, a, b, ..
+        } = self.whole(value)
+        else {
+            return None;
+        };
+        let Value::Number(number) = **b else {
+            return None;
+        };
+        let times = match operation {
+            Operation::Multiply => number,
+            Operation::ShiftLeft if number < 8 => 1 << number,
+            _ => return None,
+        };
+        (times == size.into() && size > 1).then_some(a)
+    }
+
+    /// Notes every read inside of a value. `is_decimal`: what it gives is used as a decimal number.
+    fn note_all(&mut self, value: &Value, is_decimal: bool, variables: &Variables, key: Key) {
+        match value {
+            Value::Number(_)
+            | Value::Decimal { .. }
+            | Value::Variable(_)
+            | Value::Stack(_)
+            | Value::Unknown(_) => {}
+            Value::Read { size, place } => {
+                if let (Value::Stack(slot), true) = (&**place, is_decimal) {
+                    self.decimal_slots.insert(*slot);
+                }
+                self.note_all(place, false, variables, key);
+                self.note(place, *size, is_decimal, variables, key);
+            }
+            Value::Cut { value, .. } | Value::Signed { value, .. } => {
+                self.note_all(value, false, variables, key);
+            }
+            Value::Convert { how, value, .. } => {
+                self.note_all(value, *how != Conversion::FromWhole, variables, key);
+            }
+            Value::Insert { whole, value, .. } => {
+                self.note_all(whole, false, variables, key);
+                self.note_all(value, false, variables, key);
+            }
+            Value::Pair {
+                operation, a, b, ..
+            } => {
+                self.note_all(a, operation.is_decimal(), variables, key);
+                self.note_all(b, operation.is_decimal(), variables, key);
+            }
+            Value::Choose(parts) => {
+                let [question, yes, no] = &**parts;
+                self.note_all(question, false, variables, key);
+                self.note_all(yes, is_decimal, variables, key);
+                self.note_all(no, is_decimal, variables, key);
+            }
+        }
+    }
+
+    /// Something is read or written at an address.
+    fn note(&mut self, place: &Value, size: u8, is_decimal: bool, variables: &Variables, key: Key) {
+        // Added variables that are not multiplied wait until it is known which one is the address.
+        let Some(parts) = self.parts_of(place, size, variables, key) else {
+            return;
+        };
+        if parts.index.is_some() && size == 1 {
+            return;
+        }
+        let (node, offset, is_item) = (parts.node, parts.offset, parts.index.is_some());
+        let next = self.nodes.len();
+        let is_word = size == self.word;
+        let node = &mut self.nodes[node];
+        let used = match is_item {
+            true => &mut node.items,
+            false => node.uses.entry(offset).or_default(),
+        };
+        used.sizes |= bit(size);
+        if is_decimal && matches!(size, 4 | 8) {
+            used.decimals |= bit(size);
+        }
+        if is_word && used.inner.is_none() {
+            used.inner = Some(next);
+            self.add();
+        }
+    }
+
+    /// What a step says about the things that it connects.
+    fn follow(
+        &mut self,
+        action: &Action,
+        variables: &Variables,
+        key: Key,
+        moves: &mut Vec<(usize, usize, Option<u64>)>,
+    ) {
+        match action {
+            Action::Write { size, place, value } => {
+                if let Value::Stack(slot) = place {
+                    if *size == self.word {
+                        let slot = self.add_slot(*slot);
+                        if let Some(node) = self.node_of(value, variables, key) {
+                            self.join(slot, node);
+                        }
+                    }
+                    return;
+                }
+                self.note(place, *size, is_decimal(value), variables, key);
+                let there = read(*size, place.clone());
+                if let (Some(a), Some(b)) = (
+                    self.node_of(&there, variables, key),
+                    self.node_of(value, variables, key),
+                ) {
+                    self.join(a, b);
+                }
+            }
+            Action::Set(Variable::Register(register), value) => {
+                if holds_decimals(*register)
+                    && let Value::Read { size, place } = value
+                {
+                    self.note(place, *size, true, variables, key);
+                }
+                let Some(variable) = variables.written(key, *register) else {
+                    return;
+                };
+                if !matches!(value, Value::Number(_)) {
+                    self.measure(variable, *register, value.size());
+                }
+                let Some(to) = self.add_variable(variable, *register) else {
+                    return;
+                };
+                if let Some(from) = self.node_of(value, variables, key) {
+                    self.join(to, from);
+                    return;
+                }
+                let Value::Pair {
+                    operation,
+                    size,
+                    a,
+                    b,
+                } = self.whole(value)
+                else {
+                    return;
+                };
+                let by = match (operation, &**b) {
+                    (Operation::Add, Value::Number(number)) => {
+                        Some(signed(*size, *number).unsigned_abs())
+                    }
+                    _ => None,
+                };
+                for side in [a, b] {
+                    if let Some(from) = self.node_of(side, variables, key) {
+                        moves.push((to, from, by));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Two nodes hold the same. Then everything behind them is the same too.
+    fn join(&mut self, a: usize, b: usize) {
+        let mut open = vec![(a, b)];
+        while let Some((a, b)) = open.pop() {
+            let (a, b) = (self.root(a), self.root(b));
+            if a == b {
+                continue;
+            }
+            // The one with more in it stays, so each of them is moved O(log n) times.
+            let weight = |node: usize| self.nodes[node].members + self.nodes[node].uses.len();
+            let (stays, goes) = if weight(a) >= weight(b) {
+                (a, b)
+            } else {
+                (b, a)
+            };
+            let gone = std::mem::take(&mut self.nodes[goes]);
+            self.nodes[goes].above = Some(stays);
+            let node = &mut self.nodes[stays];
+            node.members += gone.members + 1;
+            let mut add = |to: &mut Use, from: Use| {
+                to.sizes |= from.sizes;
+                to.decimals |= from.decimals;
+                match (to.inner, from.inner) {
+                    (Some(a), Some(b)) => open.push((a, b)),
+                    (None, inner) => to.inner = inner,
+                    _ => {}
+                }
+            };
+            add(&mut node.items, gone.items);
+            for (offset, used) in gone.uses {
+                add(node.uses.entry(offset).or_default(), used);
+            }
+        }
+    }
+
+    /// The list, if single bytes are used behind two added variables.
+    fn list_of_bytes(&self, place: &Value, variables: &Variables, key: Key) -> Option<usize> {
+        let parts = self.parts_of(place, 1, variables, key)?;
+        parts.index.map(|_| parts.node)
+    }
+
+    fn find_bytes(&self, value: &Value, variables: &Variables, key: Key, found: &mut Vec<usize>) {
+        value.each(&mut |part| {
+            if let Value::Read { size: 1, place } = part {
+                found.extend(self.list_of_bytes(place, variables, key));
+            }
+        });
+    }
+
+    fn decide(&mut self) {
+        for place in 0..self.nodes.len() {
+            let node = &self.nodes[place];
+            if node.above.is_some() {
+                continue;
+            }
+            let field = |offset: i64, used: &Use, size: u8| Field {
+                offset,
+                size,
+                is_decimal: used.decimals & bit(size) != 0,
+                inner: used.inner.filter(|_| size == self.word),
+            };
+            let items = node.items.sizes;
+            if items.count_ones() == 1 {
+                let item = field(0, &node.items, largest(items));
+                // A list and a structure at once is neither.
+                let is_item = |(&offset, used): (&i64, &Use)| {
+                    offset % i64::from(item.size) == 0 && used.sizes == items
+                };
+                if node.uses.iter().all(is_item) {
+                    self.kinds.insert(place, Kind::List(item));
+                }
+                continue;
+            }
+            if items != 0 || node.is_mixed {
+                continue;
+            }
+            let fields = fields_of(&node.uses, field);
+            let end = fields
+                .iter()
+                .map(|field| field.offset + i64::from(field.size))
+                .max();
+            let fits = node
+                .step
+                .is_none_or(|step| end.unwrap_or(0).unsigned_abs() <= step);
+            // One number right at the address could be anything.
+            let is_whole = fields.len() > 1 || fields.iter().any(|field| field.offset > 0);
+            if is_whole && fits {
+                let number = self.structures.len();
+                self.structures.push(place);
+                self.kinds.insert(place, Kind::Structure(number, fields));
+            }
+        }
+    }
+
+    /// The structure or list that an address belongs to. `size`: of what is read or written there.
+    pub fn spot<'a>(
+        &self,
+        place: &'a Value,
+        size: u8,
+        variables: &Variables,
+        key: Key,
+    ) -> Option<Spot<'a>> {
+        let Parts {
+            base,
+            node,
+            index,
+            offset,
+        } = self.parts_of(place, size, variables, key)?;
+        let (field, what) = match self.kinds.get(&node)? {
+            Kind::Structure(_, fields) => {
+                let field = fields.iter().find(|field| field.offset == offset)?;
+                (field, What::Field)
+            }
+            Kind::List(item) => {
+                let more = offset / i64::from(item.size);
+                let is_item = offset % i64::from(item.size) == 0 && size == item.size;
+                (is_item.then_some(item)?, What::Item { index, more })
+            }
+        };
+        (index.is_none() || matches!(what, What::Item { .. })).then(|| Spot {
+            base,
+            field: field.clone(),
+            what,
+        })
+    }
+
+    /// The type of what a node holds, if it is the address of something that is known.
+    fn name_of(&self, node: usize) -> Option<String> {
+        match self.kinds.get(&self.root(node))? {
+            Kind::Structure(number, _) => Some(format!("&mut {}", structure_name(*number))),
+            // A list of lists without end has no name.
+            Kind::List(item) => {
+                let mut item = item;
+                let mut depth = 1;
+                while let Some(Kind::List(inner)) = item
+                    .inner
+                    .and_then(|inner| self.kinds.get(&self.root(inner)))
+                {
+                    depth += 1;
+                    item = inner;
+                    if depth > 3 {
+                        return None;
+                    }
+                }
+                let inner = self.field_type(item);
+                Some(format!(
+                    "{}{inner}{}",
+                    "&mut [".repeat(depth),
+                    "]".repeat(depth)
+                ))
+            }
+        }
+    }
+
+    fn field_type(&self, field: &Field) -> String {
+        let bits = u32::from(field.size) * 8;
+        match field.inner.and_then(|inner| self.name_of(inner)) {
+            Some(name) => name,
+            None if field.is_decimal => format!("f{bits}"),
+            None => format!("u{bits}"),
+        }
+    }
+
+    pub fn of_variable(&self, variable: u32) -> Option<String> {
+        self.name_of(*self.variables.get(&variable)?)
+    }
+
+    pub fn of_slot(&self, slot: i64) -> Option<String> {
+        self.name_of(*self.slots.get(&slot)?)
+    }
+
+    pub fn is_decimal_slot(&self, slot: i64) -> bool {
+        self.decimal_slots.contains(&slot)
+    }
+
+    /// The type of a value, if it is an address of something that is known.
+    pub fn of_value(&self, value: &Value, variables: &Variables, key: Key) -> Option<String> {
+        self.name_of(self.node_of(value, variables, key)?)
+    }
+
+    /// Each structure: its name, its fields with their types, and the variables and places on the
+    /// stack that hold its address.
+    pub fn structures(&self) -> Vec<Structure> {
+        let mut holders: HashMap<usize, (BTreeSet<u32>, BTreeSet<i64>)> = HashMap::new();
+        for (&variable, &node) in &self.variables {
+            let holder = holders.entry(self.root(node)).or_default();
+            holder.0.insert(variable);
+        }
+        for (&slot, &node) in &self.slots {
+            holders.entry(self.root(node)).or_default().1.insert(slot);
+        }
+        let all = self.structures.iter().enumerate();
+        all.filter_map(|(number, node)| {
+            let Kind::Structure(_, fields) = self.kinds.get(node)? else {
+                return None;
+            };
+            let fields = fields.iter();
+            let (variables, slots) = holders.remove(node).unwrap_or_default();
+            Some(Structure {
+                name: structure_name(number),
+                fields: fields
+                    .map(|field| format!("{}: {}", field_name(field), self.field_type(field)))
+                    .collect(),
+                variables: variables.into_iter().collect(),
+                slots: slots.into_iter().collect(),
+            })
+        })
+        .collect()
+    }
+}
+
+pub struct Structure {
+    pub name: String,
+    pub fields: Vec<String>,
+    pub variables: Vec<u32>,
+    pub slots: Vec<i64>,
+}
+
+/// The fields that do not overlap. Long values are often only copies of several fields at once, so
+/// the short ones come first.
+fn fields_of(uses: &BTreeMap<i64, Use>, field: impl Fn(i64, &Use, u8) -> Field) -> Vec<Field> {
+    let short = bit(9) - 1;
+    let inside = uses.range(0..LONGEST_STRUCTURE);
+    let (first, last): (Vec<_>, Vec<_>) = inside.partition(|(_, used)| used.sizes & short != 0);
+    let mut fields: BTreeMap<i64, Field> = BTreeMap::new();
+    for (&offset, used) in first.into_iter().chain(last) {
+        let sizes = match used.sizes & short {
+            0 => used.sizes,
+            sizes => sizes,
+        };
+        let new = field(offset, used, largest(sizes));
+        let end = offset + i64::from(new.size);
+        let before = fields.range(..end).next_back();
+        if before.is_none_or(|(_, before)| before.offset + i64::from(before.size) <= offset) {
+            fields.insert(offset, new);
+        }
+    }
+    fields.into_values().collect()
+}
+
+pub fn field_name(field: &Field) -> String {
+    format!("field_{:x}", field.offset)
+}
+
+/// `A` to `Z`, and then `A2`.
+fn structure_name(number: usize) -> String {
+    let letter = char::from(b'A' + (number % 26) as u8);
+    match number / 26 {
+        0 => letter.to_string(),
+        round => format!("{letter}{}", round + 1),
+    }
+}

@@ -7,9 +7,10 @@ use std::collections::{HashMap, HashSet};
 
 use super::calls::rules::Rules;
 use super::calls::stack::Stack;
-use super::flow::Flow;
+use super::flow::{Flow, values_in};
 use super::lift::{Action, Block, Step, lift};
 use super::structure::{Ways, reached};
+use super::types::{Types, What};
 use super::value::*;
 use super::variables::{QUESTION, Variables};
 use super::*;
@@ -54,7 +55,7 @@ fn puts_calculations_calls_and_conditions_together() {
     assert_eq!(
         rust(Kind::Bits64, &code),
         [
-            "fn start() {",
+            "fn start() -> u32 {",
             "  eax = Open(5);",
             "  ebx = eax + 2;",
             "  if eax != 0 {",
@@ -79,7 +80,7 @@ fn writes_loops_with_signed_conditions() {
     assert_eq!(
         rust(Kind::Bits64, &code),
         [
-            "fn start(rcx) {",
+            "fn start(ecx: u32) -> u64 {",
             "  eax = 0;",
             "  loop {",
             "    eax += ecx;",
@@ -153,7 +154,7 @@ fn arguments_of_32_bit_programs_come_from_the_stack() {
     ];
     assert_eq!(
         rust(Kind::Bits32, &code),
-        ["fn start(arg_4) {", "  return Open(arg_4, 7);", "}"]
+        ["fn start(arg_4: u32) {", "  return Open(arg_4, 7);", "}"]
     );
 }
 
@@ -166,7 +167,11 @@ fn registers_can_be_arguments_of_32_bit_functions() {
     ];
     assert_eq!(
         rust(Kind::Bits32, &code),
-        ["fn start(ecx, edx) {", "  return Open(edx, ecx);", "}"]
+        [
+            "fn start(ecx: u32, edx: u32) {",
+            "  return Open(edx, ecx);",
+            "}"
+        ]
     );
 }
 
@@ -245,7 +250,7 @@ fn known_functions_get_as_many_arguments_as_they_take() {
     assert_eq!(
         lines,
         [
-            "fn start(milliseconds) {",
+            "fn start(milliseconds: u64) {",
             "  return Sleep(milliseconds);",
             "}"
         ]
@@ -278,7 +283,7 @@ fn the_stack_is_known_after_a_function_removed_its_arguments() {
         0xC2, 0x04, 0x00, // 1110: ret 4
     ];
     let lines = rust(Kind::Bits32, &code);
-    assert_eq!(lines[0], "fn start(arg_4) {");
+    assert_eq!(lines[0], "fn start(arg_4: u32) -> u32 {");
     assert!(lines[1].ends_with("(7);"), "{lines:#?}");
     assert_eq!(lines[2], "  return arg_4;");
 }
@@ -314,7 +319,7 @@ fn helpers_that_prepare_the_stack_are_understood() {
         0xC3, // 111D: ret
     ];
     let lines = rust(Kind::Bits32, &code);
-    assert_eq!(lines[0], "fn start(arg_4) {", "{lines:#?}");
+    assert_eq!(lines[0], "fn start(arg_4: u32) -> u32 {", "{lines:#?}");
     assert!(lines.contains(&"  return arg_4;".to_string()), "{lines:#?}");
 }
 
@@ -487,7 +492,7 @@ fn a_decimal_result_is_given_back() {
     assert_eq!(
         lines,
         [
-            "fn start(xmm0, xmm1) {",
+            "fn start(xmm0: f64, xmm1: f64) -> f64 {",
             "  return (-xmm0).sqrt() + xmm1;",
             "}"
         ]
@@ -551,14 +556,110 @@ fn the_other_numbers_of_a_large_register_are_not_forgotten() {
 }
 
 #[test]
+fn a_structure_can_lead_to_others_and_to_lists() {
+    let code = [
+        0x48, 0x8B, 0x41, 0x08, // mov rax, [rcx+8]
+        0x8B, 0x14, 0x90, // mov edx, [rax+rdx*4]
+        0x03, 0x50, 0x04, // add edx, [rax+4]
+        0x4C, 0x8B, 0x41, 0x10, // mov r8, [rcx+10]
+        0x41, 0x89, 0x50, 0x18, // mov [r8+18], edx
+        0xF2, 0x0F, 0x10, 0x49, 0x20, // movsd xmm1, [rcx+20]
+        0xF2, 0x0F, 0x58, 0xC9, // addsd xmm1, xmm1
+        0xF2, 0x41, 0x0F, 0x11, 0x48, 0x20, // movsd [r8+20], xmm1
+        0x0F, 0xB6, 0x41, 0x10, // movzx eax, byte [rcx+10]
+        0xC3,
+    ];
+    assert_eq!(
+        rust(Kind::Bits64, &code),
+        [
+            "struct A { field_8: &mut [u32], field_10: &mut B, field_20: f64 } // rcx",
+            "struct B { field_18: u32, field_20: f64 } // r8",
+            "fn start(rcx: &mut A, rdx: u64) -> u8 {",
+            "  rax = rcx.field_8;",
+            "  r8 = rcx.field_10;",
+            "  r8.field_18 = rax[rdx] + rax[1];",
+            "  xmm1 = rcx.field_20;",
+            "  r8.field_20 = xmm1 + xmm1;",
+            "  return rcx.field_10 as u8;",
+            "}"
+        ]
+    );
+}
+
+/// The address moves on by less than the distance of the fields: that is a list with steps.
+#[test]
+fn what_does_not_fit_is_no_structure() {
+    let code = [
+        0x8B, 0x01, // 1100: mov eax, [rcx]
+        0x03, 0x41, 0x04, // 1102: add eax, [rcx+4]
+        0x48, 0x83, 0xC1, 0x04, // 1105: add rcx, 4
+        0x85, 0xC0, // 1109: test eax, eax
+        0x75, 0xF3, // 110B: jne 1100
+        0xC3,
+    ];
+    let lines = rust(Kind::Bits64, &code);
+    assert_eq!(lines[0], "fn start(rcx: u64) -> u64 {", "{lines:#?}");
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.contains("read::<u32>(rcx + 4)"))
+    );
+    // With a step over both, each round has its own structure.
+    let mut code = code;
+    code[8] = 8;
+    let lines = rust(Kind::Bits64, &code);
+    assert_eq!(lines[0], "struct A { field_0: u32, field_4: u32 } // rcx");
+    // The same place can be used in two sizes, and only the whole is a field.
+    let code = [
+        0x48, 0x8B, 0x41, 0x08, // mov rax, [rcx+8]
+        0xC6, 0x41, 0x08, 0x01, // mov byte [rcx+8], 1
+        0x66, 0x89, 0x41, 0x0C, // mov [rcx+0C], ax
+        0xC3,
+    ];
+    assert_eq!(
+        rust(Kind::Bits64, &code),
+        [
+            "struct A { field_8: u64 } // rcx",
+            "fn start(rcx: &mut A) -> u64 {",
+            "  rax = rcx.field_8;",
+            "  write::<u8>(rcx + 8, 1);",
+            "  write::<u16>(rcx + 0xc, ax);",
+            "  return rax;",
+            "}"
+        ]
+    );
+}
+
+#[test]
+fn a_function_without_a_result_gives_nothing_back() {
+    let code = [
+        0x85, 0xC9, // test ecx, ecx
+        0x74, 0x05, // je over the next one
+        0xB8, 1, 0, 0, 0,    // mov eax, 1
+        0xC3, // ret
+        0xC3, // ret
+    ];
+    // Only one of the two ways writes eax, so nobody can rely on it.
+    let code = [&code[..3], &[6], &code[4..]].concat();
+    let lines = rust(Kind::Bits64, &code);
+    assert_eq!(lines[0], "fn start(ecx: u32) {", "{lines:#?}");
+    assert!(lines.iter().any(|line| line.trim() == "return;"));
+    assert!(!lines.iter().any(|line| line.contains("rax")), "{lines:#?}");
+}
+
+#[test]
 fn single_copies_are_translated() {
     // movsd; stosb; ret
     let lines = rust(Kind::Bits32, &[0xA5, 0xAA, 0xC3]);
     assert_eq!(
-        lines[1..3],
+        lines,
         [
-            "  write::<u32>(edi, read::<u32>(esi));",
-            "  write::<u8>(edi + 4, al);"
+            "struct A { field_0: u32, field_4: u8 } // edi",
+            "fn start() {",
+            "  edi.field_0 = read::<u32>(esi);",
+            "  edi.field_4 = al;",
+            "  return;",
+            "}"
         ]
     );
 }
@@ -669,8 +770,8 @@ fn a_register_can_hold_several_variables() {
     ];
     let lines = rust(Kind::Bits64, &code);
     for line in [
-        "eax = read::<u32>(rcx);",
-        "eax_2 = read::<u32>(rcx + 8);",
+        "eax = rcx.field_0;",
+        "eax_2 = rcx.field_8;",
         "eax_2 += 1;",
         "return rax_2;",
     ] {
@@ -737,7 +838,7 @@ fn older_decimal_numbers_are_calculated() {
     assert_eq!(
         rust(Kind::Bits32, &with_number(&code)),
         [
-            "fn start(arg_4, arg_c) {",
+            "fn start(arg_4: f64, arg_c: f64) -> f64 {",
             "  return (arg_4 * 2.5).sqrt() - arg_c;",
             "}"
         ]
@@ -756,7 +857,11 @@ fn a_division_by_a_constant_is_shown_as_one() {
         0x01, 0xD0, // add eax, edx
         0xC3,
     ];
-    let expected = ["fn start(rcx) {", "  return (ecx as i32 / 7) as u32;", "}"];
+    let expected = [
+        "fn start(ecx: u32) -> u32 {",
+        "  return (ecx as i32 / 7) as u32;",
+        "}",
+    ];
     assert_eq!(rust(Kind::Bits64, &code), expected);
 }
 
@@ -778,13 +883,14 @@ fn results_stand_where_they_are_decided() {
     assert_eq!(
         rust(Kind::Bits64, &code),
         [
-            "fn start(rcx, rdx) {",
+            "struct A { field_0: u32, field_10: &mut A } // rax",
+            "fn start(rcx: u64, edx: u32) -> &mut A {",
             "  rax = read::<u64>(rcx);",
             "  if rax == 0 {",
             "    return 0;",
             "  }",
-            "  while read::<u32>(rax) != edx {",
-            "    rax = read::<u64>(rax + 0x10);",
+            "  while rax.field_0 != edx {",
+            "    rax = rax.field_10;",
             "    if rax == 0 {",
             "      return 0;",
             "    }",
@@ -830,7 +936,7 @@ fn the_protection_of_the_stack_is_left_out() {
         0xC3,
     ];
     let lines = rust_with(Kind::Bits64, &code, "__security_check_cookie");
-    assert_eq!(lines, ["fn start() {", "  return 5;", "}"]);
+    assert_eq!(lines, ["fn start() -> u32 {", "  return 5;", "}"]);
 }
 
 #[test]
@@ -1078,7 +1184,11 @@ fn writes_programs_for_linux() {
     assert_eq!(rust(0x1000), ["fn start() {", "return Open(5, 7);", "}"]);
     assert_eq!(
         rust(0x1010),
-        ["fn inner(rdi, rsi) {", "return edi + esi;", "}"]
+        [
+            "fn inner(edi: u32, esi: u32) -> u32 {",
+            "return edi + esi;",
+            "}"
+        ]
     );
     assert_eq!(rust(0x1020), ["fn main() {", "return inner();", "}"]);
 }
@@ -1098,7 +1208,7 @@ fn a_register_that_is_partly_written_is_no_argument() {
         0xC3,
     ];
     let text = rust(Kind::Bits64, &code);
-    assert_eq!(text[0], "fn start(rcx, rdx) {");
+    assert_eq!(text[0], "fn start(rcx: u64, rdx: u64) -> u64 {");
     assert_eq!(
         text[3],
         "    write::<u8>(rdx + rax, read::<u8>(rcx + rax) ^ 0xa5);"

@@ -1559,7 +1559,7 @@ mod tests {
             0xD65F_03C0, // ret
         ];
         let expected = [
-            "fn start(x0, x1) {",
+            "fn start(x0: u64, x1: u64) -> u64 {",
             "    return (read::<u32>(x0 + (x1 << 3) + 0x10) & 0xff00) as u64 + w1 as i32 as u64 * (x0 >> 4 & 0xff);",
             "}",
         ];
@@ -1575,7 +1575,7 @@ mod tests {
             0xD65F_03C0, // ret
         ];
         let expected = [
-            "fn start(x0, x1, x2) {",
+            "fn start(w0: u32, w1: u32, w2: u32) -> u32 {",
             "    w8 = if (w0 as i32) < 0xa { w1 } else { w2 };",
             "    return if w0 != 0xa { w8 + 1 } else { w8 };",
             "}",
@@ -1595,7 +1595,7 @@ mod tests {
             0xD65F_03C0, // ret
         ];
         let expected = [
-            "fn start(x0, x1) {",
+            "fn start(w0: u32, w1: u32) -> u32 {",
             "    if (w0 != 1) & (w1 > 5) {",
             "        return 0;",
             "    }",
@@ -1616,7 +1616,7 @@ mod tests {
             0xD65F_03C0, // ret
         ];
         let expected = [
-            "fn start(x0, x1) {",
+            "fn start(x0: u64, x1: u64) -> u64 {",
             "    x8 = x0 + x1;",
             "    if (x0 as i64).overflowing_add(x1 as i64).1 {",
             "        return 0xffffffffffffffff;",
@@ -1636,7 +1636,7 @@ mod tests {
             0xD65F_03C0, // ret
         ];
         let expected = [
-            "fn start(x0, x1, x2, x3) {",
+            "fn start(x0: u64, x1: u64, x2: u64, x3: u64) -> u8 {",
             "    let is_1108 = !(((x1 + x3 + (x0 + x2 < x0) as u64) < x1) | (x0 + x2 < x0) & (x1 + x3 + (x0 + x2 < x0) as u64 == x1));",
             "    x1_2 = x1 + x3 + (x0 + x2 < x0) as u64;",
             "    return !is_1108;",
@@ -1654,7 +1654,7 @@ mod tests {
             0xD65F_03C0, // ret
         ];
         let expected = [
-            "fn start(x0, x1, x2, x3) {",
+            "fn start(x0: u64, x1: u64, x2: u64, x3: u64) -> u8 {",
             "    return !((x1 as i64 > x3 as i64) | (x0 >= x2) & (x1 == x3));",
             "}",
         ];
@@ -1673,7 +1673,7 @@ mod tests {
             0xD65F_03C0, // ret
         ];
         let expected = [
-            "fn start(x0) {",
+            "fn start(w0: u32) -> u32 {",
             "    w8 = 0;",
             "    loop {",
             "        w8 += w0 & 1;",
@@ -1698,7 +1698,7 @@ mod tests {
             0xD65F_03C0, // ret
         ];
         let expected = [
-            "fn start(x0) {",
+            "fn start(w0: u32) -> u32 {",
             "    if w0 & 0x20 == 0 {",
             "        return 9;",
             "    }",
@@ -1717,7 +1717,7 @@ mod tests {
             0xD65F_03C0, // ret
         ];
         let expected = [
-            "fn start(d0, d1, d2) {",
+            "fn start(d0: f64, d1: f64, d2: f64) {",
             "    d1_2 = d0 * d1;",
             "    d0_2 = d1_2 + d2;",
             "    return d0_2 as i32 as u32;",
@@ -1736,7 +1736,7 @@ mod tests {
             0xD65F_03C0, // ret
         ];
         let expected = [
-            "fn start(x0, x1) {",
+            "fn start(x0: u64, w1: u32) -> u64 {",
             "    loop {",
             "        w8 = load_exclusive::<u32>(x0);",
             "        w9 = store_exclusive::<u32>(x0, w8 + w1);",
@@ -1760,7 +1760,7 @@ mod tests {
             0xD65F_03C0, // ret
         ];
         let expected = [
-            "fn start(x0) {",
+            "fn start(x0: u64) {",
             "    v1 = u32x4::splat(1);",
             "    v0 = read::<u32x4>(x0) + u32x4(v1);",
             "    write::<u128>(x0, v0);",
@@ -1779,7 +1779,7 @@ mod tests {
             0xD65F_03C0, // ret
         ];
         let expected = [
-            "fn start(x0, d0) {",
+            "fn start(x0: u64, d0: u128) -> u32 {",
             "    asm!(\"unknown 0x2518e3e0\");",
             "    asm!(\"unknown 0xa400a000\");",
             "    return 3;",
@@ -1801,7 +1801,7 @@ mod tests {
             0xD65F_03C0, // ret
         ];
         let expected = [
-            "fn start(x0, x1) {",
+            "fn start(x0: u64, x1: u64) -> u64 {",
             "    x0_2 = call(x1)();",
             "    return x0_2 + x0;",
             "}",

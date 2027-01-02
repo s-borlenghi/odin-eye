@@ -112,7 +112,7 @@ mod tests {
             .map(|line| line.text)
             .collect();
         let expected = [
-            "fn start(rcx) {",
+            "fn start(ecx: u32) -> u32 {",
             "if ecx != 0 {",
             "return 7;",
             "}",
