@@ -42,6 +42,8 @@ The files are not signed with a paid certificate, so your system may warn you th
 
 On Windows the app goes to `C:\Program Files\Odin Eye`, or to `AppData\Local\Programs\Odin Eye` if it is only for you. A version before 1.0 is replaced, and your notes stay.
 
+**Updating:** download the file of the new version and start it the same way. On Windows it says which version you have and asks whether to update it; then it closes the app, replaces it in its folder and opens the new one. On a Mac, drag the new one over the old one. `apt` replaces the old version by itself. Your names, comments and settings stay.
+
 To check your download first, compare its SHA-256 fingerprint with `SHA256SUMS.txt` from the same release.
 
 ## Features

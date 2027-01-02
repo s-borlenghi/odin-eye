@@ -45,6 +45,7 @@ On this computer with Windows, in six languages and a small window. Older number
 - **Tutorial:** played from the first to the last task in the real app, also with wrong answers, and each task was looked at in five more languages.
 - **Names:** 50,606 of 52,962 functions got the right partner in another version of their file, 271 a wrong one. All recognised library functions that could be checked had the right name.
 - **Signs:** tried with 18,772 honest Windows files, not with malware. Those for Linux only with a few honest files.
+- **Installer for Windows:** updated an older version with the app open, said no, and an older version over a newer one. For one user; for everybody it is the same code, but it was not tried.
 - **Not tried:** the app on a real Mac or Linux desktop, the dialogs that choose a file, the descriptions of instructions for several numbers against a processor.
 
 ## Ideas, not decided

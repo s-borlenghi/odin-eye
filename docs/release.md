@@ -8,7 +8,7 @@ Looks inside programs for Windows and Linux: functions, texts, imports, a graph,
 
 The files ending in `command-line.tar.gz` hold only the command line tool; on Windows it is in the zip file.
 
-On Windows the app is now in the usual folder for programs. The installer removes an older version by itself, and your notes stay.
+Updating: start the new file. On Windows it asks once, then replaces the old version. Your names, comments and settings stay.
 
 Did you store an API key in version 0.1 or 0.2? The app does not use it any more. Delete the entry with `claude-api-key` and `odin-eye` in the password store of your system (on Windows: Credential Manager, Windows Credentials).
 

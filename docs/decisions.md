@@ -5,6 +5,7 @@ Newest first. `/design` adds a line after each decision.
 ## Decided
 | Date | Decision | Reason |
 |---|---|---|
+| 2027-01-02 | The installer for Windows updates an older version after one question, in its own folder. The app does not look for new versions | Before, it asked whether to uninstall first, which sounds as if notes were lost. Looking for versions would need the internet, and the app sends nothing there |
 | 2027-01-02 | The debugger is a package of its own, `debugger/`, that only the app uses | The library and the command line tool stay unable to run anything, and all `unsafe` code is in one place |
 | 2027-01-02 | `windows-sys` in the debugger | The definitions of Windows, from Microsoft. It was in the app already, through Tauri. Writing them ourselves would only add mistakes |
 | 2027-01-02 | The debugger starts programs, but does not join ones that run already | Starting covers nearly everything, and nobody can choose a wrong program by mistake. Can be added later |
