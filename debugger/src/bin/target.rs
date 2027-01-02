@@ -92,6 +92,38 @@ fn main() {
                 std::thread::sleep(std::time::Duration::from_millis(2));
             }
         }
+        // A new thread writes the same number again and again.
+        "count_young" => {
+            let number = Box::leak(Box::new(0_u32));
+            let place = number as *mut u32 as usize;
+            say(&format!("{place:#x}\0"));
+            let write = move || {
+                for _ in 0..200 {
+                    // SAFETY: the number lives for ever, and nobody else uses it.
+                    unsafe { (place as *mut u32).write_volatile(1) }
+                    std::thread::sleep(std::time::Duration::from_millis(2));
+                }
+            };
+            // About when the test has read the address.
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            std::thread::spawn(write).join().unwrap();
+            6
+        }
+        // Each time another thread changes the number.
+        "count_apart" => {
+            let number = Box::leak(Box::new(0_u32));
+            let place = number as *mut u32 as usize;
+            say(&format!("{place:#x}\0"));
+            for _ in 0..50 {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+                let add = move || {
+                    // SAFETY: the number lives for ever, and only one thread runs at a time.
+                    unsafe { *(place as *mut u32) += 3 }
+                };
+                std::thread::spawn(add).join().unwrap();
+            }
+            6
+        }
         "wait" => loop {
             std::thread::sleep(std::time::Duration::from_millis(5));
         },

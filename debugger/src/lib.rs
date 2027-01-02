@@ -4,6 +4,7 @@
 //! Windows only talks to the thread that started the program. So a thread of its own does all the
 //! work (`windows/`), and `Debugger` sends it questions. What it knows is in a `Snapshot`.
 
+pub mod condition;
 pub mod frames;
 pub mod lines;
 pub mod search;
@@ -15,6 +16,7 @@ use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use condition::Condition;
 use frames::Frame;
 use search::{Found, Kind, Match, Wanted};
 
@@ -74,6 +76,12 @@ pub enum Why {
     /// At code that the program runs before its first instruction.
     Early,
     Breakpoint,
+    /// An instruction has used a place that is watched. It is the one before the next.
+    Watched {
+        address: u64,
+        old: u64,
+        new: u64,
+    },
     /// The program has an instruction that calls a debugger.
     OwnBreakpoint,
     /// A step is done.
@@ -93,6 +101,20 @@ pub enum State {
     Running,
     Paused(Why),
     Ended { code: u32 },
+}
+
+/// So many places can be watched: the processor does it, and it has no more.
+pub const MOST_WATCHED: usize = 4;
+
+/// A place in memory where the program stops when it writes there.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Watch {
+    /// A multiple of the size.
+    pub address: u64,
+    /// 1, 2, 4 or 8 bytes.
+    pub size: u8,
+    /// It also stops when it reads there.
+    pub is_read_too: bool,
 }
 
 /// The program itself or a library that it uses.
@@ -142,6 +164,7 @@ pub struct Snapshot {
     /// The functions that are not finished, the newest first.
     pub frames: Vec<Frame>,
     pub breakpoints: Vec<u64>,
+    pub watched: Vec<Watch>,
     /// The places that always keep their value, and these values.
     pub held: Vec<(u64, Vec<u8>)>,
     /// The newest last. Only the last ones are kept.
@@ -155,6 +178,15 @@ enum Question {
     Stop,
     Breakpoint {
         address: u64,
+        is_on: bool,
+    },
+    /// A breakpoint that is there only stops if this is true.
+    Condition {
+        address: u64,
+        condition: Option<Condition>,
+    },
+    Watch {
+        watch: Watch,
         is_on: bool,
     },
     Thread(u32),
@@ -272,6 +304,17 @@ impl Debugger {
 
     pub fn set_breakpoint(&self, address: u64, is_on: bool) {
         self.ask(Question::Breakpoint { address, is_on });
+    }
+
+    /// The breakpoint there only stops if this is true. Nothing: it always stops.
+    pub fn set_condition(&self, address: u64, condition: Option<Condition>) {
+        self.ask(Question::Condition { address, condition });
+    }
+
+    /// Stops when an instruction uses a place in memory. What the system itself does there is not
+    /// seen. If there is no room for one more, it is not in `Snapshot::watched` afterwards.
+    pub fn watch(&self, watch: Watch, is_on: bool) {
+        self.ask(Question::Watch { watch, is_on });
     }
 
     /// Shows another thread. Steps are always those of the thread that stopped.
