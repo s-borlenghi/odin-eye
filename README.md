@@ -16,11 +16,11 @@
 
 </div>
 
-[![A tour of Odin Eye: a program is opened, its code is shown in three ways, and a function is calculated step by step](docs/images/preview.webp)](docs/video/odin-eye.mp4)
+[![A tour of Odin Eye: a program is opened, its code is shown in three ways, and a function is calculated step by step](docs/images/preview.webp)](https://cdn.jsdelivr.net/gh/s-borlenghi/odin-eye@main/docs/video/odin-eye.mp4)
 
 <div align="center">
 
-**[▶ Watch the video with sound (1 minute)](docs/video/odin-eye.mp4)**
+**[▶ Watch the video with sound (1 minute)](https://cdn.jsdelivr.net/gh/s-borlenghi/odin-eye@main/docs/video/odin-eye.mp4)**
 
 </div>
 

@@ -5,7 +5,7 @@ Newest first. `/design` adds a line after each decision.
 ## Decided
 | Date | Decision | Reason |
 |---|---|---|
-| 2027-01-02 | The video (8 MB) and its moving preview (4 MB) are in the repository, not on a video site | The README shows them without another company that follows the readers. Change them rarely: every version stays in the history |
+| 2027-01-02 | The video (8 MB) and its moving preview (4 MB) are in the repository, not on a video site | GitHub plays no files of this size, so the link goes to jsDelivr, which delivers files of GitHub projects as they are. Change them rarely: every version stays in the history |
 | 2027-01-02 | The size of the text changes the whole window, from 80 % to 200 %, and below 800 points of width everything stands below the code | One setting works for every page, and nothing overlaps or is cut off when somebody needs large letters |
 | 2027-01-02 | On macOS and Linux the menu shows the debugger, but it cannot be chosen, and it says why | Who looks for it should learn that it is missing there, not think that the app is broken |
 | 2027-01-02 | The debugger joins only programs that come from the open file. The start page lists the running programs, but choosing one only opens its file | So the page always shows the right code, and one wrong click changes nothing. A second question comes before joining |
