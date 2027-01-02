@@ -13,8 +13,10 @@ pub const OVERFLOW: u64 = 1 << 11;
 pub const RESULT: u64 = CARRY | PARITY | HALF | ZERO | SIGN | OVERFLOW;
 
 const STACK: usize = 4;
-/// `rcx`, `rdx`, `r8` and `r9` hold the first arguments in 64-bit programs.
-pub const ARGUMENTS: [usize; 4] = [1, 2, 8, 9];
+/// Where the first arguments are in 64-bit programs for Windows: `rcx`, `rdx`, `r8` and `r9`.
+pub const ON_WINDOWS: &[usize] = &[1, 2, 8, 9];
+/// The same for Linux: `rdi`, `rsi`, `rdx`, `rcx`, `r8` and `r9`.
+pub const ON_LINUX: &[usize] = &[7, 6, 2, 1, 8, 9];
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Registers {
@@ -25,7 +27,8 @@ pub struct Registers {
     pub flags: u64,
     /// The address of the next instruction.
     pub next: u64,
-    /// Where the thread's own data is: the start of `gs` (64-bit) or `fs` (32-bit).
+    /// Where the thread's own data is: the start of `gs` (64-bit) or `fs` (32-bit)
+    /// on Windows, and the other way round on Linux.
     pub thread: u64,
 }
 

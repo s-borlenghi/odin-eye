@@ -4,7 +4,7 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 
 pub const HELP: &str = "\
-Looks inside Windows program files (.exe, .dll, .sys). Nothing in them is run.
+Looks inside programs for Windows (.exe, .dll, .sys) and Linux. Nothing in them is run.
 
 Usage: odin-eye [options] <file>
        odin-eye --compare [--json] <old file> <new file>

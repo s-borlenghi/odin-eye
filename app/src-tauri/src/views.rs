@@ -7,7 +7,7 @@ use odin_eye::analysis::{
     Block, Function, Level, Line, Part, PartKind, ReferenceKind, RustLine, WayKind, find_signs,
     list_function, randomness, write_named_rust,
 };
-use odin_eye::pe::{Kind, Machine, Section};
+use odin_eye::pe::{Format, Kind, Machine, Section};
 use serde::Serialize;
 
 use crate::session::Session;
@@ -21,6 +21,8 @@ pub struct Overview {
     path: String,
     size: usize,
     sha256: String,
+    /// The system that the program is for.
+    system: &'static str,
     machine: String,
     is_library: bool,
     /// Missing if the compiler wrote something else there.
@@ -96,6 +98,10 @@ impl Overview {
             path: session.path.display().to_string(),
             size: program.bytes.len(),
             sha256: session.sha256.clone(),
+            system: match header.format {
+                Format::Windows => "Windows",
+                Format::Linux => "Linux",
+            },
             machine,
             is_library: header.is_library,
             time: program.has_real_time.then_some(header.time),

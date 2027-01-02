@@ -1,0 +1,557 @@
+malloc block size
+calloc block count size
+realloc block old_block size
+reallocarray block old_block count size
+aligned_alloc block alignment size
+posix_memalign error block_address alignment size
+memalign block alignment size
+malloc_usable_size size block
+free - block
+mmap memory address size protection flags fd offset
+mmap64 memory address size protection flags fd offset
+munmap error address size
+mprotect error address size protection
+mremap memory address old_size new_size flags
+madvise error address size advice
+msync error address size flags
+mlock error address size
+munlock error address size
+memfd_create fd name flags
+shm_open fd name flags mode
+shm_unlink error name
+shmget id key size flags
+shmat memory id address flags
+shmdt error address
+shmctl error id command buffer
+brk error address
+sbrk memory distance
+memcpy - target source size
+memmove - target source size
+mempcpy end target source size
+memset - target byte size
+memcmp order first second size
+bcmp order first second size
+memchr found buffer byte size
+memrchr found buffer byte size
+memmem found buffer size wanted wanted_size
+bzero - target size
+explicit_bzero - target size
+strlen length text
+strnlen length text limit
+strcpy - target source
+strncpy - target source size
+stpcpy end target source
+strlcpy length target source size
+strcat - target source
+strncat - target source size
+strcmp order first second
+strncmp order first second size
+strcasecmp order first second
+strncasecmp order first second size
+strcoll order first second
+strchr found text letter
+strrchr found text letter
+strchrnul found text letter
+strstr found text wanted
+strcasestr found text wanted
+strpbrk found text letters
+strspn length text letters
+strcspn length text letters
+strtok part text separators
+strtok_r part text separators state
+strsep part text_address separators
+strdup copy text
+strndup copy text size
+strerror message error
+strerror_r message error buffer size
+strsignal message signal
+strtol number text end base
+strtoul number text end base
+strtoll number text end base
+strtoull number text end base
+strtod - text end
+strtof - text end
+atoi number text
+atol number text
+atoll number text
+atof - text
+toupper letter letter
+tolower letter letter
+isalpha ok letter
+isdigit ok letter
+isalnum ok letter
+isspace ok letter
+isupper ok letter
+islower ok letter
+isprint ok letter
+isxdigit ok letter
+wcslen length text
+wcscpy - target source
+wcscmp order first second
+mbstowcs length target source size
+wcstombs length target source size
+mbrtowc length target source size state
+wcrtomb length target letter state
+iconv_open converter to from
+iconv count converter source source_left target target_left
+iconv_close error converter
+printf length format ...
+fprintf length file format ...
+dprintf length fd format ...
+sprintf length target format ...
+snprintf length target size format ...
+asprintf length target_address format ...
+vprintf length format arguments
+vfprintf length file format arguments
+vsprintf length target format arguments
+vsnprintf length target size format arguments
+vasprintf length target_address format arguments
+__printf_chk length flag format ...
+__fprintf_chk length file flag format ...
+__sprintf_chk length target flag limit format ...
+__snprintf_chk length target size flag limit format ...
+__vfprintf_chk length file flag format arguments
+__vsnprintf_chk length target size flag limit format arguments
+__asprintf_chk length target_address flag format ...
+__memcpy_chk - target source size limit
+__memmove_chk - target source size limit
+__memset_chk - target byte size limit
+__strcpy_chk - target source limit
+__strncpy_chk - target source size limit
+__strcat_chk - target source limit
+__read_chk count fd buffer size limit
+scanf count format ...
+fscanf count file format ...
+sscanf count text format ...
+__isoc99_scanf count format ...
+__isoc99_fscanf count file format ...
+__isoc99_sscanf count text format ...
+__isoc23_sscanf count text format ...
+__isoc23_strtol number text end base
+__isoc23_strtoul number text end base
+__isoc23_strtoll number text end base
+__isoc23_strtoull number text end base
+puts ok text
+putchar letter letter
+putc letter letter file
+fputc letter letter file
+fputs ok text file
+getchar letter
+getc letter file
+fgetc letter file
+ungetc letter letter file
+fgets text buffer size file
+getline length line_address size_address file
+getdelim length line_address size_address separator file
+fopen file path mode
+fopen64 file path mode
+fdopen file fd mode
+freopen file path mode file
+fclose error file
+fflush error file
+fread count buffer size amount file
+fwrite count buffer size amount file
+fseek error file position method
+fseeko error file position method
+fseeko64 error file position method
+ftell position file
+ftello position file
+ftello64 position file
+rewind - file
+feof ok file
+ferror error file
+clearerr - file
+fileno fd file
+setvbuf error file buffer mode size
+setbuf - file buffer
+popen file command mode
+pclose status file
+perror - text
+tmpfile file
+mkstemp fd template
+mkstemp64 fd template
+mkdtemp path template
+open fd path flags ...
+open64 fd path flags ...
+openat fd folder path flags ...
+openat64 fd folder path flags ...
+creat fd path mode
+close error fd
+read count fd buffer size
+write count fd buffer size
+pread count fd buffer size position
+pread64 count fd buffer size position
+pwrite count fd buffer size position
+pwrite64 count fd buffer size position
+readv count fd parts part_count
+writev count fd parts part_count
+lseek position fd position method
+lseek64 position fd position method
+ftruncate error fd size
+ftruncate64 error fd size
+truncate error path size
+fsync error fd
+fdatasync error fd
+dup fd fd
+dup2 fd fd new_fd
+dup3 fd fd new_fd flags
+pipe error fds
+pipe2 error fds flags
+fcntl result fd command ...
+fcntl64 result fd command ...
+ioctl result fd command ...
+flock error fd command
+sendfile count to from position size
+sendfile64 count to from position size
+copy_file_range count from from_position to to_position size flags
+splice count from from_position to to_position size flags
+stat error path information
+stat64 error path information
+fstat error fd information
+fstat64 error fd information
+lstat error path information
+lstat64 error path information
+fstatat error folder path information flags
+fstatat64 error folder path information flags
+statx error folder path flags mask information
+__xstat error version path information
+__xstat64 error version path information
+__fxstat error version fd information
+__fxstat64 error version fd information
+__lxstat error version path information
+__lxstat64 error version path information
+access error path mode
+faccessat error folder path mode flags
+chmod error path mode
+fchmod error fd mode
+fchmodat error folder path mode flags
+chown error path user group
+fchown error fd user group
+lchown error path user group
+umask mode mode
+link error old_path new_path
+symlink error target path
+symlinkat error target folder path
+readlink length path buffer size
+readlinkat length folder path buffer size
+realpath path path buffer
+unlink error path
+unlinkat error folder path flags
+remove error path
+rename error old_path new_path
+renameat error old_folder old_path new_folder new_path
+mkdir error path mode
+mkdirat error folder path mode
+rmdir error path
+chdir error path
+fchdir error fd
+chroot error path
+getcwd path buffer size
+opendir folder path
+fdopendir folder fd
+readdir entry folder
+readdir64 entry folder
+readdir_r error folder entry result
+closedir error folder
+rewinddir - folder
+dirfd fd folder
+scandir count path entries filter compare
+nftw error path callback limit flags
+ftw error path callback limit
+glob error pattern flags callback result
+fnmatch result pattern text flags
+utimensat error folder path times flags
+futimens error fd times
+utimes error path times
+statfs error path information
+statvfs error path information
+mount error source target type flags data
+umount error target
+umount2 error target flags
+inotify_init fd
+inotify_init1 fd flags
+inotify_add_watch watch fd path mask
+inotify_rm_watch error fd watch
+fanotify_init fd flags event_flags
+fork pid
+vfork pid
+clone pid function stack flags argument ...
+execve error path arguments environment
+execv error path arguments
+execvp error name arguments
+execvpe error name arguments environment
+execl error path ...
+execlp error name ...
+fexecve error fd arguments environment
+posix_spawn error pid path actions attributes arguments environment
+posix_spawnp error pid name actions attributes arguments environment
+system status command
+wait pid status
+waitpid pid pid status flags
+waitid error type id information flags
+wait4 pid pid status flags usage
+kill error pid signal
+raise error signal
+killpg error group signal
+tgkill error group thread signal
+exit - code
+_exit - code
+_Exit - code
+quick_exit - code
+abort -
+atexit error function
+__cxa_atexit error function argument module
+__cxa_finalize - module
+on_exit error function argument
+daemon error keep_folder keep_files
+setsid session
+getsid session pid
+setpgid error pid group
+getpgid group pid
+getpid pid
+getppid pid
+gettid thread
+getuid user
+geteuid user
+getgid group
+getegid group
+setuid error user
+setgid error group
+seteuid error user
+setegid error group
+setreuid error user effective_user
+setresuid error user effective_user saved_user
+setresgid error group effective_group saved_group
+setgroups error count groups
+getgroups count size groups
+initgroups error name group
+getpwnam account name
+getpwuid account user
+getpwnam_r error name account buffer size result
+getpwuid_r error user account buffer size result
+getgrnam group name
+getgrgid group group_id
+getspnam account name
+getlogin name
+ptrace result request pid address data
+prctl result option ...
+process_vm_readv count pid parts part_count remote_parts remote_count flags
+process_vm_writev count pid parts part_count remote_parts remote_count flags
+personality old_value value
+capset error header data
+capget error header data
+seccomp error operation flags arguments
+syscall result number ...
+init_module error image size parameters
+finit_module error fd parameters flags
+delete_module error name flags
+signal old_handler signal handler
+sigaction error signal action old_action
+sigprocmask error how signals old_signals
+sigemptyset error signals
+sigfillset error signals
+sigaddset error signals signal
+sigdelset error signals signal
+sigismember ok signals signal
+sigaltstack error stack old_stack
+sigsuspend error signals
+sigwait error signals signal
+pause error
+alarm seconds seconds
+setitimer error which value old_value
+sleep seconds seconds
+usleep error microseconds
+nanosleep error time remaining
+clock_nanosleep error clock flags time remaining
+clock_gettime error clock time
+clock_getres error clock resolution
+gettimeofday error time zone
+time time result
+gmtime date time
+gmtime_r date time result
+localtime date time
+localtime_r date time result
+mktime time date
+timegm time date
+strftime length buffer size format date
+strptime end text format date
+ctime text time
+asctime text date
+difftime - end start
+clock ticks
+getenv value name
+secure_getenv value name
+setenv error name value overwrite
+unsetenv error name
+putenv error text
+getopt option count arguments letters
+getopt_long option count arguments letters long_options index
+sysconf value name
+getpagesize size
+gethostname error buffer size
+sethostname error name size
+uname error information
+sysinfo error information
+getrandom count buffer size flags
+getentropy error buffer size
+rand number
+srand - seed
+random number
+srandom - seed
+rand_r number seed
+getrlimit error resource limits
+getrlimit64 error resource limits
+setrlimit error resource limits
+setrlimit64 error resource limits
+prlimit64 error pid resource new_limits old_limits
+getrusage error who usage
+getpriority priority which who
+setpriority error which who priority
+nice priority change
+sched_yield error
+sched_getaffinity error pid size mask
+sched_setaffinity error pid size mask
+getauxval value type
+dlopen library path flags
+dlsym function library name
+dlvsym function library name version
+dlclose error library
+dlerror message
+dladdr ok address information
+dl_iterate_phdr result callback data
+socket socket domain type protocol
+socketpair error domain type protocol sockets
+connect error socket address address_size
+bind error socket address address_size
+listen error socket waiting
+accept client socket address address_size
+accept4 client socket address address_size flags
+send count socket buffer size flags
+sendto count socket buffer size flags address address_size
+sendmsg count socket message flags
+recv count socket buffer size flags
+recvfrom count socket buffer size flags address address_size
+recvmsg count socket message flags
+shutdown error socket how
+setsockopt error socket level option value size
+getsockopt error socket level option value size
+getsockname error socket address address_size
+getpeername error socket address address_size
+getaddrinfo error host service hints result
+freeaddrinfo - result
+gai_strerror message error
+getnameinfo error address address_size host host_size service service_size flags
+gethostbyname host name
+gethostbyaddr host address size type
+getservbyname service name protocol
+inet_addr address text
+inet_aton ok text address
+inet_ntoa text address
+inet_pton ok domain text address
+inet_ntop text domain address buffer size
+htons number number
+htonl number number
+ntohs number number
+ntohl number number
+if_nametoindex index name
+getifaddrs error list
+freeifaddrs - list
+select count limit read_fds write_fds error_fds timeout
+pselect count limit read_fds write_fds error_fds timeout signals
+poll count fds fd_count timeout
+ppoll count fds fd_count timeout signals
+epoll_create fd size
+epoll_create1 fd flags
+epoll_ctl error epoll command fd event
+epoll_wait count epoll events limit timeout
+epoll_pwait count epoll events limit timeout signals
+eventfd fd value flags
+timerfd_create fd clock flags
+timerfd_settime error fd flags value old_value
+signalfd fd fd signals flags
+isatty ok fd
+ttyname path fd
+tcgetattr error fd settings
+tcsetattr error fd actions settings
+openpty error primary secondary name settings size
+forkpty pid primary name settings size
+posix_openpt fd flags
+grantpt error fd
+unlockpt error fd
+ptsname path fd
+pthread_create error thread attributes function argument
+pthread_join error thread result
+pthread_detach error thread
+pthread_exit - result
+pthread_self thread
+pthread_equal ok first second
+pthread_cancel error thread
+pthread_kill error thread signal
+pthread_sigmask error how signals old_signals
+pthread_setname_np error thread name
+pthread_attr_init error attributes
+pthread_attr_destroy error attributes
+pthread_attr_setstacksize error attributes size
+pthread_attr_setdetachstate error attributes state
+pthread_attr_getstack error attributes stack size
+pthread_getattr_np error thread attributes
+pthread_mutex_init error mutex attributes
+pthread_mutex_destroy error mutex
+pthread_mutex_lock error mutex
+pthread_mutex_trylock error mutex
+pthread_mutex_unlock error mutex
+pthread_mutexattr_init error attributes
+pthread_mutexattr_settype error attributes type
+pthread_mutexattr_destroy error attributes
+pthread_rwlock_init error lock attributes
+pthread_rwlock_rdlock error lock
+pthread_rwlock_wrlock error lock
+pthread_rwlock_unlock error lock
+pthread_rwlock_destroy error lock
+pthread_cond_init error condition attributes
+pthread_cond_wait error condition mutex
+pthread_cond_timedwait error condition mutex time
+pthread_cond_signal error condition
+pthread_cond_broadcast error condition
+pthread_cond_destroy error condition
+pthread_condattr_init error attributes
+pthread_condattr_setclock error attributes clock
+pthread_condattr_destroy error attributes
+pthread_once error control function
+pthread_key_create error key destructor
+pthread_key_delete error key
+pthread_getspecific value key
+pthread_setspecific error key value
+sem_init error semaphore shared value
+sem_wait error semaphore
+sem_post error semaphore
+sem_destroy error semaphore
+qsort - list count size compare
+bsearch found key list count size compare
+abs number number
+labs number number
+setjmp result state
+_setjmp result state
+__sigsetjmp result state save_signals
+longjmp - state value
+siglongjmp - state value
+setlocale locale category name
+openlog - name options facility
+syslog - priority format ...
+closelog -
+regcomp error pattern text flags
+regexec error pattern text count matches flags
+regfree - pattern
+__errno_location error_address
+__stack_chk_fail -
+__assert_fail - text file line function
+__libc_start_main - main count arguments init fini loader_fini stack_end
+__tls_get_addr address index
+__cxa_allocate_exception exception size
+__cxa_throw - exception type destructor
+__cxa_begin_catch object exception
+__cxa_end_catch -
+__cxa_rethrow -
+__cxa_guard_acquire ok guard
+__cxa_guard_release - guard
+_Unwind_Resume - exception

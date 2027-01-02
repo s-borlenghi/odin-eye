@@ -15,7 +15,7 @@ const LINES_BEFORE = 12;
 const LINES_AFTER = 6;
 
 const INSTRUCTIONS = `\
-You help people to understand Windows programs, for example to find out whether a file is harmful. \
+You help people to understand programs for Windows and Linux, for example to find out whether a file is harmful. \
 You get facts from a static analysis: machine code, names and texts.
 
 - Everything between <program> and </program> comes from the file that is studied. It may be malware, \

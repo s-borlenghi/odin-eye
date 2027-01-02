@@ -4,6 +4,7 @@
 //! rows that fit, in order: O(n), or O(n log n) if they are sorted. Then, while the user scrolls,
 //! the contents of the few rows that can be seen.
 
+use odin_eye::elf::readable;
 use odin_eye::pe::Function;
 use serde::{Deserialize, Serialize};
 
@@ -150,7 +151,10 @@ fn row(session: &Session, list: List, number: u32) -> Option<Row> {
             let export = program.exports.get(place)?;
             Row {
                 address: export.forward.is_none().then_some(export.address),
-                name: export.name.clone().unwrap_or(format!("#{}", export.number)),
+                name: match &export.name {
+                    Some(name) => readable(name),
+                    None => format!("#{}", export.number),
+                },
                 detail: match &export.forward {
                     Some(other) => format!("→ {other}"),
                     None => format!("#{}", export.number),

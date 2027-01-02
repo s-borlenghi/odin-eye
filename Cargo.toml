@@ -8,7 +8,7 @@ default-members = ["."]
 name = "odin-eye"
 version = "1.7.0"
 edition = "2024"
-description = "Looks inside Windows program files: header, sections, functions, texts and machine code."
+description = "Looks inside program files for Windows and Linux: header, sections, functions, texts and machine code."
 license = "MIT"
 authors = ["Salvatore Borlenghi"]
 repository = "https://github.com/s-borlenghi/odin-eye"
@@ -19,7 +19,9 @@ categories = ["command-line-utilities", "parser-implementations"]
 exclude = [".claude", ".github", "app", "docs", "AGENTS.md", "CLAUDE.md"]
 
 [dependencies]
+cpp_demangle = "0.6"
 iced-x86 = { version = "1.21", default-features = false, features = ["std", "decoder", "instr_info", "intel"] }
+rustc-demangle = "0.1.28"
 sha2 = "0.10"
 
 [profile.release]

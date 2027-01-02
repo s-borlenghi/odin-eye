@@ -12,12 +12,13 @@ use iced_x86::{
 use super::arguments::count_arguments;
 use super::decimals::{Needed, find_needed, is_large};
 use super::floats::Floats;
+use super::rules::Rules;
 use super::stack::{Stack, behind_jumps, stack_after};
 use super::value::*;
 use crate::analysis::Program;
 use crate::analysis::code::{Switch, targets};
 use crate::analysis::listing::{Listing, instruction_at};
-use crate::pe::Kind;
+use crate::pe::{Format, Kind};
 
 /// How far back the instruction is looked for that answers a question.
 const MOST_STEPS_BACK: usize = 16;
@@ -144,7 +145,7 @@ pub fn lift(program: &Program, listing: &Listing, count: &dyn Fn(u32) -> Option<
     let instructions: Vec<Option<Instruction>> = lines
         .map(|line| instruction_at(program, line.address))
         .collect();
-    let needed = find_needed(listing, &instructions, lifter.word == 8);
+    let needed = find_needed(listing, &instructions, rules_for(program));
     let floats: Floats = lifter.find_floats(listing, &instructions);
     let mut questions = find_questions(listing, &instructions);
     let askers = questions.values().flatten();
@@ -620,6 +621,10 @@ impl Lifter<'_> {
             return Some(Target::Value(self.word(RAX)));
         }
         match self.near_targets(instruction) {
+            Some((address, false)) if self.program.pointers.contains_key(&address) => {
+                let to = self.program.pointers.get(&address)?;
+                Some(Target::Place(*to))
+            }
             Some((address, is_direct)) if is_direct || self.program.name_of(address).is_some() => {
                 Some(Target::Place(address))
             }
@@ -651,7 +656,7 @@ impl Lifter<'_> {
             return habits;
         }
         let name = self.program.name_of(behind_jumps(self.program, address));
-        let count = name.and_then(|name| count_arguments(&name));
+        let count = name.and_then(|name| count_arguments(self.program.header.format, &name));
         let habits = match self.word {
             4 => match stack_after(self.program, address) {
                 Stack::Cleans(size) if size > 0 => (Some((size / 4) as u8), Stack::Cleans(size)),
@@ -693,6 +698,7 @@ impl Lifter<'_> {
     ) {
         // Before a function takes much of the stack, it lets another function check it.
         let keeps_all = self.word == 8
+            && self.program.header.format == Format::Windows
             && next.is_some_and(|next| {
                 next.mnemonic() == Mnemonic::Sub
                     && next.op0_register() == Register::RSP
@@ -801,7 +807,14 @@ impl Lifter<'_> {
     pub fn value(&self, instruction: &Instruction, operand: u32) -> Option<Value> {
         match instruction.op_kind(operand) {
             OpKind::Register => self.register(instruction.op_register(operand)),
-            OpKind::Memory => Some(read(memory_size(instruction)?, self.place(instruction)?)),
+            OpKind::Memory => {
+                let (size, place) = (memory_size(instruction)?, self.place(instruction)?);
+                let pointer = match place {
+                    Value::Number(place) if size == self.word => self.pointer(place),
+                    _ => None,
+                };
+                Some(pointer.unwrap_or_else(|| read(size, place)))
+            }
             OpKind::Immediate8
             | OpKind::Immediate16
             | OpKind::Immediate32
@@ -820,6 +833,14 @@ impl Lifter<'_> {
             }
             _ => None,
         }
+    }
+
+    /// The address that stands at a place that the program cannot change.
+    fn pointer(&self, place: u64) -> Option<Value> {
+        let base = self.program.header.image_base;
+        let place = u32::try_from(place.checked_sub(base)?).ok()?;
+        let to = self.program.pointers.get(&place)?;
+        Some(Value::Number(base.wrapping_add((*to).into())))
     }
 
     /// The address that an instruction uses.
@@ -1356,6 +1377,15 @@ pub fn place_of(name: Register) -> Option<(u8, u8)> {
             Some((XMM0 + name.number() as u8, 0))
         }
         _ => None,
+    }
+}
+
+/// How functions call each other in this program.
+pub fn rules_for(program: &Program) -> &'static Rules {
+    match (program.header.kind, program.header.format) {
+        (Kind::Bits32, _) => &Rules::BITS_32,
+        (Kind::Bits64, Format::Windows) => &Rules::WINDOWS,
+        (Kind::Bits64, Format::Linux) => &Rules::LINUX,
     }
 }
 

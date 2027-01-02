@@ -24,7 +24,7 @@ export function OverviewPage() {
           {main !== null && <button className="main" onClick={() => void goTo(main)}>{t('Show main')}</button>}
         </div>}>
         <div className="stats">
-          <Stat value={overview.machine} label={t(overview.isLibrary ? '{bits}-bit library' : '{bits}-bit program', { bits: overview.addressSize * 8 })} />
+          <Stat value={overview.machine} label={t(overview.isLibrary ? '{bits}-bit library for {system}' : '{bits}-bit program for {system}', { bits: overview.addressSize * 8, system: overview.system })} />
           <Stat value={size(overview.size)} label={t('file size')} />
           <Stat value={count(overview.functions)} label={t('functions')} />
           <Stat value={count(overview.imports)} label={t('imports from {count} libraries', { count: overview.libraries })} />
@@ -32,8 +32,8 @@ export function OverviewPage() {
         <dl>
           <dt>{t('Path')}</dt><dd>{overview.path}</dd>
           <dt>SHA-256</dt><dd className="mono">{overview.sha256}</dd>
-          <dt>{t('Signature')}</dt><dd>{signature(overview)}</dd>
-          <dt>{t('Built')}</dt><dd>{buildDate(overview.time)}</dd>
+          {overview.system === 'Windows' && <><dt>{t('Signature')}</dt><dd>{signature(overview)}</dd>
+            <dt>{t('Built')}</dt><dd>{buildDate(overview.time)}</dd></>}
           <dt>{t('Image base')}</dt><dd className="mono">{full(0)}</dd>
           <dt>{t('Start address')}</dt><dd className="mono">{start === null ? t('none') : full(start)}</dd>
           {start !== null && !overview.isLibrary && <>

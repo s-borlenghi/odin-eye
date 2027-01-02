@@ -1,6 +1,8 @@
 //! Finds readable texts.
 
 const SHORTEST: usize = 5;
+/// Where a file says that it has only numbers.
+pub(super) const SHORTEST_IN_LIST: u32 = 12;
 pub(super) const MOST_TEXTS: usize = 1_000_000;
 
 /// A readable text. Only its place is kept, so a million of them take 12 MB.

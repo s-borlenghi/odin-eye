@@ -442,8 +442,8 @@ impl Step<'_> {
             .instruction
             .virtual_address(operand, 0, |register, _, _| {
                 Some(match register {
-                    Register::GS if self.machine.size() == 8 => registers.thread,
-                    Register::FS if self.machine.size() == 4 => registers.thread,
+                    Register::GS if !self.machine.has_thread_in_fs() => registers.thread,
+                    Register::FS if self.machine.has_thread_in_fs() => registers.thread,
                     register if register.is_segment_register() => 0,
                     register => registers.read(register),
                 })

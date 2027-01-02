@@ -10,6 +10,7 @@ use super::arguments::count_arguments;
 use crate::analysis::Program;
 use crate::analysis::code::{ReferenceKind, removed_by};
 use crate::analysis::listing::instruction_at;
+use crate::pe::Format;
 
 /// So many jumps to other functions are followed.
 const MOST_JUMPS: usize = 4;
@@ -88,7 +89,10 @@ fn cleaned_by(program: &Program, address: u32, jumps: usize) -> Option<u16> {
 
 fn cleaned_by_import(program: &Program, address: u32) -> Option<u16> {
     let library = program.library_at(address)?;
-    if let Some(count) = count_arguments(&program.name_of(address)?) {
+    if program.header.format == Format::Linux {
+        return Some(0);
+    }
+    if let Some(count) = count_arguments(program.header.format, &program.name_of(address)?) {
         return Some(u16::from(count) * 4);
     }
     let is_start = |start: &&str| {

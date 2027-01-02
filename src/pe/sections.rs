@@ -68,6 +68,13 @@ impl Section {
     }
 }
 
+/// The flags of a section that can be read, and what else is allowed.
+pub fn flags_for(can_write: bool, can_run: bool) -> u32 {
+    let write = if can_write { CAN_WRITE } else { 0 };
+    let run = if can_run { CAN_RUN } else { 0 };
+    CAN_READ | write | run
+}
+
 /// Reads the whole section table.
 pub fn read_sections(bytes: &[u8], header: &Header) -> Result<Vec<Section>, Error> {
     let mut sections = Vec::new();

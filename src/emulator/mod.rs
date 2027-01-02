@@ -17,7 +17,7 @@ use std::collections::{HashMap, VecDeque};
 use iced_x86::{Decoder, DecoderOptions, Formatter, Instruction, IntelFormatter};
 
 use crate::analysis::Program;
-use crate::pe::{Function, Kind};
+use crate::pe::{Format, Function, Kind};
 pub use memory::{Access, Fault, NOT_FILLED, Owner, Reason};
 use memory::{Change, Memory, Region};
 pub use registers::Registers;
@@ -36,6 +36,11 @@ const FUNCTIONS: u64 = 0x200_0000;
 const BLOCKS: u64 = 0x800_0000;
 /// Each Windows function gets an address of its own.
 const FUNCTION_STEP: u64 = 16;
+/// The variables that each thread has for itself.
+const MOST_THREAD_DATA: u64 = 0x80_0000;
+/// On Linux, functions put this number on the stack and check at their end whether it is still
+/// there. In a real program it is a different one each time.
+const STACK_GUARD: u64 = 0x1122_3344_5566_7700;
 const MOST_ANSWERED: usize = 64;
 
 /// What the function gets when it is called.
@@ -90,6 +95,7 @@ pub struct Machine {
     depth: i64,
     memory: Memory,
     kind: Kind,
+    format: Format,
     past: VecDeque<Past>,
     past_changes: usize,
     /// Where the invented parts are in memory.
@@ -120,6 +126,7 @@ impl Machine {
             depth: 0,
             memory,
             kind,
+            format: program.header.format,
             past: VecDeque::new(),
             past_changes: 0,
             arena,
@@ -153,9 +160,69 @@ impl Machine {
         };
         self.memory.add_region(stack, region)?;
 
-        // What each program finds about itself and its thread. The rest of it is zero.
+        let size = self.size();
+        if self.format == Format::Linux {
+            self.prepare_linux(program, system)?;
+        } else {
+            self.prepare_windows(program, system)?;
+        }
+        let word = size as u64;
+        let top = stack + STACK_SIZE;
+        let base = program.header.image_base;
+        let mut values = Vec::new();
+        for argument in arguments {
+            let bytes = match argument {
+                Argument::Number(number) => {
+                    values.push(*number);
+                    continue;
+                }
+                Argument::Text(text) => {
+                    let letters = text
+                        .chars()
+                        .map(|letter| u8::try_from(letter).unwrap_or(b'?'));
+                    letters.chain([0]).collect::<Vec<u8>>()
+                }
+                Argument::WideText(text) => {
+                    let letters = text.encode_utf16().chain([0]);
+                    letters.flat_map(u16::to_le_bytes).collect()
+                }
+            };
+            let start = self.ask_for_memory(bytes.len() as u64, 0)?;
+            self.memory.put(program, start, &bytes)?;
+            values.push(start);
+        }
+        // As a call leaves it: the address to go back to, and behind it the other arguments.
+        let places = values.len().max(4) + 1;
+        let stack = (top - 0x100 - (places * size) as u64) & !15;
+        let stack = stack - word;
+        self.first_stack = stack;
+        self.registers.set_stack(stack, size);
+        self.memory
+            .put(program, stack, &self.end().to_le_bytes()[..size])?;
+        for (place, value) in values.into_iter().enumerate() {
+            match self.place_of_argument(place) {
+                Ok(register) => self.registers.general[register] = value,
+                Err(distance) => {
+                    let address = stack + distance;
+                    self.memory
+                        .put(program, address, &value.to_le_bytes()[..size])?;
+                }
+            }
+        }
+        self.registers.next = self.cut(base.wrapping_add(start.into()));
+        self.last = self.registers.next;
+        Ok(())
+    }
+
+    /// What each program for Windows finds about itself and its thread. The rest of it is zero.
+    fn prepare_windows(
+        &mut self,
+        program: &Program,
+        system: impl Fn(u64, u8) -> Region,
+    ) -> Result<(), Fault> {
         let size = self.size();
         let thread = self.arena + SYSTEM;
+        let stack = self.arena + STACK;
         let [process, slots, storage] = [1, 2, 3].map(|place| thread + place * 0x1_0000);
         for (start, size) in [
             (thread, 0x2000),
@@ -192,50 +259,36 @@ impl Machine {
                 .put(program, address, &value.to_le_bytes()[..size])?;
         }
         self.registers.thread = thread;
+        Ok(())
+    }
 
-        let mut values = Vec::new();
-        for argument in arguments {
-            let bytes = match argument {
-                Argument::Number(number) => {
-                    values.push(*number);
-                    continue;
-                }
-                Argument::Text(text) => {
-                    let letters = text
-                        .chars()
-                        .map(|letter| u8::try_from(letter).unwrap_or(b'?'));
-                    letters.chain([0]).collect::<Vec<u8>>()
-                }
-                Argument::WideText(text) => {
-                    let letters = text.encode_utf16().chain([0]);
-                    letters.flat_map(u16::to_le_bytes).collect()
-                }
-            };
-            let start = self.ask_for_memory(bytes.len() as u64, 0)?;
-            self.memory.put(program, start, &bytes)?;
-            values.push(start);
+    /// The thread's own data on Linux: first the variables of the program, and then a few numbers
+    /// of the C library, among them the one that protects the stack.
+    fn prepare_linux(
+        &mut self,
+        program: &Program,
+        system: impl Fn(u64, u8) -> Region,
+    ) -> Result<(), Fault> {
+        let data = program.thread_data.unwrap_or_default();
+        let start = self.arena + SYSTEM;
+        let room = u64::from(data.memory_size).next_multiple_of(data.align.max(16).into());
+        if room > MOST_THREAD_DATA {
+            return Err(Fault::TooMuchMemory);
         }
-        // As a call leaves it: the address to go back to, and in 64-bit programs room for the
-        // first four arguments behind it.
-        let places = values.len().max(4) + 1;
-        let stack = (top - 0x100 - (places * size) as u64) & !15;
-        let stack = stack - word;
-        self.first_stack = stack;
-        self.registers.set_stack(stack, size);
-        self.memory
-            .put(program, stack, &self.end().to_le_bytes()[..size])?;
-        for (place, value) in values.into_iter().enumerate() {
-            match is_64_bit.then(|| registers::ARGUMENTS.get(place)).flatten() {
-                Some(&register) => self.registers.general[register] = value,
-                None => {
-                    let address = stack + (place as u64 + 1) * word;
-                    self.memory
-                        .put(program, address, &value.to_le_bytes()[..size])?;
-                }
-            }
+        let thread = start + room;
+        self.memory.add_region(start, system(room + 0x1000, 0))?;
+        let first = program.layout.position_of(data.address);
+        let bytes =
+            first.and_then(|first| program.bytes.get(first..)?.get(..data.file_size as usize));
+        self.memory.put(program, start, bytes.unwrap_or(&[]))?;
+        let size = self.size();
+        let word = size as u64;
+        let guard = 5 * word;
+        for (place, value) in [(0, thread), (2 * word, thread), (guard, STACK_GUARD)] {
+            self.memory
+                .put(program, thread + place, &value.to_le_bytes()[..size])?;
         }
-        self.registers.next = self.cut(base.wrapping_add(start.into()));
-        self.last = self.registers.next;
+        self.registers.thread = thread;
         Ok(())
     }
 
@@ -454,7 +507,7 @@ impl Machine {
         let stack = self.registers.stack();
         let next = self.read_number(program, stack, size)?;
         let taken = match self.kind {
-            Kind::Bits32 => windows::bytes_taken(name),
+            Kind::Bits32 => windows::bytes_taken(self.format, name),
             Kind::Bits64 => 0,
         };
         self.registers.set_stack(stack + size as u64 + taken, size);
@@ -472,16 +525,35 @@ impl Machine {
         Ok(u64::from_le_bytes(bytes))
     }
 
+    /// The register with an argument, or how far it is from the top of the stack.
+    fn place_of_argument(&self, place: usize) -> Result<usize, u64> {
+        let (registers, distance) = match (self.kind, self.format) {
+            (Kind::Bits32, _) => (&[][..], place),
+            // There is also room for those in registers.
+            (Kind::Bits64, Format::Windows) => (registers::ON_WINDOWS, place),
+            (Kind::Bits64, Format::Linux) => {
+                let all = registers::ON_LINUX;
+                (all, place.saturating_sub(all.len()))
+            }
+        };
+        let register = registers.get(place).copied();
+        register.ok_or((distance as u64 + 1) * self.size() as u64)
+    }
+
     /// An argument of the function that was just called.
     fn argument(&mut self, program: &Program, place: usize) -> Result<u64, Fault> {
-        if self.kind == Kind::Bits64
-            && let Some(&register) = registers::ARGUMENTS.get(place)
-        {
-            return Ok(self.registers.general[register]);
+        match self.place_of_argument(place) {
+            Ok(register) => Ok(self.registers.general[register]),
+            Err(distance) => {
+                let address = self.registers.stack().wrapping_add(distance);
+                self.read_number(program, address, self.size())
+            }
         }
-        let size = self.size();
-        let address = self.registers.stack() + ((place + 1) * size) as u64;
-        self.read_number(program, address, size)
+    }
+
+    /// Which of the two old registers leads to the thread's own data.
+    fn has_thread_in_fs(&self) -> bool {
+        (self.kind == Kind::Bits64) == (self.format == Format::Linux)
     }
 
     /// New memory with an unused page behind it, so that the first byte too far is noticed.
@@ -538,19 +610,35 @@ fn connect_imports(
 ) -> Result<HashMap<u64, String>, Fault> {
     let kind = program.header.kind;
     let mut windows = HashMap::new();
+    // The loader for Linux also writes the addresses that stand in data.
+    if program.header.format == Format::Linux {
+        for &(place, to) in &program.addresses {
+            let [place, to] = [place, to].map(|a| program.header.image_base.wrapping_add(a.into()));
+            if memory.owner_of(place) == Some(Owner::File) {
+                memory.put(program, place, &to.to_le_bytes()[..kind.address_size()])?;
+                memory.changes.clear();
+            }
+        }
+    }
     let functions = program.imports.iter().flat_map(|library| {
         let places = library.places();
-        places.map(move |(function, slot)| (library, slot, function))
+        places.map(move |(function, slot)| {
+            let name = match function {
+                Function::Name(name) => name.clone(),
+                Function::Number(number) => format!("{}#{number}", library.name),
+            };
+            (name, slot)
+        })
     });
-    for (number, (library, slot, function)) in functions.enumerate() {
+    let others = program
+        .other_slots
+        .iter()
+        .map(|(slot, name)| (name.clone(), *slot));
+    for (number, (name, slot)) in functions.chain(others).enumerate() {
         let address = arena + FUNCTIONS + number as u64 * FUNCTION_STEP;
         if address >= arena + BLOCKS {
             return Err(Fault::TooMuchMemory);
         }
-        let name = match function {
-            Function::Name(name) => name.clone(),
-            Function::Number(number) => format!("{}#{number}", library.name),
-        };
         let place = program.header.image_base.wrapping_add(slot.into());
         // A damaged list can lead outside of the file.
         if memory.owner_of(place) == Some(Owner::File) {

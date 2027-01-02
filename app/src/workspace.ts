@@ -248,7 +248,8 @@ export function useNewWorkspace(): Workspace {
 const pickProgram = (title: string) => open({
   title,
   filters: [
-    { name: t('Windows programs'), extensions: PROGRAMS },
+    // Programs for Linux mostly have no ending.
     { name: t('All files'), extensions: ['*'] },
+    { name: t('Windows programs'), extensions: PROGRAMS },
   ],
 });

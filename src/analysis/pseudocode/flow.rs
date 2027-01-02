@@ -1,7 +1,7 @@
 //! Makes the steps of a function shorter without changing what they do.
 //!
 //! Values are put where they are used, what nobody uses is removed, and addresses on the stack are
-//! followed. Calls are taken to keep the rules of Windows: which registers they may change, and
+//! followed. Calls are taken to keep the rules of the system: which registers they may change, and
 //! which ones hold the arguments.
 
 use std::cell::RefCell;
@@ -9,19 +9,18 @@ use std::collections::HashSet;
 
 use super::lift::{Action, Block, Step, Target};
 use super::pushes::{Pushes, cleaned_after, move_stack, near_top, near_top_of, saves};
+use super::rules::Rules;
 use super::stack::Stack;
 use super::structure::Ways;
 use super::value::*;
 
-/// The registers for the first arguments in 64-bit programs: rcx, rdx, r8, r9.
-pub const ARGUMENTS: [u8; 4] = [RCX, RDX, 8, 9];
 /// Registers that a 32-bit function must give back as they were: ebx, ebp, esi, edi. Before they are
 /// written, their value is only saved and means nothing.
 pub const SAVED: [u8; 4] = [3, RBP, 6, 7];
 /// Longer calculations are not put into others.
 const LONGEST_VALUE: usize = 24;
 
-const fn bits(places: &[u8]) -> u64 {
+pub const fn bits(places: &[u8]) -> u64 {
     let mut bits = 0;
     let mut place = 0;
     while place < places.len() {
@@ -31,13 +30,6 @@ const fn bits(places: &[u8]) -> u64 {
     bits
 }
 
-/// Registers that a called function may change.
-const CHANGED_64: u64 = bits(&[RAX, RCX, RDX, 8, 9, 10, 11, 16, 17, 18, 19, 20, 21]);
-/// 32-bit functions often also remove their arguments from the stack.
-const CHANGED_32: u64 = bits(&[RAX, RCX, RDX, RSP, 16, 17, 18, 19, 20, 21, 22, 23]) | 0xFF << MM0;
-const ARGUMENT_BITS: u64 = bits(&[RCX, RDX, 8, 9, 16, 17, 18, 19]);
-/// Large results are not shown at `return`.
-const RESULT_BITS: u64 = bits(&[XMM0]);
 /// Everything that another function could look at. The older decimal numbers are followed exactly.
 const ALL: u64 = (1 << FLOAT) - 1;
 
@@ -46,6 +38,7 @@ pub struct Flow<'a> {
     pub ways: &'a [Ways],
     pub order: &'a [usize],
     pub is_64_bit: bool,
+    pub rules: &'static Rules,
     /// Where something is pushed that is shown as an argument, but stays on the stack.
     pub shown: HashSet<u32>,
     /// The result of the function is a decimal number, which is shown at `return`.
@@ -206,6 +199,7 @@ impl Flow<'_> {
     /// how many it takes, those that the function got itself and passes on are found too.
     fn guess_arguments(&mut self, before: &[Vec<usize>]) {
         let count = self.blocks.len();
+        let all = self.rules.arguments;
         // Written since the last call, and holding anything that a function can use.
         let mut at_end = vec![(0_u64, 0_u64); count];
         let mut has_changed = true;
@@ -213,7 +207,7 @@ impl Flow<'_> {
             has_changed = false;
             for &block in self.order {
                 let is_first = self.order.first() == Some(&block);
-                let at_start = (0, if is_first { bits(&ARGUMENTS) } else { 0 });
+                let at_start = (0, if is_first { bits(all) } else { 0 });
                 let (mut written, mut filled) =
                     before[block].iter().fold(at_start, |sum, &from| {
                         (sum.0 | at_end[from].0, sum.1 | at_end[from].1)
@@ -230,9 +224,9 @@ impl Flow<'_> {
                             // So it is only the most that is possible.
                             let (from, most) = match count {
                                 Some(count) => (filled, usize::from(*count)),
-                                None => (written, ARGUMENTS.len()),
+                                None => (written, all.len()),
                             };
-                            let possible = &ARGUMENTS[..most.min(ARGUMENTS.len())];
+                            let possible = &all[..most.min(all.len())];
                             let last = possible.iter().rposition(|&r| from >> r & 1 == 1);
                             let used = &possible[..last.map_or(0, |last| last + 1)];
                             *arguments = used.iter().map(|&place| register(place)).collect();
@@ -256,11 +250,7 @@ impl Flow<'_> {
 
     /// Which registers a call may change.
     pub fn changed(&self, keeps_all: bool) -> u64 {
-        match (keeps_all, self.is_64_bit) {
-            (true, _) => 0,
-            (false, true) => CHANGED_64,
-            (false, false) => CHANGED_32,
-        }
+        if keeps_all { 0 } else { self.rules.changed }
     }
 
     /// Numbers and stack addresses in registers at the start of each block, on every way there.
@@ -386,12 +376,7 @@ impl Flow<'_> {
 
     /// The registers that are needed before an action, if `used` are needed after it.
     pub fn used_by(&self, action: &Action, used: u64, is_careful: bool) -> u64 {
-        let unknown = match self.is_64_bit && is_careful {
-            true => ARGUMENT_BITS,
-            // Some functions get arguments in registers in 32-bit programs too.
-            false if is_careful => bits(&[RCX, RDX]),
-            false => 0,
-        };
+        let unknown = if is_careful { self.rules.given } else { 0 };
         match action {
             Action::Set(Variable::Register(place), value) => {
                 used & !(1 << place) | registers_in(value)
@@ -408,7 +393,7 @@ impl Flow<'_> {
                 // In 64-bit programs, registers that were written are among the arguments already.
                 let unknown = unknown
                     & if self.is_64_bit {
-                        !bits(&ARGUMENTS)
+                        !bits(self.rules.arguments)
                     } else {
                         ALL
                     };
@@ -425,7 +410,7 @@ impl Flow<'_> {
             Action::Pop(place) => used & !(1 << place) | 1 << RSP,
             Action::Return(value) => {
                 let is_hidden = is_careful && !self.gives_decimal;
-                registers_in(value) | if is_hidden { RESULT_BITS } else { 0 }
+                registers_in(value) | if is_hidden { self.rules.results } else { 0 }
             }
             Action::LeaveIf(question, target) => {
                 used | registers_in(question) | registers_of(target) | unknown
@@ -609,6 +594,7 @@ impl Flow<'_> {
                 values,
                 pushes: Pushes::default(),
                 looked_at: &looked_at,
+                rules: self.rules,
                 given: Vec::new(),
                 removed: vec![false; steps.len()],
                 own: Vec::new(),
@@ -919,7 +905,10 @@ impl Flow<'_> {
                 Action::Return(value) => {
                     count(&mut uses, value);
                     if !self.gives_decimal {
-                        uses[XMM0 as usize] = MANY;
+                        let results = uses.iter_mut().enumerate();
+                        results
+                            .filter(|(place, _)| self.rules.results >> place & 1 == 1)
+                            .for_each(|(_, uses)| *uses = MANY);
                     }
                 }
                 Action::Push(value) | Action::Jump(value) => count(&mut uses, value),
@@ -1047,7 +1036,8 @@ impl Flow<'_> {
                     value: Value::Variable(Variable::Register(register)),
                     ..
                 } if changed >> register & 1 == 0 => {
-                    let is_argument = ARGUMENTS.contains(register) && (8..0x28).contains(slot);
+                    let is_argument = self.rules.arguments.contains(register)
+                        && (8..self.rules.first_on_stack).contains(slot);
                     if is_argument || self.changed(false) >> register & 1 == 0 {
                         saved.push((place, *slot));
                     }
@@ -1141,6 +1131,7 @@ struct Mover<'a> {
     pushes: Pushes,
     /// The places on the stack that are used in the function.
     looked_at: &'a [(i64, i64)],
+    rules: &'static Rules,
     /// What was written to places on the stack that this function does not look at. Step, place
     /// and value.
     given: Vec<(usize, i64, Value)>,
@@ -1239,10 +1230,13 @@ impl Mover<'_> {
     /// stack, above the space for the first four.
     fn take_given(&mut self, arguments: &mut Vec<Value>, most: usize) {
         let top = Value::Variable(Variable::Register(RSP));
-        while (ARGUMENTS.len()..most).contains(&arguments.len())
+        let in_registers = self.rules.arguments.len();
+        // The address to go back to is not there yet.
+        let first = self.rules.first_on_stack - 8;
+        while (in_registers..most).contains(&arguments.len())
             && let Value::Stack(top) = self.look_up(top.clone())
         {
-            let slot = top + arguments.len() as i64 * 8;
+            let slot = top + first + (arguments.len() - in_registers) as i64 * 8;
             let Some(place) = self.given.iter().position(|given| given.1 == slot) else {
                 break;
             };

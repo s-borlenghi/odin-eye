@@ -9,7 +9,7 @@ use odin_eye::analysis::{Comparison, Only, Program, Sign, find_signs};
 use odin_eye::pe::{Error, Export, Function, Library, Section, Signature};
 
 use crate::options::Options;
-use crate::report::{machine_name, rights};
+use crate::report::{machine_name, rights, system_name};
 
 /// One object. Parts that were not asked for are missing. Damaged lists are empty, and `problems`
 /// says why.
@@ -87,6 +87,7 @@ fn header(program: &Program) -> String {
     let main = program.main;
     object(&[
         ("size", program.bytes.len().to_string()),
+        ("system", text(system_name(header.format))),
         ("machine", text(&machine_name(&header.machine))),
         ("bits", (header.kind.address_size() * 8).to_string()),
         ("isLibrary", header.is_library.to_string()),

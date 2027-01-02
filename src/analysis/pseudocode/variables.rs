@@ -12,7 +12,7 @@ use super::as_name;
 use super::flow::{Flow, registers_in, values_in, written_by};
 use super::lift::{Action, Block, Target};
 use super::value::*;
-use super::windows::names_of;
+use super::windows::Names;
 use super::write::register_name;
 
 /// The registers before this one are followed, but not the top of the stack, `fs` and `gs`.
@@ -339,7 +339,7 @@ impl Variables {
         &mut self,
         flow: &Flow,
         given: &HashMap<String, String>,
-        called: impl Fn(&Target) -> Option<String>,
+        called: impl Fn(&Target) -> Option<&'static Names>,
         slot_id: impl Fn(i64) -> String,
     ) -> HashMap<i64, String> {
         let mut ideas: Vec<(Named, u8, &str)> = Vec::new();
@@ -362,7 +362,7 @@ impl Variables {
                 else {
                     continue;
                 };
-                let Some(names) = called(target).and_then(|name| names_of(&name)) else {
+                let Some(names) = called(target) else {
                     continue;
                 };
                 let key = (block, place);

@@ -12,7 +12,6 @@ const KINDS: &[(&[u8], &str)] = &[
         b"\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1",
         "it is an installer package (.msi) or an old Office document",
     ),
-    (b"\x7FELF", "it is a program for Linux"),
     (b"\xCF\xFA\xED\xFE", "it is a program for macOS"),
     (b"\xCE\xFA\xED\xFE", "it is a program for macOS"),
     (b"%PDF-", "it is a PDF document"),
@@ -65,8 +64,8 @@ mod tests {
     fn knows_common_files() {
         assert_eq!(recognize(b"PK\x03\x04rest"), Some(ARCHIVE));
         assert_eq!(
-            recognize(b"\x7FELF\x02\x01"),
-            Some("it is a program for Linux")
+            recognize(b"\xCF\xFA\xED\xFE"),
+            Some("it is a program for macOS")
         );
         assert_eq!(recognize(b""), Some("it is empty"));
     }

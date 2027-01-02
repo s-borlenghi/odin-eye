@@ -13,6 +13,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use odin_eye::analysis::{Program, find_signs, list_function, write_rust};
+use odin_eye::elf::is_elf;
 
 const BIGGEST_FILE: usize = 300_000;
 /// Of each copy. The first ones and the last ones are read.
@@ -81,7 +82,7 @@ fn small_programs(folder: &Path) -> std::io::Result<Vec<(PathBuf, Vec<u8>)>> {
     paths.sort();
     let files = paths.into_iter().filter_map(|path| {
         let bytes = fs::read(&path).ok()?;
-        bytes.starts_with(b"MZ").then_some((path, bytes))
+        (bytes.starts_with(b"MZ") || is_elf(&bytes)).then_some((path, bytes))
     });
     Ok(files.collect())
 }

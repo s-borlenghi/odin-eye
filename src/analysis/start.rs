@@ -9,7 +9,7 @@ use iced_x86::{FlowControl, Instruction, Mnemonic, OpKind, Register};
 use super::Program;
 use super::code::{Function, ReferenceKind};
 use super::listing::instruction_at;
-use crate::pe::Kind;
+use crate::pe::{Format, Kind};
 
 /// The code of the compiler is not longer than this.
 const LONGEST_START: u32 = 0x1000;
@@ -23,11 +23,19 @@ const MZ: u64 = 0x5A4D;
 const PE: u64 = 0x4550;
 
 /// The function that the author wrote as `main` or `WinMain`.
-pub fn find_main(program: &Program) -> Option<u32> {
+/// `named` is the function that the file itself calls `main`.
+pub fn find_main(program: &Program, named: Option<u32>) -> Option<u32> {
     if program.header.is_library || program.header.start_address == 0 {
         return None;
     }
+    if let Some(main) = named {
+        return Some(rust_main(program, main).unwrap_or(main));
+    }
     let first = program.code.function_at(program.header.start_address)?;
+    if program.header.format == Format::Linux {
+        let main = given_to_library(program, first)?;
+        return Some(rust_main(program, main).unwrap_or(main));
+    }
     let mut candidates = vec![first];
     let mut place = 0;
     while let Some(&function) = candidates.get(place) {
@@ -149,6 +157,51 @@ fn given_to_cygwin(program: &Program, instructions: &[Instruction]) -> Option<u3
     given.next().map(|reference| reference.to)
 }
 
+/// Programs for Linux start with a small function that gives the address of `main` to the C library
+/// as the first argument. The library of musl has one more function in between.
+fn given_to_library(program: &Program, first: Function) -> Option<u32> {
+    let mut function = first;
+    for _ in 0..2 {
+        let instructions = read(program, function);
+        let place = instructions.iter().position(|instruction| {
+            is_call(instruction)
+                || instruction.flow_control() == FlowControl::UnconditionalBranch
+                || instruction.flow_control() == FlowControl::IndirectBranch
+        })?;
+        let mut before = instructions[..place].iter().rev();
+        let argument = before.find(|instruction| match program.header.kind {
+            Kind::Bits32 => instruction.mnemonic() == Mnemonic::Push,
+            Kind::Bits64 => {
+                instruction.op0_kind() == OpKind::Register
+                    && instruction.op0_register().full_register() == Register::RDI
+            }
+        });
+        let header = &program.header;
+        let address = argument.and_then(|instruction| {
+            let place = match instruction.op_kind(instruction.op_count().checked_sub(1)?) {
+                OpKind::Memory if instruction.mnemonic() == Mnemonic::Lea => {
+                    instruction.memory_displacement64()
+                }
+                // Programs with a fixed place have the address itself.
+                OpKind::Immediate32to64 | OpKind::Immediate64 => instruction.immediate(1),
+                OpKind::Immediate32 => instruction.immediate32().into(),
+                _ => return None,
+            };
+            u32::try_from(place.checked_sub(header.image_base)?).ok()
+        });
+        let main = address.and_then(|address| {
+            let function = program.code.function_at(address)?;
+            (function.start == address).then_some(address)
+        });
+        if main.is_some() {
+            return main;
+        }
+        let next = target(program, &instructions[place])?;
+        function = program.code.function_at(next)?;
+    }
+    None
+}
+
 fn is_exit(program: &Program, instruction: &Instruction) -> bool {
     let header = &program.header;
     let mut targets = super::code::targets(instruction, header.image_base, header.kind);
@@ -248,9 +301,9 @@ mod tests {
             0xC3,
         ];
         let mut program = program(&after, &question);
-        assert_eq!(find_main(&program), None);
+        assert_eq!(find_main(&program, None), None);
         program.set_name(0x1080, Some("GetModuleHandleW".to_string()));
-        assert_eq!(find_main(&program), Some(0x1110));
+        assert_eq!(find_main(&program, None), Some(0x1110));
     }
 
     #[test]
@@ -266,9 +319,9 @@ mod tests {
         code.extend([0x53, 0x5B, 0xC3]); // 1120: push rbx; pop rbx; ret
         code.resize(0x100, 0xCC);
         let mut program = Program::read(code_file(Kind::Bits64, &code)).unwrap();
-        assert_eq!(find_main(&program), None);
+        assert_eq!(find_main(&program, None), None);
         program.set_name(0x1080, Some("_dll_crt0".to_string()));
-        assert_eq!(find_main(&program), Some(0x1120));
+        assert_eq!(find_main(&program, None), Some(0x1120));
     }
 
     #[test]
@@ -278,8 +331,8 @@ mod tests {
             0xFF, 0x15, 0x73, 0xFF, 0xFF, 0xFF, // call [first import]
         ];
         let mut program = program(&after, &[]);
-        assert_eq!(find_main(&program), None);
+        assert_eq!(find_main(&program, None), None);
         program.set_name(0x1080, Some("exit".to_string()));
-        assert_eq!(find_main(&program), Some(0x1110));
+        assert_eq!(find_main(&program, None), Some(0x1110));
     }
 }

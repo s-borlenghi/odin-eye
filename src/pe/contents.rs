@@ -1,5 +1,7 @@
 //! Everything that the lists of a file say, in one form for all kinds of programs.
 
+use std::collections::HashMap;
+
 use super::bytes::{read_u32, read_u64};
 use super::{
     Error, Export, Header, Kind, Layout, Library, LoadConfig, Section, Signature, TableEntry,
@@ -28,6 +30,39 @@ pub struct Contents {
     pub signature: Option<Signature>,
     /// What could not be read. Malware is often damaged on purpose; the rest is still useful.
     pub problems: Vec<String>,
+    pub extra: Extra,
+}
+
+/// What only some kinds of files say.
+#[derive(Debug, Default)]
+pub struct Extra {
+    /// Names of functions and other places.
+    pub names: HashMap<u32, String>,
+    /// Functions that do not belong to the author, sorted.
+    pub not_own: Vec<u32>,
+    /// Where `main` is.
+    pub main: Option<u32>,
+    /// Jumps whose target one instruction alone does not show: from where, and to where.
+    pub jumps: Vec<(u32, u32)>,
+    /// Of `addresses` those that the program cannot change.
+    pub pointers: HashMap<u32, u32>,
+    /// More places for the addresses of imported functions, with their names.
+    pub other_slots: Vec<(u32, String)>,
+    pub thread_data: Option<ThreadData>,
+    /// Parts of the file with long lists of numbers: from where, and to where. Sorted.
+    pub lists: Vec<(u32, u32)>,
+    /// The first byte of the file that belongs to none of its parts.
+    pub end: Option<usize>,
+}
+
+/// The variables that each thread has for itself, and what stands in them at the start.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct ThreadData {
+    pub address: u32,
+    /// The rest is zero.
+    pub file_size: u32,
+    pub memory_size: u32,
+    pub align: u32,
 }
 
 impl Contents {
@@ -63,6 +98,7 @@ impl Contents {
             has_real_time: has_real_time(bytes, &header, &layout),
             signature: read_signature(bytes, &header),
             problems,
+            extra: Extra::default(),
             header,
             sections,
             layout,

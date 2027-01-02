@@ -20,8 +20,8 @@ pub enum Error {
 impl fmt::Display for Error {
     fn fmt(&self, out: &mut fmt::Formatter) -> fmt::Result {
         match self {
-            Error::NotAProgram => write!(out, "not a program file (it does not start with MZ)"),
-            Error::OtherFile(kind) => write!(out, "not a Windows program: {kind}"),
+            Error::NotAProgram => write!(out, "not a program for Windows or Linux"),
+            Error::OtherFile(kind) => write!(out, "this file cannot be opened: {kind}"),
             Error::NoPeHeader => write!(out, "there is no PE header where the file says it is"),
             Error::UnknownKind(kind) => write!(out, "unknown kind of PE file: {kind:#x}"),
             Error::TooShort => write!(out, "the file ends too early"),

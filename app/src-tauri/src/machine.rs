@@ -292,7 +292,8 @@ fn stop_view(session: &Session, machine: &Machine, stop: &Stop) -> StopView {
             arguments,
             is_known,
         } => {
-            let names = names_of(name).map_or(&[][..], |names| &names.arguments);
+            let names = names_of(session.program.header.format, name)
+                .map_or(&[][..], |names| &names.arguments);
             let arguments = arguments.iter().enumerate().map(|(place, &value)| {
                 let name = names
                     .get(place)

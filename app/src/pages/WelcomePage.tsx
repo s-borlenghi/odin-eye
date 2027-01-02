@@ -8,7 +8,7 @@ export function WelcomePage() {
     <div className="welcome">
       <Card title={t('Open a program')}>
         <p className="muted">
-          {t('Choose an .exe, .dll, .sys or other Windows program file, or drop it here. It is only read: nothing in it is run, and it does not leave this computer.')}
+          {t('Choose a program for Windows (.exe, .dll, .sys) or Linux, or drop it here. It is only read: nothing in it is run, and it does not leave this computer.')}
         </p>
         <button className="main big" disabled={!!busy} onClick={() => void chooseFile()}>{t('Choose a file')}</button>
       </Card>

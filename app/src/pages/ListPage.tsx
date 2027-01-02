@@ -13,7 +13,7 @@ type Props = { list: 'texts' | 'imports' | 'exports' };
 
 const TITLES = {
   texts: { title: 'Texts', detail: 'Kind', hint: 'Readable texts in the file. Choose one to see the code that uses it.' },
-  imports: { title: 'Imports', detail: 'Library', hint: 'Functions that the program asks Windows and other libraries for.' },
+  imports: { title: 'Imports', detail: 'Library', hint: 'Functions that the program asks the system and other libraries for.' },
   exports: { title: 'Exports', detail: 'Number', hint: 'Functions that the file offers to others.' },
 };
 

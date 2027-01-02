@@ -38,6 +38,8 @@ const CONTENTS: &[(&str, &[u8])] = &[
     ("RAR", b"Rar!\x1A\x07"),
     ("CAB", b"MSCF\0\0\0\0"),
     ("ZIP", b"PK\x03\x04"),
+    // AppImages keep their files in this form.
+    ("SquashFS", b"hsqs"),
     ("PE", b"This program cannot be run in DOS mode"),
 ];
 /// PyInstaller writes this close to the end of its data.
@@ -83,19 +85,10 @@ pub struct ExtraData {
 /// its own file for it, as installers do.
 pub fn find_extra_data(program: &Program) -> Option<ExtraData> {
     let bytes = &program.bytes;
-    let sections = program.sections.iter().filter(|s| s.file_size > 0);
-    let ends = sections.map(|s| s.file_position as usize + s.file_size as usize);
-    let mut position = ends.max()?;
-
-    // Names that some compilers leave for a debugger, and then a list of the long ones.
-    let header = program.header.position;
-    let symbols = read_u32(bytes, header + SYMBOLS)? as usize;
-    let count = read_u32(bytes, header + SYMBOL_COUNT)? as usize;
-    if symbols >= position && count > 0 {
-        let names = symbols.checked_add(count.checked_mul(SYMBOL_SIZE)?)?;
-        position = names.checked_add(read_u32(bytes, names)? as usize)?;
-    }
-
+    let position = match program.file_end {
+        Some(end) => end,
+        None => end_of_windows_program(program)?,
+    };
     let signature = program.header.signature.map(|s| s.address as usize);
     let end = signature.unwrap_or(bytes.len()).min(bytes.len());
     let data = bytes.get(position..end)?;
@@ -115,6 +108,23 @@ pub fn find_extra_data(program: &Program) -> Option<ExtraData> {
         size: data.len(),
         content,
     })
+}
+
+fn end_of_windows_program(program: &Program) -> Option<usize> {
+    let bytes = &program.bytes;
+    let sections = program.sections.iter().filter(|s| s.file_size > 0);
+    let ends = sections.map(|s| s.file_position as usize + s.file_size as usize);
+    let end = ends.max()?;
+
+    // Names that some compilers leave for a debugger, and then a list of the long ones.
+    let header = program.header.position;
+    let symbols = read_u32(bytes, header + SYMBOLS)? as usize;
+    let count = read_u32(bytes, header + SYMBOL_COUNT)? as usize;
+    if symbols < end || count == 0 {
+        return Some(end);
+    }
+    let names = symbols.checked_add(count.checked_mul(SYMBOL_SIZE)?)?;
+    names.checked_add(read_u32(bytes, names)? as usize)
 }
 
 fn contains(bytes: &[u8], wanted: &[u8]) -> bool {

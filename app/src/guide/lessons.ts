@@ -192,6 +192,7 @@ export const LESSONS: Lesson[] = [
         ['rax', 'The result.'],
         ['rbx, rsi, rdi, rbp, r12 to r15', 'The called function must leave them as they were. So values that are needed later are kept here.'],
       ] },
+      { kind: 'text', text: 'Programs for Linux have other rules: the first six arguments are in rdi, rsi, rdx, rcx, r8 and r9, and only rbx, rbp and r12 to r15 must stay as they were.' },
       { kind: 'text', text: 'In 32-bit programs, all arguments are usually on the stack, and "push" puts them there. The last one goes first.' },
       { kind: 'text', text: 'The stack is memory for the variables of a function. rsp shows where it ends. That is why a function starts with "sub rsp, …": it makes space.' },
       { kind: 'text', text: 'If a call goes to a Windows function, look for its name on learn.microsoft.com. There you find what each argument means. This is the best source that you have, because it is correct.' },

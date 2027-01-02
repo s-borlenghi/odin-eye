@@ -10,11 +10,9 @@ use iced_x86::{
 };
 
 use super::lift::{Lifter, memory_size, place_of};
+use super::rules::Rules;
 use super::value::*;
 use crate::analysis::listing::Listing;
-
-/// Registers that a function gives back as they were in 64-bit programs: `xmm6` to `xmm15`.
-const KEPT: u16 = 0xFFC0;
 
 /// The registers whose upper bytes are still needed. One bit for each register.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -67,7 +65,7 @@ impl Needed {
 pub fn find_needed(
     listing: &Listing,
     instructions: &[Option<Instruction>],
-    is_64_bit: bool,
+    rules: &Rules,
 ) -> Vec<Needed> {
     let uses_large = |i: &Instruction| {
         (0..i.op_count()).any(|operand| {
@@ -93,7 +91,7 @@ pub fn find_needed(
             for place in (block.first..block.end).rev() {
                 needed[place] = now;
                 if let Some(instruction) = &instructions[place] {
-                    now = before(instruction, now, is_64_bit, &mut infos);
+                    now = before(instruction, now, rules, &mut infos);
                 }
             }
             has_changed |= at_start[place] != now;
@@ -122,19 +120,19 @@ fn is_same(instruction: &Instruction) -> bool {
 fn before(
     instruction: &Instruction,
     mut now: Needed,
-    is_64_bit: bool,
+    rules: &Rules,
     infos: &mut InstructionInfoFactory,
 ) -> Needed {
     match instruction.flow_control() {
         FlowControl::Return => {
             return Needed {
-                after_4: if is_64_bit { KEPT } else { 0 },
-                after_8: if is_64_bit { KEPT } else { 0 },
+                after_4: rules.kept_large,
+                after_8: rules.kept_large,
             };
         }
         // Decimal arguments and results only use the first bytes.
         FlowControl::Call | FlowControl::IndirectCall => {
-            now.forget(if is_64_bit { !KEPT } else { 0xFF });
+            now.forget(rules.changed_large);
             return now;
         }
         _ => {}

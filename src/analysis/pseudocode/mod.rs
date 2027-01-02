@@ -17,6 +17,7 @@ mod floats;
 mod flow;
 mod lift;
 mod pushes;
+mod rules;
 mod stack;
 mod structure;
 mod value;
@@ -27,7 +28,7 @@ mod write;
 
 pub use arguments::count_arguments;
 use flow::Flow;
-use lift::{Action, has_register_arguments, lift};
+use lift::{Action, has_register_arguments, lift, rules_for};
 use structure::{Ways, build, reached};
 use value::Value;
 use variables::Variables;
@@ -35,6 +36,7 @@ pub use windows::{Names, names_of};
 use write::{Writer, register_name, slot_id};
 
 use super::{Function, Listing, Program, list_function};
+use crate::pe::Format;
 
 /// The tree is built by functions that call themselves, and each call takes memory.
 const MOST_BLOCKS: usize = 500;
@@ -90,6 +92,7 @@ pub fn write_named_rust(
         ways: &ways,
         order: &order,
         is_64_bit: has_register_arguments(program),
+        rules: rules_for(program),
         shown: Default::default(),
         gives_decimal: false,
         unsure: 0,
@@ -118,8 +121,12 @@ pub fn write_named_rust(
         },
         _ => None,
     };
-    let slot_names =
-        variables.give_names(&flow, names, called, |slot| slot_id(slot, function.is_part));
+    let slot_names = variables.give_names(
+        &flow,
+        names,
+        |target| names_of(program.header.format, &called(target)?),
+        |slot| slot_id(slot, function.is_part),
+    );
     let mut writer = Writer::new(
         program,
         &flow,
@@ -149,7 +156,10 @@ pub fn write_named_rust(
         .filter(|&block| !is_reached[block] && !is_filling(&flow.blocks[block]))
         .map(|block| format!("{:#x}", starts[block]))
         .collect();
-    if !missing.is_empty() {
+    // The rest of a function that only jumps to another file is for the loader.
+    let is_stub =
+        program.header.format == Format::Linux && program.is_library_function(function.start);
+    if !missing.is_empty() && !is_stub {
         let names = missing[..missing.len().min(MOST_NAMED_BLOCKS)].join(", ");
         writer.add(format!(
             "// {} more blocks are not shown, because it is not known how they are reached: {names}",
@@ -218,6 +228,7 @@ fn count_stack_arguments(program: &Program, address: u32) -> Option<u8> {
         ways: &ways,
         order: &order,
         is_64_bit: false,
+        rules: rules_for(program),
         shown: Default::default(),
         gives_decimal: false,
         unsure: 0,

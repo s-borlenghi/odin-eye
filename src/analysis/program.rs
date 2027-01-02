@@ -8,10 +8,12 @@ use super::code::{Code, is_readable, read_code};
 use super::known::recognise;
 use super::listing::instruction_at;
 use super::start::find_main;
-use super::texts::{MOST_TEXTS, Text, find_texts, text_at};
+use super::texts::{MOST_TEXTS, SHORTEST_IN_LIST, Text, find_texts, text_at};
 use crate::pe::{
-    Contents, Error, Export, Function, Header, Layout, Library, LoadConfig, Section, Signature,
+    Error, Export, Format, Function, Header, Layout, Library, LoadConfig, Section, Signature,
+    ThreadData,
 };
+use crate::read_contents;
 
 pub struct Program {
     pub bytes: Vec<u8>,
@@ -29,6 +31,16 @@ pub struct Program {
     pub code: Code,
     /// Places that belong to the protection of Windows and not to the program.
     pub load_config: LoadConfig,
+    /// Places in data that the loader fills with an address of the same file, and the address.
+    pub addresses: Vec<(u32, u32)>,
+    /// Of these, the ones that the program cannot change.
+    pub pointers: HashMap<u32, u32>,
+    /// More places for the addresses of imported functions, with their names.
+    pub other_slots: Vec<(u32, String)>,
+    /// The variables that each thread has for itself.
+    pub thread_data: Option<ThreadData>,
+    /// Where the last part of the file ends, if its headers say that.
+    pub file_end: Option<usize>,
     /// Where the code of the author starts, if that is certain. The start address of the header
     /// leads to code of the compiler.
     pub main: Option<u32>,
@@ -49,7 +61,7 @@ impl Program {
         if u32::try_from(bytes.len()).is_err() {
             return Err(Error::TooBig);
         }
-        let mut contents = Contents::read(&bytes)?;
+        let mut contents = read_contents(&bytes)?;
         if !is_readable(&contents.header) {
             contents
                 .problems
@@ -58,6 +70,13 @@ impl Program {
 
         let code = read_code(&bytes, &contents);
         let texts = find_texts(&bytes, |text| {
+            // Lists of numbers have many short texts by chance. A long one may be hidden there.
+            let lists = &contents.extra.lists;
+            let after = lists.partition_point(|list| list.0 <= text.position);
+            let is_in_list = lists[..after].last().is_some_and(|l| text.position < l.1);
+            if is_in_list && text.length < SHORTEST_IN_LIST {
+                return false;
+            }
             let address = contents.layout.address_of(text.position);
             address.is_none_or(|address| !code.has_instructions(address, text.size()))
         });
@@ -78,15 +97,22 @@ impl Program {
             exports: contents.exports,
             code,
             load_config: contents.load_config,
+            addresses: contents.addresses,
+            pointers: contents.extra.pointers,
+            other_slots: contents.extra.other_slots,
+            thread_data: contents.extra.thread_data,
+            file_end: contents.extra.end,
             main: None,
             problems: contents.problems,
-            names: HashMap::new(),
+            names: contents.extra.names,
             given_names: HashMap::new(),
-            library_functions: Vec::new(),
+            library_functions: contents.extra.not_own,
         };
-        program.names = program.find_names();
-        program.main = find_main(&program);
-        program.name_library_functions();
+        program.find_names();
+        program.main = find_main(&program, contents.extra.main);
+        if program.header.format == Format::Windows {
+            program.name_library_functions();
+        }
         if let Some(main) = program.main {
             program
                 .names
@@ -96,8 +122,9 @@ impl Program {
         Ok(program)
     }
 
-    fn find_names(&self) -> HashMap<u32, String> {
-        let mut names = HashMap::new();
+    /// Collects the names that the lists of the file have.
+    fn find_names(&mut self) {
+        let mut names = std::mem::take(&mut self.names);
         // The names that Microsoft uses for the parts of the protection.
         for &address in &self.load_config.checks {
             names.insert(address, "__guard_check_icall_fptr".to_string());
@@ -143,14 +170,20 @@ impl Program {
         }
 
         if self.header.start_address != 0 {
-            names.insert(self.header.start_address, "start".to_string());
+            let start = self.header.start_address;
+            if self.header.format == Format::Windows || !names.contains_key(&start) {
+                names.insert(start, "start".to_string());
+            }
         }
-        for export in self.exports.iter().filter(|e| e.forward.is_none()) {
+        // The reader for Linux has named them already.
+        let exports = self.exports.iter();
+        let is_windows = self.header.format == Format::Windows;
+        for export in exports.filter(|e| is_windows && e.forward.is_none()) {
             if let Some(name) = &export.name {
                 names.insert(export.address, name.clone());
             }
         }
-        names
+        self.names = names;
     }
 
     /// Gives the functions of well-known libraries their names. What the file says counts more.
@@ -222,7 +255,9 @@ fn slots_of(imports: &[Library]) -> HashMap<u32, usize> {
 mod tests {
     use super::*;
     use crate::analysis::code::testing::code_file;
+    use crate::elf::testing::small_elf;
     use crate::pe::Kind;
+    use crate::pe::bytes::testing::put;
     use crate::pe::bytes::testing::small_file;
 
     #[test]
@@ -280,5 +315,20 @@ mod tests {
             }
             let _ = Program::read(good[..place].to_vec());
         }
+    }
+
+    #[test]
+    fn lists_of_numbers_have_only_long_texts() {
+        let mut bytes = small_elf(Kind::Bits64, &[0xC3]);
+        // Behind the end of the list for the loader.
+        put(&mut bytes, 0x1AC0, b"Short");
+        put(&mut bytes, 0x1AD0, b"A hidden text");
+        let program = Program::read(bytes).unwrap();
+        let texts = program.texts.iter();
+        let texts: Vec<_> = texts.map(|t| t.read(&program.bytes, 100)).collect();
+        assert!(!texts.contains(&"Short".to_string()), "{texts:?}");
+        assert!(texts.contains(&"A hidden text".to_string()), "{texts:?}");
+        // The names are texts as before.
+        assert!(texts.contains(&"libtest.so.1".to_string()), "{texts:?}");
     }
 }

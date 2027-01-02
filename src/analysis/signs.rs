@@ -6,7 +6,7 @@ use std::collections::HashSet;
 
 use super::Program;
 use super::packed::{find_extra_data, find_packers, is_filled_later};
-use crate::pe::{Function, Section, belongs_to_file};
+use crate::pe::{Format, Function, Section, belongs_to_file};
 
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Clone, Copy)]
 pub enum Level {
@@ -160,6 +160,90 @@ const RULES: &[Rule] = &[
     },
 ];
 
+/// The same for programs for Linux.
+const LINUX_RULES: &[Rule] = &[
+    Rule {
+        level: Level::Look,
+        title: "Can watch or change other programs",
+        reason: "Debuggers need this. Other programs use it to find out whether someone is watching them, and malware to put code into other programs.",
+        groups: &[&["ptrace", "process_vm_readv", "process_vm_writev"]],
+    },
+    Rule {
+        level: Level::Look,
+        title: "Can run a program that is only in memory",
+        reason: "It can make a file that never reaches the disk and start it. Malware hides the next part of itself this way.",
+        groups: &[
+            &["memfd_create"],
+            &["fexecve", "execveat", "execve", "execv", "execvp"],
+        ],
+    },
+    Rule {
+        level: Level::Look,
+        title: "Can add parts to the system itself",
+        reason: "Parts of the system (kernel modules) can do everything and can hide files and programs. Only few tools need this.",
+        groups: &[&["init_module", "finit_module"]],
+    },
+    Rule {
+        level: Level::Look,
+        title: "Can take more rights",
+        reason: "Changing its own rights lets a program do what the user normally cannot.",
+        groups: &[&["setuid", "seteuid", "setreuid", "setresuid", "capset"]],
+    },
+    Rule {
+        level: Level::Note,
+        title: "Goes on in the background",
+        reason: "It can leave the window where it was started and go on without it. Services do this, and also programs that want to stay unnoticed.",
+        groups: &[&["daemon", "setsid"]],
+    },
+    Rule {
+        level: Level::Note,
+        title: "Uses the network",
+        reason: "It can send and receive data. Look in the texts for addresses.",
+        groups: &[&[
+            "connect",
+            "bind",
+            "getaddrinfo",
+            "gethostbyname",
+            "SSL_connect",
+            "curl_easy_perform",
+        ]],
+    },
+    Rule {
+        level: Level::Note,
+        title: "Encrypts or decrypts",
+        reason: "Normal for safe connections. Together with going through all files it can mean ransomware.",
+        groups: &[&[
+            "EVP_EncryptInit_ex",
+            "EVP_DecryptInit_ex",
+            "EVP_CipherInit_ex",
+            "AES_set_encrypt_key",
+            "RSA_public_encrypt",
+        ]],
+    },
+    Rule {
+        level: Level::Note,
+        title: "Can start other programs",
+        reason: "Look in the texts for the commands that it runs.",
+        groups: &[&[
+            "execve",
+            "execv",
+            "execvp",
+            "execl",
+            "execlp",
+            "system",
+            "popen",
+            "posix_spawn",
+            "posix_spawnp",
+        ]],
+    },
+    Rule {
+        level: Level::Note,
+        title: "Looks for functions while it runs",
+        reason: "The import list may not show everything that it uses.",
+        groups: &[&["dlsym", "dlvsym"]],
+    },
+];
+
 /// Above this, bytes look like chance: they are packed or encrypted.
 const RANDOM: f64 = 7.2;
 const SMALLEST_FOR_RANDOM: usize = 4096;
@@ -183,7 +267,11 @@ pub fn find_signs(program: &Program) -> Vec<Sign> {
         }
     }
 
-    let mut signs: Vec<Sign> = RULES
+    let rules = match program.header.format {
+        Format::Windows => RULES,
+        Format::Linux => LINUX_RULES,
+    };
+    let mut signs: Vec<Sign> = rules
         .iter()
         .filter_map(|rule| {
             let groups = rule.groups.iter();
@@ -266,7 +354,7 @@ fn packer_signs(program: &Program, names: &HashSet<&str>) -> Vec<Sign> {
         signs.push(Sign {
             level: Level::Note,
             title: "Has more data behind the program",
-            reason: "Windows does not load it: the program reads it from its own file. Installers keep their files there. Shown is where it is in the file, and what it seems to be.",
+            reason: "The system does not load it: the program reads it from its own file. Installers keep their files there. Shown is where it is in the file, and what it seems to be.",
             found,
         });
     }
@@ -430,6 +518,20 @@ mod tests {
         assert_eq!(signs[0].found, ["WriteProcessMemory", "CreateRemoteThread"]);
         assert_eq!(signs[1].level, Level::Look);
         assert_eq!(signs[2].found, ["CreateProcessW"]);
+    }
+
+    #[test]
+    fn programs_for_linux_have_signs_of_their_own() {
+        let mut program = Program::read(small_file(Kind::Bits64)).unwrap();
+        program.header.start_address = 0;
+        program.header.format = Format::Linux;
+        let Some(Function::Name(name)) = program.imports[0].functions.first_mut() else {
+            panic!("the first one has a name");
+        };
+        *name = "ptrace".to_string();
+        let signs = find_signs(&program);
+        assert_eq!(signs.len(), 1);
+        assert_eq!(signs[0].found, ["ptrace"]);
     }
 
     /// Many honest programs share memory with themselves, or write without starting anything.

@@ -1,4 +1,4 @@
-Looks inside Windows programs without running them: functions, texts, imports, a graph, simple Rust code, and a guide for beginners. The app runs on Windows, macOS and Linux; the programs that it opens are those for Windows.
+Looks inside programs for Windows and Linux without running them: functions, texts, imports, a graph, simple Rust code, and a guide for beginners. The app runs on Windows, macOS and Linux, and opens the programs of both systems on each of them.
 
 | Your computer | Download |
 |---|---|

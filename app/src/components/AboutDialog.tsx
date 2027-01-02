@@ -14,7 +14,7 @@ export function AboutDialog({ onClose }: { onClose(): void }) {
     <dialog ref={dialog} onClose={onClose}>
       <form method="dialog">
         <h2>Odin Eye {version}</h2>
-        <p>{t('Looks inside Windows programs without running them, for people who want to understand them.')}</p>
+        <p>{t('Looks inside programs for Windows and Linux without running them, for people who want to understand them.')}</p>
         <h3>{t('Made by')}</h3>
         <p>
           <strong>Salvatore Borlenghi</strong><br />

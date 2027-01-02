@@ -6,26 +6,28 @@ For people who want to change the code. `AGENTS.md` lists every file; this page 
 
 ```mermaid
 flowchart LR
-  file[Program file] --> pe["src/pe<br>reads the format"]
+  file[Program file] --> pe["src/pe for Windows<br>src/elf for Linux<br>read the format"]
   pe --> analysis["src/analysis<br>finds functions, texts, signs"]
   analysis --> cli["src/main.rs<br>command line"]
   analysis --> app["app/src-tauri<br>answers questions"]
   app <--> page["app/src<br>the page in the window"]
 ```
 
-- **The library** (`src/pe`, `src/analysis`) does all the work. It prints nothing and knows nothing about the app.
+- **The library** (`src/pe`, `src/elf`, `src/analysis`) does all the work. It prints nothing and knows nothing about the app.
 - **The command line tool** (`src/main.rs`) prints what the library found, as text or as JSON.
 - **The desktop app** has two sides. The Rust side (`app/src-tauri`) keeps the open file in memory. The page (`app/src`) only draws, and asks for what it needs.
 
 ## What happens when a file is opened
 
-`Program::read` in `src/analysis/program.rs` does everything once, in this order:
+`read_contents` in `src/lib.rs` looks at the first bytes and lets `src/pe` or `src/elf` read the lists. Both give the same `Contents`. What only Linux files say is in its field `extra`. `Program::read` in `src/analysis/program.rs` does everything once, in this order:
 
 1. **Header and sections.** If this fails, the file is refused with an `Error`. `other.rs` then says what it is instead, for example a web page.
 2. **Imports and exports.** Libraries that are loaded later are in a second list, and come last in `imports`. If one of these lists is damaged, it stays empty, a line goes into `problems`, and the rest goes on. Malware is often damaged on purpose.
 3. **Code.** `code.rs` starts from the function table, the start address, the exports, the addresses in data and the functions that Windows lists for its protection (`src/pe/load_config.rs`), and follows each call. Then it looks between the functions; what it finds there must look like code. A bit for each byte remembers what was read, so nothing is read twice.
 4. **Texts.** Letters inside of machine code are left out. That is why this comes after the code.
 5. **Names**, from imports, exports and small functions that only jump to an import. `start.rs` looks for `main` in what runs first.
+
+**Linux files** have two descriptions of their parts: segments, which the system uses, and sections, which may be missing or wrong. `header.rs` takes the sections only if they fit the segments. Functions come from the symbols and from the data for cleaning up after errors (`frames.rs`). Calls to libraries go through small functions; `stubs.rs` gives them the name of their target. Addresses that the loader writes are known from `dynamic.rs`, so the emulator has them too.
 
 After that every question is a binary search. The listing, the graph and the Rust view of a function are made only when somebody looks at it.
 
@@ -49,9 +51,9 @@ For another version of a library: `cargo run --release --example learn -- 64 <li
 `src/analysis/pseudocode/` works in steps, by fixed rules:
 
 1. `lift.rs` turns each instruction into simple steps, such as "`eax` becomes `ecx + 4`". What it does not know stays visible as machine code. `decimals.rs` does the same for decimal numbers in `xmm0` to `xmm15`. Such a register can hold several numbers, so it first finds out which parts are still needed. `floats.rs` translates the older decimal numbers of 32-bit programs: it follows how high their pile is, so that each place keeps one name, such as `float_1`. If the height is not certain, the instructions stay as they are. `wide.rs` describes instructions for several numbers at once, such as `f32x4(xmm0) + f32x4(xmm1)`: a text with places for values, whose inside is not simplified.
-2. `flow.rs` puts calculations together and removes what nobody uses. `value.rs` does the arithmetic. In 32-bit programs `stack.rs` and `pushes.rs` follow the stack, and `arguments.rs` knows how many arguments Windows functions take.
+2. `flow.rs` puts calculations together and removes what nobody uses. `value.rs` does the arithmetic. In 32-bit programs `stack.rs` and `pushes.rs` follow the stack, and `arguments.rs` knows how many arguments library functions take. `rules.rs` says which registers hold arguments and which ones a call must keep: this differs between Windows and Linux.
 3. `structure.rs` finds `if` and loops in the jumps.
-4. `variables.rs` finds out which values belong together: `rax` can hold a file first and a number later, and those are two variables. It names them after the Windows functions that use them (`windows.txt`), otherwise after their register. The user's own names come from the notes. A name belongs to the place where the variable gets its first value, so it survives when other names change.
+4. `variables.rs` finds out which values belong together: `rax` can hold a file first and a number later, and those are two variables. It names them after the Windows functions that use them (`windows.txt`, `linux.txt`), otherwise after their register. The user's own names come from the notes. A name belongs to the place where the variable gets its first value, so it survives when other names change.
 5. `write.rs` writes the text.
 
 Two tests run random code before and after step 2, one for 64-bit and one for 32-bit programs, and check that both do the same. They also check that no value is ever read from the wrong variable. They cannot find a wrong description of an instruction, so each one needs a test with the expected text.
@@ -60,7 +62,7 @@ The help beside the code comes from the page: `lib/explain.ts` reads the finishe
 
 ## How the emulator works
 
-`src/emulator/` has an invented processor and invented memory. The file is put into memory as Windows would do it, but each page is only read when it is used. Everything else (stack, own data of the thread, memory that the program asks for) is in one place beside it.
+`src/emulator/` has an invented processor and invented memory. The file is put into memory as its system would do it, but each page is only read when it is used. Everything else (stack, own data of the thread, memory that the program asks for) is in one place beside it.
 
 - **A step** decodes one instruction and calculates it. Each change of memory is written down, so the step can be taken back. If something is wrong, the step never happened, and the reason is kept.
 - **Imports** lead to invented addresses. `windows.rs` does what a few harmless functions would do. For all others the machine stops with a question.
@@ -82,7 +84,7 @@ The help beside the code comes from the page: `lib/explain.ts` reads the finishe
 |---|---|
 | Change how functions of two versions are paired | `Matcher::run` in `src/analysis/compare.rs` has the order of the steps. Measure with files that have names: hide the names, and see how many pairs are right |
 | Add a packer | Add its section names to `SECTION_NAMES` in `src/analysis/packed.rs` |
-| Add a sign | Add a `Rule` in `src/analysis/signs.rs`: one function of each group must be there. Add its two texts to each file in `app/src/languages/` |
+| Add a sign | Add a `Rule` in `src/analysis/signs.rs` (`RULES` for Windows, `LINUX_RULES` for Linux): one function of each group must be there. Add its two texts to each file in `app/src/languages/` |
 | Add a text to a page | Write `t('The English text')`, and add it to each language file. `npm test` says what is missing |
 | Explain another Windows function | Add its name to a group in `app/src/lib/windows.ts`. A new group needs a translation |
 | Add a language | Add it to `LANGUAGES` and `FILES` in `languages/index.ts`, draw its flag in `components/Flag.tsx`, and translate a copy of `it.json` |

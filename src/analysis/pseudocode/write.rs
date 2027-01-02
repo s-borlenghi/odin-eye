@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 
 use super::floats::FLOAT_RESULT;
 use super::flow::{Flow, values_in};
-use super::lift::{Action, Block, Step, Target};
+use super::lift::{Action, Block, Step, Target, rules_for};
 use super::structure::{Node, Test, Ways, has};
 use super::value::*;
 use super::variables::{QUESTION, Variables};
@@ -190,22 +190,14 @@ impl<'a> Writer<'a> {
     pub fn write_head(&mut self, name: &str, used: u64) {
         let word = self.program.header.kind.address_size() as u8;
         let is_used = |place: u8| used >> place & 1 == 1;
-        // Each of the first four arguments has its place: `rcx`, or `xmm0` for a decimal number.
-        let places = super::flow::ARGUMENTS.iter().zip(XMM0..);
-        let places: Vec<(u8, u8)> = places.map(|(&place, large)| (place, large)).collect();
-        let last = places
-            .iter()
-            .rposition(|&(place, large)| is_used(place) || is_used(large));
-        let mut arguments = Vec::new();
-        if word == 8 {
-            let used = &places[..last.map_or(0, |last| last + 1)];
-            arguments.extend(used.iter().map(|&(place, large)| {
-                let is_large = is_used(large) && !is_used(place);
-                let place = if is_large { large } else { place };
+        let rules = rules_for(self.program);
+        let places = rules.argument_places(is_used).into_iter();
+        let mut arguments: Vec<String> = places
+            .map(|place| {
                 let variable = self.variables.first(place);
                 self.word_for(variable, place, 8, true).0
-            }));
-        }
+            })
+            .collect();
         // Some functions of 32-bit programs get their first arguments in these two.
         if word == 4 && !self.is_part {
             for place in [RCX, RDX].into_iter().filter(|&place| is_used(place)) {
@@ -213,9 +205,8 @@ impl<'a> Writer<'a> {
                 arguments.push(self.word_for(variable, place, 4, true).0);
             }
         }
-        // Behind the address where the call goes back to, and in 64-bit programs behind the space
-        // for the first arguments, there are more of them.
-        let first = if word == 8 { 0x28 } else { 4 };
+        // There are more of them on the stack.
+        let first = rules.first_on_stack;
         let mut slots: Vec<i64> = self.slots.keys().copied().collect();
         slots.retain(|&slot| slot >= first && !self.is_part);
         slots.sort_unstable();

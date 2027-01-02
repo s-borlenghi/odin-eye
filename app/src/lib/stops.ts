@@ -4,8 +4,8 @@ import { t } from '../languages/index.ts';
 
 const CRASHES: Record<CrashReason, { title: string }> = {
   null: { title: 'The program would crash here. It uses the address {address}, where nothing can ever be. Probably a pointer was never set, or a function gave back 0 and nobody checked it.' },
-  givenBack: { title: 'This is a mistake in the program. It uses the memory at {address}, which it has given back before. Windows does not always notice this, and attackers can use it.' },
-  behind: { title: 'This is a mistake in the program. The address {address} is behind the end of the memory that it asked for. Windows does not always notice this, and attackers can use it.' },
+  givenBack: { title: 'This is a mistake in the program. It uses the memory at {address}, which it has given back before. The system does not always notice this, and attackers can use it.' },
+  behind: { title: 'This is a mistake in the program. The address {address} is behind the end of the memory that it asked for. The system does not always notice this, and attackers can use it.' },
   stackFull: { title: 'The program would crash here, because the stack is full. Probably a function calls itself without an end.' },
   onlyReading: { title: 'The program would crash here. It writes to {address}, which can only be read.' },
   noCode: { title: 'The program would crash here. It goes to {address}, but there is data and no code that may run.' },

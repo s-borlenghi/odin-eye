@@ -1,5 +1,6 @@
 use super::*;
 use crate::analysis::testing::code_file;
+use crate::elf::testing::small_elf;
 
 const START: u64 = 0x1100;
 
@@ -316,5 +317,79 @@ fn any_code_is_calculated_without_a_crash_of_the_tool() {
         machine.answer(&program, next());
         while machine.back() {}
         assert_eq!(machine.registers, first);
+    }
+}
+
+#[test]
+fn calculates_programs_for_linux() {
+    let code = [
+        0xBF, 5, 0, 0, 0, // mov edi, 5
+        0xBE, 7, 0, 0, 0, // mov esi, 7
+        0xE8, 0xF1, 3, 0, 0,    // call the stub of `Open`
+        0xC3, // ret
+        0x8D, 0x04, 0x37, 0xC3, // 1010: lea eax, [rdi+rsi]; ret
+        0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, //
+        0x64, 0x48, 0x8B, 0x04, 0x25, 0x28, 0, 0, 0, // 1020: mov rax, fs:[28]
+        0xFF, 0x25, 0xD9, 7, 0, 0, 0xCC, // jmp [1808], which holds 1010
+    ];
+    let program = Program::read(small_elf(Kind::Bits64, &code)).unwrap();
+    let arguments = [Argument::Number(30), Argument::Number(12)];
+    let start = |place| Machine::new(&program, place, &arguments).unwrap();
+
+    let mut machine = start(0x1010);
+    machine.run(&program, 100, |_| false);
+    assert_eq!(machine.stop, Some(Stop::End { result: 42 }));
+
+    // Through an address that the loader writes.
+    let mut machine = start(0x1020);
+    machine.step(&program);
+    assert_eq!(machine.registers.general[0], STACK_GUARD);
+    machine.run(&program, 100, |_| false);
+    assert_eq!(machine.stop, Some(Stop::End { result: 42 }));
+
+    let mut machine = start(0x1000);
+    machine.run(&program, 100, |_| false);
+    let Some(Stop::Question {
+        name, arguments, ..
+    }) = &machine.stop
+    else {
+        panic!("{:?}", machine.stop);
+    };
+    assert_eq!((name.as_str(), &arguments[..2]), ("Open", &[5, 7][..]));
+    machine.answer(&program, 9);
+    machine.run(&program, 100, |_| false);
+    assert_eq!(machine.stop, Some(Stop::End { result: 9 }));
+}
+
+#[test]
+fn damaged_programs_for_linux_do_no_harm() {
+    let code = [
+        0xBF, 5, 0, 0, 0, // mov edi, 5
+        0xBE, 7, 0, 0, 0, // mov esi, 7
+        0xE8, 0xF1, 3, 0, 0,    // call the stub of `Open`
+        0xC3, // ret
+        0x8D, 0x04, 0x37, 0xC3, // 1010: lea eax, [rdi+rsi]; ret
+        0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, //
+        0x64, 0x48, 0x8B, 0x04, 0x25, 0x28, 0, 0, 0, // 1020: mov rax, fs:[28]
+        0xFF, 0x25, 0xD9, 7, 0, 0, 0xCC, // jmp [1808], which holds 1010
+    ];
+    for kind in [Kind::Bits32, Kind::Bits64] {
+        let good = small_elf(kind, &code);
+        // Bytes that say something: the rest is 0.
+        for position in (0..good.len()).filter(|&position| good[position] != 0) {
+            for value in [0, 0xFF] {
+                let mut bytes = good.clone();
+                bytes[position] = value;
+                let Ok(program) = Program::read(bytes) else {
+                    continue;
+                };
+                for function in program.code.functions.iter().take(4) {
+                    crate::analysis::write_rust(&program, *function);
+                    if let Some(mut machine) = Machine::new(&program, function.start, &[]) {
+                        machine.run(&program, 50, |_| false);
+                    }
+                }
+            }
+        }
     }
 }

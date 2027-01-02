@@ -1,13 +1,15 @@
-//! What a few harmless Windows functions do. Only those are here whose behaviour is certain and
+//! What a few harmless functions of Windows and of the C library do. Only those are here whose behaviour is certain and
 //! that reach nothing outside: memory, texts, and the last error.
 
 use super::memory::{Access, Reason};
 use super::{Argument, Fault, Machine, NOT_FILLED, Stop};
 use crate::analysis::{Program, count_arguments};
-use crate::pe::Kind;
+use crate::pe::{Format, Kind};
 
 /// More than this is never copied in one step.
 const MOST_BYTES: u64 = 0x10_0000;
+/// Where the last error of the C library is in the thread's own data. No program looks there itself.
+const C_ERROR: u64 = 0x800;
 /// How many arguments are shown if nobody knows how many there are.
 const SHOWN_ARGUMENTS: u8 = 4;
 const OWN_PROCESS: u64 = u64::MAX;
@@ -23,8 +25,11 @@ pub enum Answer {
 }
 
 /// How many bytes of arguments a function of a 32-bit program removes from the stack itself.
-pub fn bytes_taken(name: &str) -> u64 {
-    count_arguments(name).map_or(0, |count| u64::from(count) * 4)
+pub fn bytes_taken(format: Format, name: &str) -> u64 {
+    if format == Format::Linux {
+        return 0;
+    }
+    count_arguments(format, name).map_or(0, |count| u64::from(count) * 4)
 }
 
 impl Machine {
@@ -53,25 +58,35 @@ impl Machine {
             "LocalAlloc" | "GlobalAlloc" => self.new_block(b, a & LOCAL_ZERO != 0)?,
             "LocalFree" | "GlobalFree" => self.free_block(a, 0)?,
             "malloc" | "_malloc_base" | "??2@YAPEAX_K@Z" | "??_U@YAPEAX_K@Z" | "??2@YAPAXI@Z"
-            | "??_U@YAPAXI@Z" => self.new_block(a, false)?,
+            | "??_U@YAPAXI@Z" | "operator new" | "operator new[]" => self.new_block(a, false)?,
             "calloc" | "_calloc_base" => match a.checked_mul(b) {
                 Some(size) => self.new_block(size, true)?,
                 None => 0,
             },
             "realloc" => self.resize_block(program, a, b, false)?,
             "free" | "_free_base" | "??3@YAXPEAX@Z" | "??3@YAXPEAX_K@Z" | "??_V@YAXPEAX@Z"
-            | "??3@YAXPAX@Z" | "??3@YAXPAXI@Z" | "??_V@YAXPAX@Z" => {
+            | "??3@YAXPAX@Z" | "??3@YAXPAXI@Z" | "??_V@YAXPAX@Z" | "operator delete"
+            | "operator delete[]" => {
                 self.free_block(a, 0)?;
                 return Ok(Answer::Result(None));
             }
-            "memcpy" | "memmove" | "RtlMoveMemory" | "RtlCopyMemory" => {
+            "memcpy" | "memmove" | "RtlMoveMemory" | "RtlCopyMemory" | "__memcpy_chk"
+            | "__memmove_chk" => {
                 let bytes = self.read_bytes(program, b, c)?;
                 self.memory.write(program, a, &bytes)?;
                 a
             }
-            "memset" | "RtlFillMemory" => {
+            "mempcpy" => {
+                let bytes = self.read_bytes(program, b, c)?;
+                self.memory.write(program, a, &bytes)?;
+                a.wrapping_add(c)
+            }
+            "memset" | "RtlFillMemory" | "__memset_chk" => {
                 // The one of Windows has its last two arguments the other way round.
-                let (byte, size) = if short == "memset" { (b, c) } else { (c, b) };
+                let (byte, size) = match short {
+                    "RtlFillMemory" => (c, b),
+                    _ => (b, c),
+                };
                 self.fill(program, a, byte as u8, size)?;
                 a
             }
@@ -79,7 +94,7 @@ impl Machine {
                 self.fill(program, a, 0, b)?;
                 a
             }
-            "memcmp" => {
+            "memcmp" | "bcmp" => {
                 let (first, second) = (
                     self.read_bytes(program, a, c)?,
                     self.read_bytes(program, b, c)?,
@@ -125,11 +140,13 @@ impl Machine {
                     code: b as u32 as u64,
                 }));
             }
-            "abort" | "terminate" | "RaiseException" | "_CxxThrowException" | "RtlFailFast" => {
+            "__errno_location" => self.registers.thread + C_ERROR,
+            "abort" | "__stack_chk_fail" | "__assert_fail" | "terminate" | "RaiseException"
+            | "_CxxThrowException" | "RtlFailFast" => {
                 return Err(Fault::Exception);
             }
             _ => {
-                let count = count_arguments(name);
+                let count = count_arguments(program.header.format, name);
                 let places = 0..count.unwrap_or(SHOWN_ARGUMENTS).into();
                 let arguments = places.map(|place| self.argument(program, place));
                 return Ok(Answer::Stop(Stop::Question {

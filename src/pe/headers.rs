@@ -38,6 +38,7 @@ const DIRECTORY_SIZE: usize = 8;
 
 #[derive(Debug, PartialEq)]
 pub struct Header {
+    pub format: Format,
     /// Where the PE header is in the file.
     pub position: usize,
     pub machine: Machine,
@@ -66,6 +67,13 @@ pub struct Header {
     pub load_config: Option<Directory>,
     /// Present if the program is made for .NET; then the machine code is only a small starter.
     pub dotnet: Option<Directory>,
+}
+
+/// The system that a program is made for.
+#[derive(Debug, PartialEq, Clone, Copy)]
+pub enum Format {
+    Windows,
+    Linux,
 }
 
 /// Where a list is, counted from the image base.
@@ -105,6 +113,7 @@ impl Header {
         let directory = |entry| read_directory(bytes, optional, kind, entry);
 
         Ok(Header {
+            format: Format::Windows,
             position,
             machine: Machine::from_number(machine),
             section_count,

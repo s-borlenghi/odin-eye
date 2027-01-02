@@ -4,7 +4,7 @@
 
 # Odin Eye
 
-**See what is inside a Windows program before you run it.**
+**See what is inside a program before you run it.**
 
 [![Tests](https://github.com/s-borlenghi/odin-eye/actions/workflows/ci.yml/badge.svg)](https://github.com/s-borlenghi/odin-eye/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/s-borlenghi/odin-eye)](https://github.com/s-borlenghi/odin-eye/releases/latest)
@@ -18,7 +18,7 @@
 
 ![A function of Notepad, shown as Rust](docs/images/rust.webp)
 
-Odin Eye is a free, open source tool for reverse engineering. It opens `.exe`, `.dll`, `.sys` and other Windows program files (such as `.ocx`, `.scr`, `.cpl`, `.efi` and `.pyd`) and shows their functions, texts, imports and machine code, and points out what is unusual. It is made for people who study malware, check a program they do not trust, or want to learn how programs work.
+Odin Eye is a free, open source tool for reverse engineering. It opens programs for Windows (`.exe`, `.dll`, `.sys` and others, such as `.ocx`, `.scr`, `.cpl`, `.efi` and `.pyd`) and for Linux (ELF files: programs, `.so` libraries and `.node` add-ons) on each of the three systems, and shows their functions, texts, imports and machine code, and points out what is unusual. It is made for people who study malware, check a program they do not trust, or want to learn how programs work.
 
 It only reads files. **Nothing in them ever runs on your computer.**
 
@@ -53,7 +53,8 @@ To check your download first, compare its SHA-256 fingerprint with `SHA256SUMS.t
 | ![A lesson of the guide](docs/images/guide.webp) | ![A search for bytes](docs/images/search.webp) |
 | **Guide:** lessons with pictures, inside the app | **Search:** bytes, texts and numbers in the whole file |
 
-- **Three views of each function:** machine code as a list, a graph, or simple Rust code. The Rust view follows fixed rules, names variables after the Windows functions that use them, and lets you rename them.
+- **Windows and Linux:** the same views, signs and emulator for both. Names of C++ and Rust functions are shown in a readable form.
+- **Three views of each function:** machine code as a list, a graph, or simple Rust code. The Rust view follows fixed rules, names variables after the Windows and C library functions that use them, and lets you rename them.
 - **Emulator:** calculates a function step by step on an invented processor, with values that you choose, and can go back. It says why the program would crash, for example because memory is used that was given back. Nothing in it reaches your files or the internet.
 - **Known functions:** recognises functions of Microsoft's C and C++ libraries inside a program and can hide them, so that the code of the author is left.
 - **Two versions:** shows which functions an update changed, added or removed, line by line, and brings your names and comments to the new version.
@@ -162,6 +163,7 @@ A file is analysed once, in O(n) steps for n bytes plus sorting. After that, eac
 
 - **No running, debugging, unpacking or decrypting.** For a packed program you see only what the packer left visible. The signs name the packer if it is a common one.
 - **Intel and AMD code only,** not ARM or .NET.
+- **Programs for Linux:** those in Go have no names, and `main` is not found in every one. In 32-bit ones, texts are often not connected to the code that uses them.
 - **Some functions can be missing:** those that a program looks up while running, and some in 32-bit programs.
 - **Translations can have mistakes.** They have not been checked by native speakers yet. Corrections are welcome: the texts are in `app/src/languages/`.
 - **The signer is not proven.** Odin Eye sees a changed file or a signature that was simply copied, but not a skilled forgery. Windows checks it fully under **Properties > Digital Signatures**.

@@ -280,7 +280,7 @@ function words(text: string): string[] {
   if (/\.(?:trailing|leading)_zeros\(\)/.test(code)) notes.push(t('.trailing_zeros(), .leading_zeros(): how many bits are 0 at the lower or the upper end.'));
   if (/\.sqrt\(\)/.test(code)) notes.push(t('.sqrt(): the square root.'));
   if (/\.abs\(\)/.test(code)) notes.push(t('.abs(): the number without its minus sign.'));
-  if (/\b[fg]s\b/.test(code)) notes.push(t('fs, gs: here Windows keeps information about the running program and thread.'));
+  if (/\b[fg]s\b/.test(code)) notes.push(t('fs, gs: here the system keeps information about the running program and thread.'));
   const part = code.match(/ & !0x((?:ff)+) \|/);
   if (part) notes.push(t('a & !0xff | b: the value a, but its last bytes become b. Bytes that change here: {count}. The others are often only left over.', { count: part[1]!.length / 2 }));
   if (/ as i\d+\b/.test(code)) notes.push(t('as i32 and the like: the number can also be below 0.'));

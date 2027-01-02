@@ -54,6 +54,11 @@ pub fn read_function_table(bytes: &[u8], header: &Header, layout: &Layout) -> Ve
         });
     }
 
+    sort_entries(entries)
+}
+
+/// Sorts functions by their start and cuts those that reach into the next one.
+pub fn sort_entries(mut entries: Vec<TableEntry>) -> Vec<TableEntry> {
     entries.sort_by_key(|entry| entry.start);
     entries.dedup_by_key(|entry| entry.start);
     for place in 1..entries.len() {

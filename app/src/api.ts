@@ -8,7 +8,7 @@ export type Section = {
 };
 export type Sign = { level: 'note' | 'look' | 'warning'; title: string; reason: string; found: string[] };
 export type Overview = {
-  name: string; path: string; size: number; sha256: string; machine: string; isLibrary: boolean;
+  name: string; path: string; size: number; sha256: string; system: 'Windows' | 'Linux'; machine: string; isLibrary: boolean;
   /** Null if the compiler wrote something else there. */
   time: number | null;
   imageBase: string; addressSize: number; start: number | null;

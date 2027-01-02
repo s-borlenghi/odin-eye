@@ -5,7 +5,7 @@
 //! is seen on the way. Then the gaps are searched for code that only unusual ways lead to. Maps with
 //! one bit for each byte of code remember what was read, so no instruction is followed twice: O(n).
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use iced_x86::{Decoder, DecoderOptions, FlowControl, Instruction, Mnemonic, OpKind, Register};
 
@@ -231,6 +231,12 @@ pub fn read_code(bytes: &[u8], contents: &Contents) -> Code {
     }
     reader.follow_open();
     reader.search_gaps();
+    let jumps = contents.extra.jumps.iter();
+    reader.references.extend(jumps.map(|&(from, to)| Reference {
+        to,
+        from,
+        kind: ReferenceKind::Jump,
+    }));
 
     reader.switches.sort_by_key(|switch| switch.jump);
     reader.returns.sort_unstable();
@@ -405,6 +411,8 @@ pub(super) fn ends_way(instruction: &Instruction) -> bool {
 struct Reader<'a> {
     bytes: &'a [u8],
     layout: &'a Layout,
+    /// What stands in places that the program cannot change.
+    pointers: &'a HashMap<u32, u32>,
     kind: Kind,
     image_base: u64,
     ranges: Vec<Range>,
@@ -435,6 +443,9 @@ struct Cases {
 struct Recent {
     instructions: [Instruction; KEPT],
     count: usize,
+    /// The last fixed address that the function has put into each register, also long before.
+    /// Something else may be there now, so this is only an idea.
+    addresses: [Option<u64>; 16],
 }
 
 impl Recent {
@@ -442,12 +453,24 @@ impl Recent {
         Recent {
             instructions: [Instruction::default(); KEPT],
             count: 0,
+            addresses: [None; 16],
         }
     }
 
     fn add(&mut self, instruction: Instruction) {
+        if instruction.mnemonic() == Mnemonic::Lea && instruction.is_ip_rel_memory_operand() {
+            let place = instruction.op0_register().number();
+            if let Some(address) = self.addresses.get_mut(place) {
+                *address = Some(instruction.memory_displacement64());
+            }
+        }
         self.instructions[self.count % KEPT] = instruction;
         self.count += 1;
+    }
+
+    /// The instructions that write a register, the nearest one first.
+    fn writers(&self, register: Register) -> impl Iterator<Item = &Instruction> {
+        self.back().filter(move |i| writes(i, register))
     }
 
     /// The nearest one first.
@@ -455,6 +478,11 @@ impl Recent {
         let places = self.count.saturating_sub(KEPT)..self.count;
         places.rev().map(|place| &self.instructions[place % KEPT])
     }
+}
+
+fn writes(instruction: &Instruction, register: Register) -> bool {
+    instruction.op0_kind() == OpKind::Register
+        && instruction.op0_register().full_register() == register
 }
 
 impl<'a> Reader<'a> {
@@ -491,6 +519,7 @@ impl<'a> Reader<'a> {
         Reader {
             bytes,
             layout: &contents.layout,
+            pointers: &contents.extra.pointers,
             kind: contents.header.kind,
             image_base: contents.header.image_base,
             ranges,
@@ -566,12 +595,14 @@ impl<'a> Reader<'a> {
     /// Reads a function by following its jumps.
     fn follow(&mut self, start: u32) {
         let mut branches = vec![start];
+        let mut addresses = [None; 16];
         while let Some(branch) = branches.pop() {
             let Some(place) = find_range(&self.ranges, branch) else {
                 continue;
             };
             let mut decoder = self.decoder_at(place, branch);
             let mut recent = Recent::new();
+            recent.addresses = addresses;
             let mut address = branch;
             while decoder.can_decode() {
                 let instruction = decoder.decode();
@@ -603,6 +634,7 @@ impl<'a> Reader<'a> {
                 recent.add(instruction);
                 address += size as u32;
             }
+            addresses = recent.addresses;
         }
     }
 
@@ -642,20 +674,40 @@ impl<'a> Reader<'a> {
         recent: &Recent,
         function: (u32, u32),
     ) -> Option<Cases> {
+        // An address from long before can be wrong, so it is only the second idea.
+        let cases = self.try_cases(jump, recent, function, false);
+        cases.or_else(|| self.try_cases(jump, recent, function, true))
+    }
+
+    fn try_cases(
+        &mut self,
+        jump: &Instruction,
+        recent: &Recent,
+        function: (u32, u32),
+        is_far: bool,
+    ) -> Option<Cases> {
         // The instruction that reads the table, and where the distances are counted from.
         let (load, distance_from) = if jump.op0_kind() == OpKind::Memory {
             (*jump, None)
         } else {
             let target = jump.op0_register().full_register();
-            let writes = |i: &&Instruction| {
-                i.op0_kind() == OpKind::Register && i.op0_register().full_register() == target
-            };
-            let mut writers = recent.back().filter(writes);
+            let mut writers = recent.writers(target);
             let last = writers.next()?;
             if last.mnemonic() == Mnemonic::Add && last.op1_kind() == OpKind::Register {
-                let base = last.op1_register().full_register();
-                let load = writers.next()?;
-                (*load, Some(self.fixed_value(recent, base)))
+                let other = last.op1_register().full_register();
+                let has_table = |i: &&Instruction| {
+                    i.op1_kind() == OpKind::Memory && i.memory_index() != Register::None
+                };
+                // The distance can be on both sides.
+                let (load, base) = match writers.next().filter(has_table) {
+                    Some(load) => (load, other),
+                    None => {
+                        let before = recent.back().skip_while(|i| i.ip() != last.ip());
+                        let mut before = before.filter(|i| writes(i, other));
+                        (before.next()?, target)
+                    }
+                };
+                (*load, Some(self.fixed_value(recent, base, is_far)))
             } else {
                 (*last, None)
             }
@@ -674,7 +726,7 @@ impl<'a> Reader<'a> {
         {
             return None;
         }
-        let table = self.place_of_table(&load, recent)?;
+        let table = self.place_of_table(&load, recent, is_far)?;
         let position = self.layout.position_of(table)?;
 
         let index = load.memory_index().full_register();
@@ -698,7 +750,7 @@ impl<'a> Reader<'a> {
         // For each number the entry of the second table, if there are two.
         let mut entry_of: Option<Vec<usize>> = None;
         if let (Some(numbers), Some(count)) = (numbers, count)
-            && let Some(table) = self.place_of_table(numbers, recent)
+            && let Some(table) = self.place_of_table(numbers, recent, is_far)
         {
             let size = numbers.memory_size().size();
             tables.push((table, count * size));
@@ -772,7 +824,7 @@ impl<'a> Reader<'a> {
     }
 
     /// Where a table starts that an instruction reads with an index.
-    fn place_of_table(&self, load: &Instruction, recent: &Recent) -> Option<u32> {
+    fn place_of_table(&self, load: &Instruction, recent: &Recent, is_far: bool) -> Option<u32> {
         let fixed = load.memory_displacement64();
         if self.kind == Kind::Bits32 {
             return to_address(fixed, self.image_base, self.kind);
@@ -780,19 +832,21 @@ impl<'a> Reader<'a> {
         if load.memory_base() == Register::None {
             return to_address(fixed, self.image_base, self.kind);
         }
-        let base = self.fixed_value(recent, load.memory_base().full_register());
+        let base = self.fixed_value(recent, load.memory_base().full_register(), is_far);
         Some(base.wrapping_add(fixed as u32))
     }
 
     /// The address in a register. Compilers from Microsoft count from the image base, and put it
-    /// into the register long before.
-    fn fixed_value(&self, recent: &Recent, register: Register) -> u32 {
-        let lea = recent.back().find(|i| {
-            i.mnemonic() == Mnemonic::Lea
-                && i.op0_register().full_register() == register
-                && i.is_ip_rel_memory_operand()
-        });
-        lea.and_then(|lea| to_address(lea.memory_displacement64(), self.image_base, self.kind))
+    /// into the register long before: that is 0. Others do the same with the address of the table,
+    /// which `is_far` looks for.
+    fn fixed_value(&self, recent: &Recent, register: Register, is_far: bool) -> u32 {
+        let lea = recent
+            .writers(register)
+            .find(|i| i.mnemonic() == Mnemonic::Lea && i.is_ip_rel_memory_operand());
+        let far = recent.addresses.get(register.number()).copied().flatten();
+        lea.map(|lea| lea.memory_displacement64())
+            .or(far.filter(|_| is_far))
+            .and_then(|address| to_address(address, self.image_base, self.kind))
             .unwrap_or(0)
     }
 
@@ -882,6 +936,17 @@ impl<'a> Reader<'a> {
         }
         for (to, kind) in targets(instruction, self.image_base, self.kind) {
             self.references.push(Reference { to, from, kind });
+            // It uses what stands there, for example the address of a function.
+            if kind != ReferenceKind::Address
+                && let Some(&to) = self.pointers.get(&to)
+            {
+                let kind = match kind {
+                    ReferenceKind::Data => ReferenceKind::Address,
+                    kind => kind,
+                };
+                self.references.push(Reference { to, from, kind });
+                self.open.push(to);
+            }
             let starts_function = match kind {
                 // Otherwise the address of the function is read from there, as for imports.
                 ReferenceKind::Call => near_target(instruction).is_some(),
@@ -1231,6 +1296,29 @@ mod tests {
         let cases: Vec<u32> = program.code.jumps_from(0x1116).collect();
         assert_eq!(cases, [0x1119, 0x111A]);
         assert_eq!(starts(&program), [(0x1100, 0x111B)]);
+    }
+
+    #[test]
+    fn finds_the_table_of_a_switch_in_a_loop() {
+        // The distance is the first part of the sum, or the second one.
+        for (load, add) in [([0x04, 0x82], [0x01, 0xD0]), ([0x0C, 0x82], [0x01, 0xCA])] {
+            let jump = if add == [0x01, 0xD0] { 0xE0 } else { 0xE2 };
+            // 1100: lea rdx, [table at 1140]
+            let mut code = vec![0x48, 0x8D, 0x15, 0x39, 0, 0, 0];
+            code.extend([0x90; 20]);
+            code.extend([0x83, 0xF8, 0x01, 0x77, 0x09]); // cmp eax, 1; ja 1129
+            code.extend([0x48, 0x63, load[0], load[1]]); // movsxd rax or rcx, [rdx+rax*4]
+            code.extend([0x48, add[0], add[1], 0xFF, jump]); // add; jmp
+            code.extend([0xC3, 0xC3, 0xC3]); // 1129
+            code.resize(0x40, 0xCC);
+            for target in [0x112A_i32, 0x112B] {
+                code.extend((target - 0x1140).to_le_bytes());
+            }
+            let program = Program::read(code_file(Kind::Bits64, &code)).unwrap();
+            assert!(program.code.is_instruction(0x112A), "{load:x?}");
+            assert!(program.code.is_instruction(0x112B), "{load:x?}");
+            assert_eq!(starts(&program), [(0x1100, 0x112C)]);
+        }
     }
 
     #[test]

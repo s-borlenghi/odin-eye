@@ -1,15 +1,17 @@
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 
-use super::flow::{ARGUMENTS, Flow};
+use super::flow::Flow;
 use super::lift::{Action, Block, Step, lift};
+use super::rules::Rules;
 use super::stack::Stack;
 use super::structure::{Ways, reached};
 use super::value::*;
 use super::variables::{QUESTION, Variables};
 use super::*;
 use crate::analysis::code::testing::code_file;
-use crate::pe::Kind;
+use crate::elf::testing::small_elf;
+use crate::pe::{Format, Kind};
 
 fn rust(kind: Kind, code: &[u8]) -> Vec<String> {
     rust_with(kind, code, "Open")
@@ -205,6 +207,8 @@ struct Machine {
     flags: HashMap<u32, u128>,
     memory: HashMap<u64, u8>,
     calls: u64,
+    /// The registers that a call may change.
+    changed: u64,
     /// Takes the arguments of 32-bit calls from the stack, as the processor does.
     sees_stack: bool,
     /// Where the saved registers stand that are left out on purpose.
@@ -241,6 +245,7 @@ impl Machine {
             flags: HashMap::new(),
             memory: HashMap::new(),
             calls: 0,
+            changed: Rules::WINDOWS.changed,
             sees_stack: false,
             hidden: HashSet::new(),
             found_hidden: Cell::new(false),
@@ -426,8 +431,7 @@ impl Machine {
                         self.seen.push((address, values));
                         self.calls += 1;
                         if !keeps_all {
-                            // rax, rcx, rdx, r8 to r11, xmm0 to xmm5
-                            self.disturb(0x3F_0F07, self.calls * 1000);
+                            self.disturb(self.changed, self.calls * 1000);
                         }
                     }
                     Action::Return(value) => {
@@ -748,12 +752,26 @@ fn describe(program: &Program, listing: &crate::analysis::Listing) -> String {
 }
 
 /// The shorter steps must do the same as the ones that come straight from the instructions.
+/// What is no decimal number has many forms. Processors change one bit of some of them when they
+/// calculate with them, so this bit does not count.
+fn quiet(value: u128) -> u128 {
+    match value as u32 {
+        small if f32::from_bits(small).is_nan() => value | 1 << 22,
+        _ => value,
+    }
+}
+
 #[test]
 fn simple_code_does_the_same_as_before() {
     let mut numbers = Numbers(13);
     let (mut events, mut before, mut after, mut excused) = (0, 0, 0, 0);
-    for round in 0..3_000 {
-        let program = Program::read(code_file(Kind::Bits64, &invent_code(&mut numbers))).unwrap();
+    for round in 0..4_500 {
+        let code = code_file(Kind::Bits64, &invent_code(&mut numbers));
+        let mut program = Program::read(code).unwrap();
+        // The rules for calls are others, the code is the same.
+        if round % 3 == 2 {
+            program.header.format = Format::Linux;
+        }
         let listing = list_function(&program, program.code.functions[0]);
         let blocks = lift(&program, &listing, &|address| {
             count_stack_arguments(&program, address)
@@ -769,6 +787,7 @@ fn simple_code_does_the_same_as_before() {
             ways: &ways,
             order: &order,
             is_64_bit: true,
+            rules: rules_for(&program),
             shown: HashSet::new(),
             gives_decimal: false,
             unsure: 0,
@@ -781,6 +800,8 @@ fn simple_code_does_the_same_as_before() {
         for seed in 0..6 {
             let mut plain = Machine::new(round * 100 + seed);
             let mut short = Machine::new(round * 100 + seed);
+            plain.changed = rules_for(&program).changed;
+            short.changed = plain.changed;
             plain.run(&blocks, &ways);
             // Saved registers are left out on purpose, and arguments are only guessed later.
             let kept: Vec<u32> = flow
@@ -804,8 +825,10 @@ fn simple_code_does_the_same_as_before() {
             for (plain, short) in plain.iter().zip(&short.seen) {
                 assert_eq!(plain.0, short.0);
                 let (long, short) = (&plain.1, &short.1);
+                let long_end = long.iter().rev().map(|&value| quiet(value));
+                let mut is_same = short.iter().rev().map(|&value| quiet(value)).zip(long_end);
                 assert!(
-                    short.ends_with(long),
+                    short.len() >= long.len() && is_same.all(|(a, b)| a == b),
                     "round {round}, {:#x}: {long:?} {short:?}\n{}",
                     plain.0,
                     describe(&program, &listing)
@@ -817,7 +840,6 @@ fn simple_code_does_the_same_as_before() {
     assert!(events > 50_000, "{events}");
     assert!(after < before * 9 / 10, "{after} of {before}");
     assert!(excused < 60, "{excused}");
-    assert_eq!(ARGUMENTS.len(), 4);
 }
 
 #[test]
@@ -1061,6 +1083,7 @@ fn simple_32_bit_code_does_the_same_as_before() {
             ways: &ways,
             order: &order,
             is_64_bit: false,
+            rules: rules_for(&program),
             shown: HashSet::new(),
             gives_decimal: false,
             unsure: 0,
@@ -1731,4 +1754,33 @@ fn words_for_bits_are_those_of_rust() {
         let text = text.replace("  eax = ", "  return ");
         assert!(text.starts_with(expected), "{text}");
     }
+}
+
+/// From the file to the text: the arguments are in other registers, and the small functions that
+/// only lead to a library have the names of their targets.
+#[test]
+fn writes_programs_for_linux() {
+    let code = [
+        0xBF, 5, 0, 0, 0, // mov edi, 5
+        0xBE, 7, 0, 0, 0, // mov esi, 7
+        0xE8, 0xF1, 3, 0, 0,    // call the stub of `Open`
+        0xC3, // ret
+        0x8D, 0x04, 0x37, 0xC3, // 1010: lea eax, [rdi+rsi]; ret
+        0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, //
+        0x64, 0x48, 0x8B, 0x04, 0x25, 0x28, 0, 0, 0, // 1020: mov rax, fs:[28]
+        0xFF, 0x25, 0xD9, 7, 0, 0, 0xCC, // jmp [1808], which holds 1010
+    ];
+    let program = Program::read(small_elf(Kind::Bits64, &code)).unwrap();
+    assert_eq!(program.main, Some(0x1020));
+    let rust = |place| {
+        let function = program.code.function_at(place).unwrap();
+        let lines = write_rust(&program, function);
+        lines.into_iter().map(|line| line.text).collect::<Vec<_>>()
+    };
+    assert_eq!(rust(0x1000), ["fn start() {", "return Open(5, 7);", "}"]);
+    assert_eq!(
+        rust(0x1010),
+        ["fn inner(rdi, rsi) {", "return edi + esi;", "}"]
+    );
+    assert_eq!(rust(0x1020), ["fn main() {", "return inner();", "}"]);
 }

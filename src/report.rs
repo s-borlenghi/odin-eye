@@ -4,42 +4,59 @@ use std::fmt::Write;
 
 use odin_eye::analysis::{Comparison, Only, Program, find_signs};
 use odin_eye::pe::{
-    self, Error, Export, Function, Header, Kind, Library, Machine, Section, Signature,
+    Error, Export, Format, Function, Header, Kind, Library, Machine, Section, Signature,
 };
+
+use odin_eye::read_contents;
 
 use crate::options::Options;
 
 pub fn write(bytes: Vec<u8>, options: &Options) -> Result<String, Error> {
     // Finding `main` and the signs needs the code. The rest is quick.
-    let (program, bytes) = match options.header || options.signs {
-        true => (Some(Program::read(bytes)?), Vec::new()),
-        false => (None, bytes),
+    let (program, contents);
+    let (found, header, sections, imports, exports, problems) = if options.header || options.signs {
+        program = Program::read(bytes)?;
+        let p = &program;
+        (
+            Some(p),
+            &p.header,
+            &p.sections,
+            &p.imports,
+            &p.exports,
+            &p.problems,
+        )
+    } else {
+        contents = read_contents(&bytes)?;
+        let c = &contents;
+        (
+            None,
+            &c.header,
+            &c.sections,
+            &c.imports,
+            &c.exports,
+            &c.problems,
+        )
     };
-    let bytes = program.as_ref().map_or(&bytes, |program| &program.bytes);
-    let header = Header::read(bytes)?;
     let mut parts = Vec::new();
 
-    if let (true, Some(program)) = (options.header, &program) {
+    if let (true, Some(program)) = (options.header, found) {
         parts.push(header_text(program));
     }
-    let sections = pe::read_sections(bytes, &header)?;
-    let layout = pe::Layout::new(&sections);
     if options.sections {
-        parts.push(sections_text(&sections, &header));
+        parts.push(sections_text(sections, header));
     }
     if options.imports {
-        let mut libraries = pe::read_imports(bytes, &header, &layout)?;
-        libraries.extend(pe::read_delayed_imports(bytes, &header, &layout)?);
-        parts.push(imports_text(&libraries));
+        parts.push(imports_text(imports));
     }
     if options.exports {
-        parts.push(exports_text(
-            &pe::read_exports(bytes, &header, &layout)?,
-            &header,
-        ));
+        parts.push(exports_text(exports, header));
     }
-    if let (true, Some(program)) = (options.signs, &program) {
+    if let (true, Some(program)) = (options.signs, found) {
         parts.push(signs_text(program));
+    }
+    if !problems.is_empty() {
+        let lines = problems.iter().map(|problem| format!("  {problem}\n"));
+        parts.push(format!("Problems\n{}", lines.collect::<String>()));
     }
     Ok(parts.join("\n"))
 }
@@ -66,7 +83,10 @@ fn header_text(program: &Program) -> String {
     let mut text = String::from("Header\n");
     let _ = writeln!(text, "  File size      {} bytes", program.bytes.len());
     let _ = writeln!(text, "  Machine        {machine}, {bits}-bit");
-    let _ = writeln!(text, "  PE header at   {:#x}", header.position);
+    let _ = writeln!(text, "  System         {}", system_name(header.format));
+    if header.format == Format::Windows {
+        let _ = writeln!(text, "  PE header at   {:#x}", header.position);
+    }
     let _ = writeln!(text, "  Image base     {:#x}", header.image_base);
     let start = match header.start_address {
         0 => "none".to_string(),
@@ -80,6 +100,9 @@ fn header_text(program: &Program) -> String {
             full(header, main)
         );
     }
+    if header.format == Format::Linux {
+        return text;
+    }
     let signature = match &program.signature {
         None => "none in the file".to_string(),
         Some(Signature { signer: None }) => "the signer cannot be read".to_string(),
@@ -89,6 +112,13 @@ fn header_text(program: &Program) -> String {
     };
     let _ = writeln!(text, "  Signature      {signature}");
     text
+}
+
+pub fn system_name(format: Format) -> &'static str {
+    match format {
+        Format::Windows => "Windows",
+        Format::Linux => "Linux",
+    }
 }
 
 pub fn machine_name(machine: &Machine) -> String {
