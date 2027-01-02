@@ -1366,6 +1366,54 @@ fn a_structure_inside_of_another_one_has_a_name_too() {
     );
 }
 
+/// The second address is calculated from the first one, which fits no structure without a name.
+#[test]
+fn two_structures_with_the_same_name_do_not_disappear() {
+    let code = [
+        0x0F, 0xB7, 0x41, 0x04, // movzx eax, word [rcx+4]
+        0x8B, 0x51, 0x3C, // mov edx, [rcx+3C]
+        0x48, 0x01, 0xCA, // add rdx, rcx
+        0x89, 0x42, 0x10, // mov [rdx+10], eax
+        0x89, 0x42, 0x18, // mov [rdx+18], eax
+        0xC3,
+    ];
+    let program = Program::read(code_file(Kind::Bits64, &code)).unwrap();
+    let mut known = Known::default();
+    press(&program, &mut known, 0x1100, "A", "Header");
+    press(&program, &mut known, 0x1100, "B", "Header");
+    let (lines, _) = lines_with(&program, 0x1100, &known);
+    assert!(lines[0].starts_with("struct Header {"), "{lines:#?}");
+    assert!(lines[1].contains("rcx: &mut Header"), "{lines:#?}");
+}
+
+/// The end is written twice, and then the result is no variable of its own any more.
+#[test]
+fn what_is_shown_can_be_renamed_also_behind_a_copied_end() {
+    let code = [
+        0x48, 0x8B, 0x51, 0x08, // 1100: mov rdx, [rcx+8]
+        0x83, 0x7A, 0x10, 0x05, // 1104: cmp dword [rdx+10], 5
+        0x72, 0x0C, // 1108: jb 1116
+        0x48, 0x83, 0xC2, 0x28, // 110A: add rdx, 28
+        0x4C, 0x39, 0xC2, // 110E: cmp rdx, r8
+        0x75, 0xF1, // 1111: jne 1104
+        0x31, 0xC0, // 1113: xor eax, eax
+        0xC3, // 1115: ret
+        0x48, 0x89, 0xD0, // 1116: mov rax, rdx
+        0xEB, 0xFA, // 1119: jmp 1115
+    ];
+    let program = Program::read(code_file(Kind::Bits64, &code)).unwrap();
+    let function = program.code.function_at(0x1100).unwrap();
+    for mark in lines_with(&program, 0x1100, &Known::default()).1 {
+        let mut known = Known::default();
+        assert!(
+            known.rename(&program, function, &mark.id, "mine"),
+            "{mark:?}"
+        );
+        let (_, marks) = lines_with(&program, 0x1100, &known);
+        assert!(marks.iter().any(|mark| mark.word == "mine"), "{mark:?}");
+    }
+}
+
 /// A function that takes anything does not make everything the same.
 #[test]
 fn what_is_only_passed_on_gets_no_name() {

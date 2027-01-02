@@ -282,7 +282,7 @@ mod tests {
         });
         let other_file = folder.join("structures.json");
         fs::write(&other_file, with_structure.to_string()).unwrap();
-        assert_eq!(other.import(&other_file, "b").unwrap_err().len() > 0, true);
+        assert!(other.import(&other_file, "b").is_err());
         with_structure["sha256"] = "b".into();
         fs::write(&other_file, with_structure.to_string()).unwrap();
         assert_eq!(other.import(&other_file, "b").unwrap().added, 4);

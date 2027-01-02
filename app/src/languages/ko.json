@@ -1136,7 +1136,7 @@
   "The function ends here. It gives back nothing.": "함수가 여기서 끝납니다. 아무것도 돌려주지 않습니다.",
   "{name}: the value {distance} bytes behind the address on the left side of the point. The structure stands above the function.": "{name}: 점 왼쪽에 있는 주소에서 {distance}바이트 뒤에 있는 값입니다. 구조체는 함수 위에 있습니다.",
   "list[2]: one value in a list. The number says which one, and the first one is 0.": "list[2]: 목록에 있는 값 하나입니다. 숫자는 몇 번째인지를 나타내며 첫 번째는 0입니다.",
-  "&mut A: the address of a structure A.": "&mut A: 구조체 A의 주소입니다.",
+  "&mut {name}: the address of a structure {name}.": "&mut {name}: 구조체 {name}의 주소입니다.",
   "&mut [{type}]: the address of a list. Bytes of each value in it: {count}.": "&mut [{type}]: 목록의 주소입니다. 각 값의 바이트 수: {count}.",
   "&mut [&mut …]: the address of a list of addresses.": "&mut [&mut …]: 주소 목록의 주소입니다.",
   "The function gets the address of a structure and gives back a number of 4 bytes. If there is no ->, it gives back nothing, or it is not known what.": "함수가 구조체의 주소를 받아 4바이트 숫자를 돌려줍니다. ->가 없으면 아무것도 돌려주지 않거나 무엇을 돌려주는지 알 수 없습니다.",

@@ -10,7 +10,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
 use super::types::{Piece, Seen};
-use super::{as_name, look_at};
+use super::{as_name, look_at, write_shown};
 use crate::analysis::{Function, Program, ReferenceKind};
 
 /// So many functions are read for one name.
@@ -54,7 +54,7 @@ impl Known {
     /// Gives a name to what a `RustMark` stands for, in all functions. An empty one takes it away. Returns whether
     /// there is such a thing in the function.
     pub fn rename(&mut self, program: &Program, function: Function, id: &str, name: &str) -> bool {
-        let seen = look_at(program, function, self);
+        let seen = write_shown(program, function, &HashMap::new(), self).seen;
         let mut look = Look::new(program);
         let done = if let Some(id) = id.strip_prefix("struct ") {
             self.rename_structure(&mut look, function, &seen, id, name)
@@ -87,7 +87,7 @@ impl Known {
     /// Says that an address in a function does not belong to the structure that it is shown with.
     /// For other functions nothing changes. `id`: as for `rename`.
     pub fn take_out(&mut self, program: &Program, function: Function, id: &str) -> bool {
-        let seen = look_at(program, function, self);
+        let seen = write_shown(program, function, &HashMap::new(), self).seen;
         let id = id.strip_prefix("struct ");
         let this = id.and_then(|id| seen.iter().find(|seen| seen.id == id));
         let Some(this) = this.filter(|this| this.number.is_some()) else {
@@ -410,7 +410,9 @@ impl Known {
             offer(&mut mine.name, theirs.name);
             for (offset, field) in theirs.fields {
                 let leads = field.leads.and_then(|number| numbers.get(&number).copied());
-                if !mine.fields.contains_key(&offset) && !mine.is_free(offset, field.size) {
+                // A name is kept, also if it is for a part of another field.
+                let is_free = mine.is_free(offset, field.size) || !field.name.is_empty();
+                if !mine.fields.contains_key(&offset) && !is_free {
                     continue;
                 }
                 let known = mine.fields.entry(offset).or_default();
@@ -487,7 +489,7 @@ impl<'a> Look<'a> {
             if end - start > LONGEST_FUNCTION || self.seen.len() >= MOST_FUNCTIONS {
                 return None;
             }
-            let seen = look_at(self.program, function, &Known::default());
+            let seen = look_at(self.program, function);
             self.seen.insert(start, seen);
         }
         self.seen.get(&start)

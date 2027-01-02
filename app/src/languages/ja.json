@@ -1136,7 +1136,7 @@
   "The function ends here. It gives back nothing.": "関数はここで終わります。何も返しません。",
   "{name}: the value {distance} bytes behind the address on the left side of the point. The structure stands above the function.": "{name}：点の左にあるアドレスから {distance} バイト後ろの値です。構造体は関数の上に書かれています。",
   "list[2]: one value in a list. The number says which one, and the first one is 0.": "list[2]：リストの中の 1 つの値です。数字が何番目かを示し、最初は 0 です。",
-  "&mut A: the address of a structure A.": "&mut A：構造体 A のアドレスです。",
+  "&mut {name}: the address of a structure {name}.": "&mut {name}：構造体 {name} のアドレスです。",
   "&mut [{type}]: the address of a list. Bytes of each value in it: {count}.": "&mut [{type}]：リストのアドレスです。それぞれの値のバイト数：{count}。",
   "&mut [&mut …]: the address of a list of addresses.": "&mut [&mut …]：アドレスのリストのアドレスです。",
   "The function gets the address of a structure and gives back a number of 4 bytes. If there is no ->, it gives back nothing, or it is not known what.": "関数は構造体のアドレスを受け取り、4 バイトの数を返します。-> がなければ、何も返さないか、何を返すか分かっていません。",

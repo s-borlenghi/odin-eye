@@ -100,16 +100,34 @@ pub fn write_named_rust(
     names: &HashMap<String, String>,
     known: &Known,
 ) -> Rust {
+    write_shown(program, function, names, known).rust
+}
+
+/// A function in the form that is shown.
+#[derive(Default)]
+struct Shown {
+    rust: Rust,
+    seen: Vec<Seen>,
+    /// The short ends that have a label.
+    ends: HashSet<usize>,
+}
+
+fn write_shown(
+    program: &Program,
+    function: Function,
+    names: &HashMap<String, String>,
+    known: &Known,
+) -> Shown {
     // Where a label was necessary is only known at the end. Then it starts again without them.
     let mut labels = HashSet::new();
     for _ in 0..MOST_ROUNDS {
-        let Some((rust, found)) = write_tree(program, function, names, known, Some(&labels)) else {
+        let Some(shown) = write_tree(program, function, names, known, Some(&labels)) else {
             break;
         };
         let count = labels.len();
-        labels.extend(found);
+        labels.extend(&shown.ends);
         if labels.len() == count {
-            return rust;
+            return shown;
         }
     }
     let splits = (!labels.is_empty()).then_some(&labels);
@@ -118,7 +136,7 @@ pub fn write_named_rust(
         // The few functions that have no tree are written with a number for each block. Ends that
         // are there twice would have the same number.
         .or_else(|| write_tree(program, function, names, known, None))
-        .map_or_else(Rust::default, |(rust, _)| rust)
+        .unwrap_or_default()
 }
 
 /// The instructions of a function as calculations, and the ways through them.
@@ -196,26 +214,26 @@ fn types_of(
 }
 
 /// The addresses that a function uses, and what it does with them. Nothing is written.
-fn look_at(program: &Program, function: Function, known: &Known) -> Vec<Seen> {
+fn look_at(program: &Program, function: Function) -> Vec<Seen> {
     let draft = draft(program, function);
     let order = reached(&draft.ways);
     let blocks = (draft.blocks, draft.is_protected);
     let (flow, _) = flow_of(program, function, blocks, &draft.ways, &order);
     let variables = Variables::find(&flow);
-    let types = types_of(program, function, &flow, &variables, known);
+    let types = types_of(program, function, &flow, &variables, &Known::default());
     let rules = rules_for(program);
     types.seen(&flow, &variables, (rules.arguments, rules.first_on_stack))
 }
 
 /// `labels`: short ends are written again where they are decided, and the ends with these labels
-/// for all that lead there. Nothing if that is not possible. Also returns the ends with a label.
+/// for all that lead there. Nothing if that is not possible.
 fn write_tree(
     program: &Program,
     function: Function,
     names: &HashMap<String, String>,
     known: &Known,
     labels: Option<&HashSet<usize>>,
-) -> Option<(Rust, HashSet<usize>)> {
+) -> Option<Shown> {
     let Draft {
         listing,
         mut blocks,
@@ -325,6 +343,8 @@ fn write_tree(
     }
     writer.depth = 0;
     writer.add("}");
+    let rules = rules_for(program);
+    let seen = types.seen(&flow, &variables, (rules.arguments, rules.first_on_stack));
     let words = writer.words.into_inner().into_iter();
     let mut variables: Vec<RustVariable> =
         words.map(|(word, id)| RustVariable { word, id }).collect();
@@ -335,7 +355,7 @@ fn write_tree(
         marks: writer.marks,
     };
     ends.retain(|&end| ways[end].is_empty() && is_short_end(&flow.blocks[end]));
-    Some((rust, ends))
+    Some(Shown { rust, seen, ends })
 }
 
 /// Whether two blocks do the same with the same variables.

@@ -123,4 +123,10 @@ test('structures, lists and types', () => {
   assert.equal(first('rax[rcx + 2] |= 1;'), 'Sets those bits of rax[rcx + 2] that are set in 1.');
   assert.equal(first('if rax[rcx & 3] == 5 {'), 'The lines inside only run if this is true: rax[rcx & 3] is equal to 5.');
   assert.match(explain('eax = rcx.field_10;')[2]!, /^\.field_10: the value 0x10 bytes behind the address/);
+  // The same for names that the user gave.
+  const marks = [{ word: 'health', id: 'field 1@start 2c' }, { word: 'player', id: 'struct 1@start' }];
+  assert.match(explain('eax = rcx.health;', false, marks)[2]!, /^\.health: the value 0x2c bytes behind the address/);
+  assert.match(explain('health: u32,', false, marks)[0]!, /^A field of the structure\. It begins 0x2c bytes/);
+  assert.ok(explain('fn start(rcx: &mut player) {', false, marks).includes('&mut player: the address of a structure player.'));
+  assert.ok(!explain('eax = rcx.health;').some((note) => note.startsWith('.health')));
 });

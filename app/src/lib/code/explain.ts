@@ -1,3 +1,4 @@
+import type { RustLine } from '../../api.ts';
 import { t } from '../../languages/index.ts';
 import { noteOf } from './knownFunctions.ts';
 
@@ -18,26 +19,36 @@ const PLACE = String.raw`(\w+(?:[.[].*?)?)`;
 const KEPT = new RegExp(`^${PLACE} = (.*);$`);
 const CHANGED = new RegExp(`^${PLACE} ([-+*/%&|^]|<<|>>)= (.*);$`);
 /** A line that only says which type a field has. */
-const FIELD = /^field_([0-9a-f]+): (.+),$/;
+const FIELD = /^(\w+): (.+),$/;
+
+type Marks = Pick<RustLine['marks'][number], 'word' | 'id'>[];
+
+/** How many bytes a field is behind the start of its structure, also if the user named it. */
+function placeOf(field: string, marks: Marks): string | undefined {
+  const mark = marks.find(({ word, id }) => word === field && id.startsWith('field '));
+  const distance = mark?.id.split(' ').at(-1) ?? field.match(/^field_([0-9a-f]+)$/)?.[1];
+  return distance && (distance === '0' ? '0' : `0x${distance}`);
+}
 
 /** What the line does, and then what the words in it mean. O(n) steps for n letters, for each of a few signs. */
-export function explain(text: string, isTable = false): string[] {
+export function explain(text: string, isTable = false, marks: Marks = []): string[] {
   if (text.length > LONGEST_LINE) return [];
   const unsure = text.match(/^\/\/ Not shown: the saved ([\w, ]+)\./);
   if (unsure) return [t('The saved registers {names} are not shown. The program calculates an address on the stack, and it could also lead there. If in doubt, look at the list, which shows the exact code.', { names: unsure[1]! })];
   const code = text.replace(/ \/\/ [^"]*$/, '').trim();
-  return [...action(code, isTable), ...words(code)];
+  return [...action(code, isTable, marks), ...words(code, marks)];
 }
 
 /** Lines of a function whose order is kept in `next`. */
 export const hasTable = (lines: readonly { text: string }[]) => lines.some(({ text }) => text.startsWith('let mut next = '));
 
-function action(code: string, isTable: boolean): string[] {
+function action(code: string, isTable: boolean, marks: Marks): string[] {
   let found: RegExpMatchArray | null;
   if (code.startsWith('//')) return [];
   if (/^struct \w+ \{/.test(code)) return [t('A structure: values that stand side by side in memory. Odin Eye found it in the way this function uses an address.')];
-  if ((found = code.match(FIELD))) {
-    return [t('A field of the structure. It begins {distance} bytes behind the start, and its type is {type}.', { distance: found[1] === '0' ? '0' : `0x${found[1]}`, type: found[2]! })];
+  const distance = (found = code.match(FIELD)) && placeOf(found[1]!, marks);
+  if (found && distance) {
+    return [t('A field of the structure. It begins {distance} bytes behind the start, and its type is {type}.', { distance, type: found[2]! })];
   }
   if ((found = code.match(/^fn .*?\((.*)\)(?: -> (.+))? \{$/))) {
     return [
@@ -260,7 +271,7 @@ function compare(sign: '==' | '!=' | '<=' | '>=' | '<' | '>', values: { a: strin
 }
 
 /** What the words of a line mean, each one only once. */
-function words(text: string): string[] {
+function words(text: string, marks: Marks): string[] {
   // An instruction that is shown as it is has its own words, and texts have none.
   if (text.startsWith('asm!(')) return [];
   const code = text.replace(/"(?:[^"\\]|\\.)*"/g, '""');
@@ -284,10 +295,12 @@ function words(text: string): string[] {
   const group = code.match(/\b([fiu]\d+)x(\d+)\b/);
   if (group) notes.push(t('{type}: the same bytes, seen as a group of {count} numbers of the kind {kind}. Each one is calculated on its own.', { type: group[0], count: group[2]!, kind: group[1]! }));
   for (const [word, note] of groupWords(code)) if (word.test(code)) notes.push(note);
-  const field = code.match(/(\w+|\))\.field_([0-9a-f]+)\b/);
-  if (field) notes.push(t('{name}: the value {distance} bytes behind the address on the left side of the point. The structure stands above the function.', { name: `.field_${field[2]}`, distance: field[2] === '0' ? '0' : `0x${field[2]}` }));
+  const fields = [...code.matchAll(/[\w)\]]\.([A-Za-z_]\w*)\b(?!\()/g)].map(([, name]) => ({ name: name!, distance: placeOf(name!, marks) }));
+  const field = fields.find(({ distance }) => distance);
+  if (field) notes.push(t('{name}: the value {distance} bytes behind the address on the left side of the point. The structure stands above the function.', { name: `.${field.name}`, distance: field.distance! }));
   if (/[\w)]\[[^\]]/.test(code) && !SEVERAL.test(code)) notes.push(t('list[2]: one value in a list. The number says which one, and the first one is 0.'));
-  if (/&mut [A-Z]/.test(code)) notes.push(t('&mut A: the address of a structure A.'));
+  const structure = code.match(/&mut (\w+)/);
+  if (structure) notes.push(t('&mut {name}: the address of a structure {name}.', { name: structure[1]! }));
   const list = code.match(/&mut \[(?:[uf](\d+)|&)/);
   if (list) notes.push(list[1]
     ? t('&mut [{type}]: the address of a list. Bytes of each value in it: {count}.', { type: list[0].slice(6), count: Number(list[1]) / 8 })

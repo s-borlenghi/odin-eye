@@ -13,7 +13,7 @@ type Props = {
 /** What a line of the Rust view does, in simple words. */
 export function LineHelp({ lines, line, variables, onName }: Props) {
   const isTable = useMemo(() => hasTable(lines), [lines]);
-  const notes = explain(line.text, isTable);
+  const notes = explain(line.text, isTable, line.marks);
   const words = namedIn(line, variables);
   return notes.length > 0 && (
     <section className="line-help" aria-live="polite">

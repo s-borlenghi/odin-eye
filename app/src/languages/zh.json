@@ -1136,7 +1136,7 @@
   "The function ends here. It gives back nothing.": "函数在这里结束。它不返回任何值。",
   "{name}: the value {distance} bytes behind the address on the left side of the point. The structure stands above the function.": "{name}：点左边的地址之后 {distance} 字节处的值。结构写在函数上方。",
   "list[2]: one value in a list. The number says which one, and the first one is 0.": "list[2]：列表中的一个值。数字表示是哪一个，第一个是 0。",
-  "&mut A: the address of a structure A.": "&mut A：结构 A 的地址。",
+  "&mut {name}: the address of a structure {name}.": "&mut {name}：结构 {name} 的地址。",
   "&mut [{type}]: the address of a list. Bytes of each value in it: {count}.": "&mut [{type}]：列表的地址。其中每个值的字节数：{count}。",
   "&mut [&mut …]: the address of a list of addresses.": "&mut [&mut …]：一个地址列表的地址。",
   "The function gets the address of a structure and gives back a number of 4 bytes. If there is no ->, it gives back nothing, or it is not known what.": "函数接收一个结构的地址，并返回一个 4 字节的数。如果没有 ->，它不返回任何值，或者不知道返回什么。",

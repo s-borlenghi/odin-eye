@@ -1136,7 +1136,7 @@
   "The function ends here. It gives back nothing.": "La función termina aquí. No devuelve nada.",
   "{name}: the value {distance} bytes behind the address on the left side of the point. The structure stands above the function.": "{name}: el valor {distance} bytes después de la dirección a la izquierda del punto. La estructura está encima de la función.",
   "list[2]: one value in a list. The number says which one, and the first one is 0.": "list[2]: un valor de una lista. El número dice cuál, y el primero es 0.",
-  "&mut A: the address of a structure A.": "&mut A: la dirección de una estructura A.",
+  "&mut {name}: the address of a structure {name}.": "&mut {name}: la dirección de una estructura {name}.",
   "&mut [{type}]: the address of a list. Bytes of each value in it: {count}.": "&mut [{type}]: la dirección de una lista. Bytes de cada valor: {count}.",
   "&mut [&mut …]: the address of a list of addresses.": "&mut [&mut …]: la dirección de una lista de direcciones.",
   "The function gets the address of a structure and gives back a number of 4 bytes. If there is no ->, it gives back nothing, or it is not known what.": "La función recibe la dirección de una estructura y devuelve un número de 4 bytes. Si no hay ->, no devuelve nada, o no se sabe qué.",

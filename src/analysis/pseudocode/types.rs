@@ -904,7 +904,8 @@ impl Types {
                 }
                 continue;
             }
-            if items != 0 || node.is_mixed {
+            // What the user says counts more than a guess.
+            if items != 0 || node.is_mixed && !self.numbers.contains_key(&place) {
                 continue;
             }
             let mut fields = fields_of(&node.uses, field);
