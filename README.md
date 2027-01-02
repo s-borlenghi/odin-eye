@@ -12,7 +12,7 @@
 
 ### [Download for Windows, macOS and Linux](https://github.com/s-borlenghi/odin-eye/releases/latest)
 
-[Install](#install) · [Features](#features) · [Privacy](#privacy-and-security) · [Command line](#command-line) · [Build](#build-from-source) · [Limits](#limits)
+[Install](#install) · [Features](#features) · [Privacy](#privacy-and-security) · [Command line](#command-line) · [Build](#build-from-source) · [Limits](#limits) · [Legal use](#legal-use)
 
 </div>
 
@@ -180,6 +180,14 @@ A file is analysed once, in O(n) steps for n bytes plus sorting. After that, eac
 - **Translations can have mistakes.** They have not been checked by native speakers yet. Corrections are welcome: the texts are in `app/src/languages/`.
 - **The signer is not proven.** Odin Eye sees a changed file or a signature that was simply copied, but not a skilled forgery. Windows checks it fully under **Properties > Digital Signatures**.
 - **Signs are not proof.** A file without signs can still be harmful.
+
+## Legal use
+
+Odin Eye is made for lawful work: studying malware to protect against it, checking programs before you run them, finding errors in your own software, and learning.
+
+- Use it on programs that are yours, that you have permission to examine, or where the law allows it. The rules for reverse engineering differ between countries, and the licence of a program can limit it too.
+- Do not use it to break copy protection, to steal code, to cheat in online games, or to harm other people or their computers.
+- You are responsible for how you use it. It comes without any warranty, as the [licence](LICENSE) says. This section is not legal advice.
 
 ## Contributing
 
