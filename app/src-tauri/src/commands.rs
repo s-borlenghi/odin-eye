@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use odin_eye::analysis::{Pattern, ReferenceKind};
+use odin_eye::analysis::{Function, Pattern, ReferenceKind};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
@@ -77,7 +77,7 @@ pub fn read_function(
     address: u32,
 ) -> Result<Option<FunctionView>, String> {
     state.read(|session| {
-        let function = session.program.code.function_at(address);
+        let function = function_around(session, address);
         Ok(function.map(|function| FunctionView::new(session, function)))
     })
 }
@@ -86,9 +86,15 @@ pub fn read_function(
 #[tauri::command(async)]
 pub fn read_rust(state: tauri::State<State>, address: u32) -> Result<Option<RustView>, String> {
     state.read(|session| {
-        let function = session.program.code.function_at(address);
+        let function = function_around(session, address);
         Ok(function.map(|function| RustView::new(session, function)))
     })
+}
+
+/// The function that an address is in, also if it stands in a part that was moved away.
+fn function_around(session: &Session, address: u32) -> Option<Function> {
+    let program = &session.program;
+    Some(program.owner_of(program.code.function_at(address)?))
 }
 
 #[derive(Serialize)]

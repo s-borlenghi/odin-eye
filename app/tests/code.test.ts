@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { foldSame, nextChange } from '../src/lib/code/difference.ts';
+import { lineAt } from '../src/lib/code/range.ts';
 import { colourWords, variablesIn } from '../src/lib/code/rust.ts';
 
 test('words of Rust get their colours', () => {
@@ -41,4 +42,13 @@ test('only changes and the lines around them are shown', () => {
   assert.equal(nextChange(rows, 17, -1), 6);
   assert.equal(nextChange(rows, 6, -1), 17);
   assert.equal(nextChange(foldSame(same(5), false), -1, 1), undefined);
+});
+
+test('the line of an address is found, also if a part of the function stands before it', () => {
+  const lines = [0x1100, 0x1102, 0x1110, 0x1080, 0x1085].map((address) => ({ address }));
+  assert.equal(lineAt(lines, 0x1102), 1);
+  assert.equal(lineAt(lines, 0x1103), 1);
+  assert.equal(lineAt(lines, 0x1087), 4);
+  assert.equal(lineAt(lines, 0x1200), -1);
+  assert.equal(lineAt([], 0x1100), -1);
 });

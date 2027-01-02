@@ -9,7 +9,7 @@ const line = (address: number, text: string, note: string | null = null): CodeLi
   { address, bytes: '', parts: [['mnemonic', text]], target: null, note, comment: null }
 );
 const code: FunctionView = {
-  start: 0, end: 40, name: 'invented', lines: Array.from({ length: 40 }, (_, place) => line(place, `step ${place}`)), blocks: [],
+  start: 0, size: 40, name: 'invented', lines: Array.from({ length: 40 }, (_, place) => line(place, `step ${place}`)), blocks: [],
   isKnown: false, isCut: false, callers: { total: 3, rows: [{ address: 90, name: 'caller' }] }, callees: { total: 0, rows: [] },
 };
 

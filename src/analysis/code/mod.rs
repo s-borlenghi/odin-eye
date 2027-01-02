@@ -9,6 +9,7 @@ pub(super) mod arm;
 mod ends;
 mod intel;
 pub(super) mod listing;
+mod pieces;
 pub(super) mod start;
 #[cfg(test)]
 pub(crate) mod testing;
@@ -164,6 +165,16 @@ impl Code {
         let jumps = references.iter();
         let jumps = jumps.filter(|reference| reference.kind == ReferenceKind::Jump);
         jumps.map(|reference| reference.to)
+    }
+
+    /// The functions that jump into another one.
+    pub(super) fn jumps_into(&self, function: Function) -> impl Iterator<Item = Function> {
+        let first = self.to_order.partition_point(|r| r.to < function.start);
+        let ways = self.to_order[first..].iter();
+        let ways = ways.take_while(move |reference| reference.to < function.end);
+        let jumps = ways.filter(|reference| reference.kind == ReferenceKind::Jump);
+        let from = jumps.filter_map(|jump| self.function_at(jump.from));
+        from.filter(move |from| from.start != function.start)
     }
 
     /// How many bytes of arguments a function of a 32-bit program removes. Nothing if it never

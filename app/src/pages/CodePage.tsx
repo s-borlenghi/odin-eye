@@ -11,7 +11,7 @@ import { RustCode } from '../components/code/RustCode.tsx';
 import { t } from '../languages/index.ts';
 import { functionFacts, lineText, partFacts, type Question, rustTexts } from '../lib/code/ask.ts';
 import { count, hex } from '../lib/format.ts';
-import { rangeOf } from '../lib/code/range.ts';
+import { lineAt, rangeOf } from '../lib/code/range.ts';
 import { variablesIn } from '../lib/code/rust.ts';
 import { copyText, isShortcut } from '../lib/system.ts';
 import { type CodeStyle, useProgram } from '../state/workspace.ts';
@@ -69,14 +69,13 @@ export function CodePage() {
     return () => { isOld = true; };
   }, [isRust, address, version, report]);
 
-  // The last line that starts at or before the address. A new name must not move the selection.
+  // The line with the address. A new name must not move the selection.
   const start = code?.start;
   useEffect(() => {
     if (!code || address === undefined) return;
-    const after = code.lines.findIndex((line) => line.address > address);
     setPicked(undefined);
     setAnchor(undefined);
-    setSelected(after < 0 ? code.lines.length - 1 : Math.max(0, after - 1));
+    setSelected(Math.max(0, lineAt(code.lines, address)));
     area.current?.focus();
   }, [start, view]);
 
@@ -84,7 +83,7 @@ export function CodePage() {
   const line = code?.lines[selected];
   useEffect(() => {
     // While the next function is read, the old one is still here.
-    const isHere = code && line && address !== undefined && address >= code.start && address < code.end;
+    const isHere = code && line && address !== undefined && lineAt(code.lines, address) >= 0;
     markPlace(isHere ? { from: address, address: line.address } : undefined);
     return () => markPlace(undefined);
   }, [code, line, address, markPlace]);

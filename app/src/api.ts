@@ -33,7 +33,8 @@ export type Block = { first: number; end: number; ways: [number, WayKind][] };
 /** The first of them, and how many there are. */
 export type Links = { total: number; rows: { address: number; name: string }[] };
 export type FunctionView = {
-  start: number; end: number; name: string;
+  /** `size` counts all its parts. They need not stand behind each other. */
+  start: number; size: number; name: string;
   /** It belongs to a well-known library and not to the author's own code. */
   isKnown: boolean;
   lines: CodeLine[]; blocks: Block[]; isCut: boolean;

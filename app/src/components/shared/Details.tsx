@@ -32,7 +32,7 @@ export function Details({ code, subject, onRename, onCopy, onCalculate, help }: 
     <div className="details">
       <section>
         <h2 title={code.name}>{code.name}</h2>
-        <p className="muted">{full(code.start)} · {size(code.end - code.start)} · {t('{count} lines', { count: count(code.lines.length) })}</p>
+        <p className="muted">{full(code.start)} · {size(code.size)} · {t('{count} lines', { count: count(code.lines.length) })}</p>
         {code.isKnown && <p>{t('This function belongs to the C or C++ library of the compiler. The author of the program did not write it, so you can mostly skip it.')}</p>}
         <div className="buttons">
           <button data-tour="rename" onClick={onRename}>{t('Rename')}</button>

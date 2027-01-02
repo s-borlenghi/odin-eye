@@ -78,7 +78,8 @@ struct Flow {
     goes_on: bool,
 }
 
-/// Reads the code of a function. O(n log n) steps for n lines.
+/// Reads the code of a function, with the parts that the compiler moved away from it behind it.
+/// O(n log n) steps for n lines.
 pub fn list_function(program: &Program, function: Function) -> Listing {
     let mut formatter = IntelFormatter::new();
     let options = formatter.options_mut();
@@ -91,6 +92,23 @@ pub fn list_function(program: &Program, function: Function) -> Listing {
 
     let mut lines = Vec::new();
     let mut flows = Vec::new();
+    for piece in program.pieces_of(function) {
+        list_piece(program, piece, &mut formatter, &mut lines, &mut flows);
+    }
+    Listing {
+        blocks: find_blocks(&lines, &flows),
+        is_cut: lines.len() == MOST_LINES,
+        lines,
+    }
+}
+
+fn list_piece(
+    program: &Program,
+    function: Function,
+    formatter: &mut IntelFormatter,
+    lines: &mut Vec<Line>,
+    flows: &mut Vec<Flow>,
+) {
     let mut address = function.start;
     while address < function.end && lines.len() < MOST_LINES {
         let Some(position) = program.layout.position_of(address) else {
@@ -148,12 +166,6 @@ pub fn list_function(program: &Program, function: Function) -> Listing {
         });
         address += line.size;
         lines.push(line);
-    }
-
-    Listing {
-        blocks: find_blocks(&lines, &flows),
-        is_cut: lines.len() == MOST_LINES,
-        lines,
     }
 }
 
@@ -220,10 +232,16 @@ fn note_for(program: &Program, address: u32) -> Option<String> {
 }
 
 fn find_blocks(lines: &[Line], flows: &[Flow]) -> Vec<Block> {
+    // The pieces of a function do not always stand in the order of their addresses.
+    let mut places: Vec<usize> = (0..lines.len()).collect();
+    places.sort_by_key(|&place| lines[place].address);
     let line_at = |address| {
-        lines
-            .binary_search_by_key(&address, |line| line.address)
-            .ok()
+        let found = places.binary_search_by_key(&address, |&place| lines[place].address);
+        found.ok().map(|found| places[found])
+    };
+    let is_behind = |line: usize| {
+        let before = &lines[line - 1];
+        before.address + before.size == lines[line].address
     };
 
     let mut is_first = vec![false; lines.len()];
@@ -232,8 +250,9 @@ fn find_blocks(lines: &[Line], flows: &[Flow]) -> Vec<Block> {
         for target in flow.targets.iter().copied().filter_map(line_at) {
             is_first[target] = true;
         }
-        if (!flow.targets.is_empty() || !flow.goes_on) && place + 1 < lines.len() {
-            is_first[place + 1] = true;
+        let next = place + 1;
+        if next < lines.len() && (!flow.targets.is_empty() || !flow.goes_on || !is_behind(next)) {
+            is_first[next] = true;
         }
     }
     let firsts: Vec<usize> = (0..lines.len()).filter(|&place| is_first[place]).collect();
@@ -253,7 +272,7 @@ fn find_blocks(lines: &[Line], flows: &[Flow]) -> Vec<Block> {
             };
             ways.push(Way { to, kind });
         }
-        if flow.goes_on && end < lines.len() {
+        if flow.goes_on && end < lines.len() && is_behind(end) {
             let kind = if !flow.targets.is_empty() {
                 WayKind::No
             } else {

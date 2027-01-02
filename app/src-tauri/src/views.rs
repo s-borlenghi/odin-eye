@@ -155,7 +155,8 @@ fn section_views(sections: &[Section], file: &[u8]) -> Vec<SectionView> {
 #[serde(rename_all = "camelCase")]
 pub struct FunctionView {
     start: u32,
-    end: u32,
+    /// How many bytes its code has, with all its parts.
+    size: u32,
     name: String,
     /// It belongs to a well-known library and not to the author's own code.
     is_known: bool,
@@ -251,9 +252,10 @@ pub struct Links {
 impl FunctionView {
     pub fn new(session: &Session, function: Function) -> FunctionView {
         let listing = list_function(&session.program, function);
+        let pieces = session.program.pieces_of(function);
         FunctionView {
             start: function.start,
-            end: function.end,
+            size: pieces.iter().map(|piece| piece.end - piece.start).sum(),
             name: name_at(session, function.start),
             is_known: session.program.is_library_function(function.start),
             lines: listing
@@ -264,7 +266,7 @@ impl FunctionView {
             blocks: listing.blocks.into_iter().map(block_view).collect(),
             is_cut: listing.is_cut,
             callers: callers(session, function),
-            callees: callees(session, function),
+            callees: callees(session, &pieces),
         }
     }
 }
@@ -327,16 +329,14 @@ pub fn callers(session: &Session, function: Function) -> Links {
 }
 
 /// The functions and imports that this one calls.
-pub fn callees(session: &Session, function: Function) -> Links {
-    let mut targets: Vec<u32> = session
-        .program
-        .code
-        .references_from(function.start, function.end)
+pub fn callees(session: &Session, pieces: &[Function]) -> Links {
+    let code = &session.program.code;
+    let is_inside = |to: u32| pieces.iter().any(|p| (p.start..p.end).contains(&to));
+    let references = pieces
         .iter()
-        .filter(|reference| {
-            let leaves = reference.to < function.start || reference.to >= function.end;
-            leaves && reference.kind != ReferenceKind::Data
-        })
+        .flat_map(|p| code.references_from(p.start, p.end));
+    let mut targets: Vec<u32> = references
+        .filter(|reference| !is_inside(reference.to) && reference.kind != ReferenceKind::Data)
         .map(|reference| reference.to)
         .filter(|&to| session.program.name_of(to).is_some())
         .collect();
