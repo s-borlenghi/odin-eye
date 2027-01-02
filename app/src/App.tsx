@@ -2,9 +2,11 @@ import { useEffect } from 'react';
 import { PracticePanel } from './components/frame/PracticePanel.tsx';
 import { Sidebar } from './components/frame/Sidebar.tsx';
 import { StatusBar } from './components/frame/StatusBar.tsx';
+import { TextMenu } from './components/frame/TextMenu.tsx';
 import { Titlebar } from './components/frame/Titlebar.tsx';
 import { t, tell } from './languages/index.ts';
-import { isShortcut } from './lib/system.ts';
+import { isBrowserKey } from './lib/browser.ts';
+import { isShortcut, systemOf } from './lib/system.ts';
 import { BytesPage } from './pages/BytesPage.tsx';
 import { CodePage } from './pages/CodePage.tsx';
 import { ComparePage } from './pages/ComparePage.tsx';
@@ -16,6 +18,9 @@ import { SearchPage } from './pages/SearchPage.tsx';
 import { WelcomePage } from './pages/WelcomePage.tsx';
 import { useNewWorkspace, type PageName, WorkspaceProvider } from './state/workspace.ts';
 
+const SYSTEM = systemOf(navigator.userAgent);
+const isFind = (event: KeyboardEvent) => isBrowserKey(event, SYSTEM) && isShortcut(event, 'f');
+
 export function App() {
   const workspace = useNewWorkspace();
   const { overview, view, problem, goBack, goForward, chooseFile, report } = workspace;
@@ -23,11 +28,13 @@ export function App() {
   useEffect(() => {
     const isAsking = () => !!document.querySelector('dialog[open]');
     const onKey = (event: KeyboardEvent) => {
+      if (isBrowserKey(event, SYSTEM)) event.preventDefault();
       // An open dialog comes first.
       if (isAsking()) return;
       if (event.altKey && event.key === 'ArrowLeft') goBack();
       else if (event.altKey && event.key === 'ArrowRight') goForward();
       else if (isShortcut(event, 'o')) void chooseFile();
+      else if (isFind(event)) document.querySelector<HTMLInputElement>('.filter input')?.select();
       else return;
       event.preventDefault();
     };
@@ -60,6 +67,7 @@ export function App() {
         {workspace.practice.isOpen && <PracticePanel />}
       </main>
       <StatusBar />
+      <TextMenu />
     </WorkspaceProvider>
   );
 }

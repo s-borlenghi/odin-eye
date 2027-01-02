@@ -77,6 +77,7 @@ The help beside the code comes from the page: `lib/code/explain.ts` reads the fi
 ## How the page works
 
 - `state/workspace.ts` holds what all pages share: the open file, the history, and problems.
+- The window is drawn by a browser. `lib/browser.ts` and `components/frame/TextMenu.tsx` keep its own menu and keys (reload, print, find) out of the app. Only fields for text keep the menu of the system, because a page may not paste.
 - `api.ts` has one function for each question to the Rust side. The answers have the same names in `commands.rs` and `views.rs`.
 - **Long lists** can have a million rows. The page gets only their numbers, and then the rows that can be seen, piece by piece (`state/useChunks.ts`, `lib/pieces.ts`, `components/shared/LongList.tsx`).
 - `components/frame/` is around each page, `components/code/` shows code, and `components/shared/` is used by several pages.

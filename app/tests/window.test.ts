@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { isBrowserKey } from '../src/lib/browser.ts';
 import { buildDate, fullAddress, size } from '../src/lib/format.ts';
 import { back, forward, start, visit } from '../src/lib/history.ts';
 import { isShortcut, systemOf } from '../src/lib/system.ts';
@@ -42,4 +43,17 @@ test('each system is known by its web view', () => {
   assert.equal(systemOf('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'), 'windows');
   assert.equal(systemOf('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15'), 'mac');
   assert.equal(systemOf('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15'), 'linux');
+});
+
+test('the keys of the browser do nothing of their own', () => {
+  const press = { ctrlKey: false, metaKey: false, altKey: false, key: 'r' };
+  assert.ok(isBrowserKey({ ...press, key: 'F5' }, 'windows'));
+  assert.ok(isBrowserKey({ ...press, ctrlKey: true }, 'linux'));
+  assert.ok(isBrowserKey({ ...press, ctrlKey: true, key: 'P' }, 'windows'));
+  assert.ok(isBrowserKey({ ...press, metaKey: true }, 'mac'));
+  assert.ok(!isBrowserKey({ ...press, ctrlKey: true, key: 'f' }, 'mac'), 'this moves the cursor on a Mac');
+  // Writing, copying and AltGr still work.
+  assert.ok(!isBrowserKey(press, 'windows'));
+  assert.ok(!isBrowserKey({ ...press, ctrlKey: true, altKey: true }, 'windows'));
+  for (const key of ['a', 'c', 'v', 'x', 'z']) assert.ok(!isBrowserKey({ ...press, ctrlKey: true, key }, 'windows'));
 });

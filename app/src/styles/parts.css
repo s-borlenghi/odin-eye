@@ -150,3 +150,5 @@ figure li::before {
   .list-page { flex-direction: column; }
   .list-page .details { flex: 0 1 auto; max-height: 40%; grid-template-columns: 1fr 1fr; }
 }
+/* Pictures of an app cannot be pulled out of its window. */
+img { -webkit-user-drag: none; }
