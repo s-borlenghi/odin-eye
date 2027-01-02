@@ -798,7 +798,12 @@ fn variables_get_names_from_windows_and_from_the_user() {
         let names = names
             .iter()
             .map(|(id, name)| (id.to_string(), name.to_string()));
-        write_named_rust(program, program.code.functions[0], &names.collect())
+        write_named_rust(
+            program,
+            program.code.functions[0],
+            &names.collect(),
+            &Known::default(),
+        )
     };
     let has = |rust: &Rust, text: &str| {
         let lines: Vec<&str> = rust.lines.iter().map(|line| line.text.as_str()).collect();
@@ -956,7 +961,12 @@ fn a_copy_is_no_new_variable() {
     let mut program = Program::read(code_file(Kind::Bits64, &code)).unwrap();
     program.set_name(0x1080, Some("Open".to_string()));
     let names = [("3@1105".to_string(), "list".to_string())].into();
-    let named = write_named_rust(&program, program.code.functions[0], &names);
+    let named = write_named_rust(
+        &program,
+        program.code.functions[0],
+        &names,
+        &Known::default(),
+    );
     assert!(named.lines[2].text.contains("list"), "{:?}", named.lines);
 }
 
@@ -1217,4 +1227,217 @@ fn a_register_that_is_partly_written_is_no_argument() {
     let code = [0x8A, 0x01, 0xC3]; // mov al, [rcx]; ret
     let text = rust(Kind::Bits64, &code);
     assert_eq!(text[1], "  return rax & !0xff | read::<u8>(rcx);");
+}
+
+/// Three functions: the first one takes an address from the data and gives it to both others.
+/// Each of them uses other fields.
+const PLAYERS: [u8; 62] = [
+    0x48, 0x83, 0xEC, 0x28, // 1100: sub rsp, 28
+    0x48, 0x8B, 0x0D, 0xB5, 0xFF, 0xFF, 0xFF, // 1104: mov rcx, [10C0]
+    0xE8, 0x10, 0, 0, 0, // 110B: call 1120
+    0x48, 0x8B, 0x0D, 0xA9, 0xFF, 0xFF, 0xFF, // 1110: mov rcx, [10C0]
+    0xE8, 0x14, 0, 0, 0, // 1117: call 1130
+    0x48, 0x83, 0xC4, // add rsp, 28 (and over the next function)
+    0x28, // 111F
+    0xC7, 0x41, 0x10, 5, 0, 0, 0, // 1120: mov [rcx+10], 5
+    0x8B, 0x41, 0x20, // 1127: mov eax, [rcx+20]
+    0xC3, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, // 112A: ret
+    0xF3, 0x0F, 0x10, 0x41, 0x24, // 1130: movss xmm0, [rcx+24]
+    0xF3, 0x0F, 0x11, 0x41, 0x28, // 1135: movss [rcx+28], xmm0
+    0x8B, 0x41, 0x20, // 113A: mov eax, [rcx+20]
+    0xC3, // 113D: ret
+];
+
+fn lines_with(program: &Program, address: u32, known: &Known) -> (Vec<String>, Vec<RustMark>) {
+    let function = program.code.function_at(address).unwrap();
+    let rust = write_named_rust(program, function, &HashMap::new(), known);
+    let lines = rust.lines.into_iter().map(|line| line.text).collect();
+    (lines, rust.marks)
+}
+
+/// Gives a name to a word, as if it was pressed in the finished text.
+fn press(program: &Program, known: &mut Known, address: u32, word: &str, name: &str) -> bool {
+    let (_, marks) = lines_with(program, address, known);
+    let id = marks.into_iter().find(|mark| mark.word == word).unwrap().id;
+    let function = program.code.function_at(address).unwrap();
+    known.rename(program, function, &id, name)
+}
+
+#[test]
+fn a_named_structure_is_known_in_other_functions() {
+    let program = Program::read(code_file(Kind::Bits64, &PLAYERS)).unwrap();
+    let mut known = Known::default();
+    assert!(press(&program, &mut known, 0x1120, "A", "Player"));
+    assert!(press(&program, &mut known, 0x1120, "field_20", "health"));
+    let (lines, marks) = lines_with(&program, 0x1120, &known);
+    // What another function found is shown here as well.
+    assert_eq!(
+        lines[0],
+        "struct Player { field_10: u32, health: u32, field_24: f32, field_28: f32 } // rcx"
+    );
+    assert_eq!(lines[1], "fn sub_140001120(rcx: &mut Player) -> u32 {");
+    assert_eq!(lines[2], "rcx.field_10 = 5;");
+    assert_eq!(lines[3], "return rcx.health;");
+    for mark in &marks {
+        assert!(lines[mark.line][mark.at..].starts_with(&mark.word));
+    }
+    assert_eq!(marks.last().unwrap().id, "field 1@start 20");
+
+    let (lines, _) = lines_with(&program, 0x1130, &known);
+    assert_eq!(lines[1], "fn sub_140001130(rcx: &mut Player) {");
+    assert!(
+        lines.iter().any(|line| line == "return rcx.health;"),
+        "{lines:#?}"
+    );
+    let (lines, _) = lines_with(&program, 0x1100, &known);
+    assert!(lines[0].starts_with("struct Player {"), "{lines:#?}");
+
+    // Another name counts everywhere.
+    press(&program, &mut known, 0x1130, "Player", "Hero");
+    assert!(lines_with(&program, 0x1120, &known).0[1].contains("&mut Hero"));
+    // It can be another one in a single function.
+    let id = "struct 1@start";
+    let function = program.code.function_at(0x1130).unwrap();
+    assert!(known.take_out(&program, function, id));
+    assert!(!known.take_out(&program, function, id));
+    assert!(lines_with(&program, 0x1130, &known).0[1].contains("&mut A"));
+    assert!(lines_with(&program, 0x1120, &known).0[1].contains("&mut Hero"));
+    // The same name again brings it back.
+    press(&program, &mut known, 0x1130, "A", "Hero");
+    assert!(lines_with(&program, 0x1130, &known).0[1].contains("&mut Hero"));
+    assert_eq!((known.structures.len(), known.count()), (1, 2));
+
+    // Without a name the fields keep theirs, and without any name nothing is left.
+    press(&program, &mut known, 0x1130, "Hero", "");
+    assert!(lines_with(&program, 0x1120, &known).0[3].contains("rcx.health"));
+    press(&program, &mut known, 0x1130, "health", "");
+    assert_eq!(known, Known::default());
+}
+
+#[test]
+fn a_field_can_have_a_name_without_its_structure() {
+    let program = Program::read(code_file(Kind::Bits64, &PLAYERS)).unwrap();
+    let mut known = Known::default();
+    press(&program, &mut known, 0x1130, "field_24", "type");
+    press(&program, &mut known, 0x1130, "field_28", "type");
+    press(&program, &mut known, 0x1130, "field_20", "field_99");
+    let (lines, _) = lines_with(&program, 0x1130, &known);
+    assert_eq!(
+        lines[0],
+        "struct A { field_10: u32, field_99_value: u32, type_value: f32, type_value_2: f32 } // rcx"
+    );
+    assert!(lines_with(&program, 0x1120, &known).0[3].contains("field_99_value"));
+    for word in ["type_value_2", "type_value", "field_99_value"] {
+        press(&program, &mut known, 0x1120, word, "");
+    }
+    assert_eq!(known, Known::default());
+    assert!(!known.rename(&program, program.code.functions[0], "field x 1", "a"));
+    assert!(!known.rename(
+        &program,
+        program.code.functions[0],
+        "struct 1@start.zz",
+        "a"
+    ));
+}
+
+#[test]
+fn a_structure_inside_of_another_one_has_a_name_too() {
+    let code = [
+        0x48, 0x8B, 0x41, 0x08, // mov rax, [rcx+8]
+        0x4C, 0x8B, 0x41, 0x10, // mov r8, [rcx+10]
+        0x41, 0x89, 0x50, 0x18, // mov [r8+18], edx
+        0x48, 0x8B, 0x49, 0x18, // mov rcx, [rcx+18]
+        0x89, 0x51, 0x0C, // mov [rcx+0C], edx
+        0xC3,
+    ];
+    let program = Program::read(code_file(Kind::Bits64, &code)).unwrap();
+    let mut known = Known::default();
+    let (before, _) = lines_with(&program, 0x1100, &known);
+    press(&program, &mut known, 0x1100, "B", "Weapon");
+    press(&program, &mut known, 0x1100, "field_c", "count");
+    let (lines, _) = lines_with(&program, 0x1100, &known);
+    assert_eq!(before.len(), lines.len());
+    assert!(lines[0].contains("field_10: &mut Weapon"), "{lines:#?}");
+    // The others keep their letters.
+    assert!(lines[0].starts_with("struct A {") && lines[2].starts_with("struct C {"));
+    assert!(
+        lines.iter().any(|line| line.ends_with(".count = edx;")),
+        "{lines:#?}"
+    );
+}
+
+/// The second address is calculated from the first one, which fits no structure without a name.
+#[test]
+fn two_structures_with_the_same_name_do_not_disappear() {
+    let code = [
+        0x0F, 0xB7, 0x41, 0x04, // movzx eax, word [rcx+4]
+        0x8B, 0x51, 0x3C, // mov edx, [rcx+3C]
+        0x48, 0x01, 0xCA, // add rdx, rcx
+        0x89, 0x42, 0x10, // mov [rdx+10], eax
+        0x89, 0x42, 0x18, // mov [rdx+18], eax
+        0xC3,
+    ];
+    let program = Program::read(code_file(Kind::Bits64, &code)).unwrap();
+    let mut known = Known::default();
+    press(&program, &mut known, 0x1100, "A", "Header");
+    press(&program, &mut known, 0x1100, "B", "Header");
+    let (lines, _) = lines_with(&program, 0x1100, &known);
+    assert!(lines[0].starts_with("struct Header {"), "{lines:#?}");
+    assert!(lines[1].contains("rcx: &mut Header"), "{lines:#?}");
+}
+
+/// The end is written twice, and then the result is no variable of its own any more.
+#[test]
+fn what_is_shown_can_be_renamed_also_behind_a_copied_end() {
+    let code = [
+        0x48, 0x8B, 0x51, 0x08, // 1100: mov rdx, [rcx+8]
+        0x83, 0x7A, 0x10, 0x05, // 1104: cmp dword [rdx+10], 5
+        0x72, 0x0C, // 1108: jb 1116
+        0x48, 0x83, 0xC2, 0x28, // 110A: add rdx, 28
+        0x4C, 0x39, 0xC2, // 110E: cmp rdx, r8
+        0x75, 0xF1, // 1111: jne 1104
+        0x31, 0xC0, // 1113: xor eax, eax
+        0xC3, // 1115: ret
+        0x48, 0x89, 0xD0, // 1116: mov rax, rdx
+        0xEB, 0xFA, // 1119: jmp 1115
+    ];
+    let program = Program::read(code_file(Kind::Bits64, &code)).unwrap();
+    let function = program.code.function_at(0x1100).unwrap();
+    for mark in lines_with(&program, 0x1100, &Known::default()).1 {
+        let mut known = Known::default();
+        assert!(
+            known.rename(&program, function, &mark.id, "mine"),
+            "{mark:?}"
+        );
+        let (_, marks) = lines_with(&program, 0x1100, &known);
+        assert!(marks.iter().any(|mark| mark.word == "mine"), "{mark:?}");
+    }
+}
+
+/// A function that takes anything does not make everything the same.
+#[test]
+fn what_is_only_passed_on_gets_no_name() {
+    let mut code = PLAYERS;
+    // 1130: mov rax, rcx; ret
+    code[0x30..0x34].copy_from_slice(&[0x48, 0x89, 0xC8, 0xC3]);
+    let program = Program::read(code_file(Kind::Bits64, &code)).unwrap();
+    let mut known = Known::default();
+    press(&program, &mut known, 0x1120, "A", "Player");
+    assert!(!known.places.contains_key(&0x1130), "{known:?}");
+    assert!(known.places.contains_key(&0x1100), "{known:?}");
+}
+
+#[test]
+fn knowledge_of_others_is_added_without_replacing() {
+    let program = Program::read(code_file(Kind::Bits64, &PLAYERS)).unwrap();
+    let (mut mine, mut other) = (Known::default(), Known::default());
+    press(&program, &mut mine, 0x1120, "A", "Player");
+    press(&program, &mut other, 0x1130, "A", "Hero");
+    press(&program, &mut other, 0x1130, "field_24", "speed");
+    assert_eq!(mine.add(other.clone()), (1, 1));
+    assert_eq!(mine.structures.len(), 1);
+    assert!(lines_with(&program, 0x1130, &mine).0[0].contains("speed: f32"));
+    let mut empty = Known::default();
+    assert_eq!(empty.add(other.clone()), (2, 0));
+    assert_eq!(empty, other);
 }

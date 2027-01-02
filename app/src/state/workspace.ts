@@ -67,6 +67,7 @@ export type Workspace = {
   setComment(address: number, comment: string): Promise<void>;
   /** Names a variable in the Rust view of a function. */
   setVariable(start: number, id: string, name: string): Promise<void>;
+  takeOut(start: number, id: string): Promise<void>;
   /** Asks for an older version of the open file. Nothing if the user changed their mind. */
   chooseOlder(): Promise<string | undefined>;
   /** Names and comments in a file, to keep them or to give them to others. */
@@ -303,6 +304,7 @@ export function useNewWorkspace(): Workspace {
     setName: (address, name) => change(api.setName(address, name)),
     setComment: (address, comment) => change(api.setComment(address, comment)),
     setVariable: (start, id, name) => change(api.setVariable(start, id, name)),
+    takeOut: (start, id) => change(api.takeOut(start, id)),
   }), [overview, isDebugging, view, history, codeAddress, codeStyle, hasBytes, busy, problem, recent, version, report, language, setLanguage, show, goToText,
     showBytes, copy, forget, full, openPath, chooseFile, practice, changePractice, openPractice, change, message, markPlace, move, exportNotes, importNotes, addNotes]);
 }

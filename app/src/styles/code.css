@@ -33,8 +33,10 @@
 .line .bytes { flex: 0 0 150px; overflow: hidden; text-overflow: ellipsis; color: #80639a; }
 .mnemonic { color: var(--orange); }
 .register, .variable { color: #9fd3ff; }
-.variable { cursor: pointer; }
-.variable.same { border-radius: 3px; background: #6a4b0a; color: #ffe9b0; }
+.structure { color: #7fe0c3; }
+.field { color: #f0c987; }
+.variable, .structure, .field { cursor: pointer; }
+:is(.variable, .structure, .field).same { border-radius: 3px; background: #6a4b0a; color: #ffe9b0; }
 .number { color: #d7a8ff; }
 .name { color: var(--yellow); }
 .keyword { color: #a78bbb; }

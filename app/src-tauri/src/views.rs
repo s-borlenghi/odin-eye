@@ -192,6 +192,17 @@ struct RustLineView {
     text: String,
     /// The instruction that it was made from.
     address: Option<u32>,
+    /// Where structures and fields stand in it.
+    marks: Vec<RustMarkView>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RustMarkView {
+    at: usize,
+    word: String,
+    id: String,
+    is_known: bool,
 }
 
 /// A word in the Rust view that stands for a variable, and what its name belongs to.
@@ -211,10 +222,26 @@ impl RustView {
     pub fn new(session: &Session, function: Function) -> RustView {
         let none = HashMap::new();
         let names = session.notes.variables.get(&function.start);
-        let rust = write_named_rust(&session.program, function, names.unwrap_or(&none));
+        let rust = write_named_rust(
+            &session.program,
+            function,
+            names.unwrap_or(&none),
+            &session.notes.structures,
+        );
+        let mut lines: Vec<_> = rust.lines.into_iter().map(RustLineView::from).collect();
+        for mark in rust.marks {
+            if let Some(line) = lines.get_mut(mark.line) {
+                line.marks.push(RustMarkView {
+                    at: mark.at,
+                    word: mark.word,
+                    id: mark.id,
+                    is_known: mark.is_known,
+                });
+            }
+        }
         let variables = rust.variables.into_iter();
         RustView {
-            lines: rust.lines.into_iter().map(RustLineView::from).collect(),
+            lines,
             variables: variables
                 .map(|variable| RustVariableView {
                     word: variable.word,
@@ -231,6 +258,7 @@ impl From<RustLine> for RustLineView {
             depth: line.depth,
             text: line.text,
             address: line.address,
+            marks: Vec::new(),
         }
     }
 }

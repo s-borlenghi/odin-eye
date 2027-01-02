@@ -6,6 +6,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use super::compare::image;
 use super::compare::{Comparison, Pair};
 use crate::analysis::Program;
+use crate::analysis::pseudocode::known::Known;
 use crate::analysis::pseudocode::{Rust, write_named_rust};
 
 /// Two texts with more differences than this are shown one after the other. The steps grow with
@@ -44,13 +45,10 @@ pub fn show_difference(
     let write = |program: &Program, start: u32, given: &HashMap<String, String>| {
         let function = program.code.function_at(start);
         let function = function.filter(|function| function.start == start);
-        function.map_or_else(
-            || Rust {
-                lines: Vec::new(),
-                variables: Vec::new(),
-            },
-            |function| write_named_rust(program, function, given),
-        )
+        // Without the names of structures, which only one of the versions has.
+        function.map_or_else(Rust::default, |function| {
+            write_named_rust(program, function, given, &Known::default())
+        })
     };
     let before = write(old, pair.old, given[0]);
     let after = write(new, pair.new, given[1]);

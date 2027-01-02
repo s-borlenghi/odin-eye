@@ -81,7 +81,7 @@ export const LESSONS: Lesson[] = [
         ['Alt+Left, Alt+Right', 'Back and forward'],
         ['Space', 'Switch between list, graph and Rust'],
         ['N', 'Give the function a name'],
-        ['V', 'Give a variable in the Rust view a name'],
+        ['V', 'Give a variable, a structure or a field in the Rust view a name'],
         [';', 'Write a comment'],
       ] },
       { kind: 'try', text: 'Open the code, choose any function in the list, and double-click a call in it. Then go back with Alt+Left.', to: [{ title: 'Open the code', page: 'code', go: 'start' }] },
@@ -271,6 +271,7 @@ export const LESSONS: Lesson[] = [
       ] },
       { kind: 'text', text: 'Press a line, or move with the arrow keys. At the right, "This line" says what it does and what its words mean.' },
       { kind: 'text', text: 'Press a variable to see it everywhere in the function. Press v to give it a name that you understand.' },
+      { kind: 'text', text: 'Structures and their fields can have names too: press A or field_10, then v. Odin Eye follows the calls and shows the same names in the other functions that use the structure. If it is wrong in one of them, press the structure there with the right mouse button and choose that it is not this one.' },
       { kind: 'table', rows: [
         ['file, path …', 'Variables whose name comes from a known function that uses them.'],
         ['rax, rax_2 …', 'Variables without a better name. They are called like the register where they are. rax_2 is another value that is in rax later.'],

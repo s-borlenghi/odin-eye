@@ -1,28 +1,28 @@
 import { useMemo } from 'react';
-import type { RustLine } from '../../api.ts';
+import type { Named, RustLine } from '../../api.ts';
 import { t } from '../../languages/index.ts';
 import { explain, hasTable } from '../../lib/code/explain.ts';
-import { variablesIn } from '../../lib/code/rust.ts';
+import { namedIn } from '../../lib/code/rust.ts';
 
 type Props = {
   lines: RustLine[]; line: RustLine; variables: ReadonlyMap<string, string>;
-  /** Gives a variable another name. */
-  onName(word: string): void;
+  /** Gives a variable, a structure or a field another name. */
+  onName(named: Named): void;
 };
 
 /** What a line of the Rust view does, in simple words. */
 export function LineHelp({ lines, line, variables, onName }: Props) {
   const isTable = useMemo(() => hasTable(lines), [lines]);
-  const notes = explain(line.text, isTable);
-  const words = variablesIn(line.text, variables);
+  const notes = explain(line.text, isTable, line.marks);
+  const words = namedIn(line, variables);
   return notes.length > 0 && (
     <section className="line-help" aria-live="polite">
       <h3>{t('This line')}</h3>
       {notes.map((note) => <p key={note}>{note}</p>)}
       {words.length > 0 && <>
-        <p>{t('Variables in this line. Press one to give it a name.')}</p>
+        <p>{t('Names in this line. Press one to change it.')}</p>
         <div className="buttons">
-          {words.map((word) => <button key={word} onClick={() => onName(word)}>{word}</button>)}
+          {words.map((named) => <button key={named.id} onClick={() => onName(named)}>{named.word}</button>)}
         </div>
       </>}
     </section>

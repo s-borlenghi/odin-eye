@@ -15,6 +15,7 @@ use std::collections::{HashMap, HashSet};
 mod calls;
 mod divide;
 mod flow;
+pub mod known;
 mod lift;
 mod structure;
 mod types;
@@ -28,9 +29,10 @@ use flow::Flow;
 use flow::ends::{is_short_end, split_ends};
 use flow::entries::split_entries;
 use flow::protection::remove_checks;
+use known::Known;
 use lift::{Action, has_register_arguments, lift, rules_for};
 use structure::{Ways, build, labels_in, reached, skip_empty};
-use types::Types;
+use types::{Origin, Seen, Types};
 use value::{PLACES, Value};
 use variables::Variables;
 use write::{Writer, register_name, slot_id};
@@ -56,9 +58,25 @@ pub struct RustLine {
 }
 
 /// A function as Rust.
+#[derive(Default)]
 pub struct Rust {
     pub lines: Vec<RustLine>,
     pub variables: Vec<RustVariable>,
+    pub marks: Vec<RustMark>,
+}
+
+/// A structure or a field in the lines. The same word can mean several of them, so each place
+/// where one stands has its own mark.
+#[derive(Debug, PartialEq)]
+pub struct RustMark {
+    pub line: usize,
+    /// How many UTF-16 units of the line are before the word.
+    pub at: usize,
+    pub word: String,
+    /// Names are given to this, with `Known::rename`.
+    pub id: String,
+    /// The user named the structure or one of its fields, here or in another function.
+    pub is_known: bool,
 }
 
 /// A word in the lines that stands for a variable.
@@ -71,50 +89,65 @@ pub struct RustVariable {
 
 /// Writes a function as Rust.
 pub fn write_rust(program: &Program, function: Function) -> Vec<RustLine> {
-    write_named_rust(program, function, &HashMap::new()).lines
+    write_named_rust(program, function, &HashMap::new(), &Known::default()).lines
 }
 
-/// Writes a function as Rust, with names that the user gave to variables: by their `id`.
+/// Writes a function as Rust, with names that the user gave to variables, by their `id`, and to
+/// structures.
 pub fn write_named_rust(
     program: &Program,
     function: Function,
     names: &HashMap<String, String>,
+    known: &Known,
 ) -> Rust {
+    write_shown(program, function, names, known).rust
+}
+
+/// A function in the form that is shown.
+#[derive(Default)]
+struct Shown {
+    rust: Rust,
+    seen: Vec<Seen>,
+    /// The short ends that have a label.
+    ends: HashSet<usize>,
+}
+
+fn write_shown(
+    program: &Program,
+    function: Function,
+    names: &HashMap<String, String>,
+    known: &Known,
+) -> Shown {
     // Where a label was necessary is only known at the end. Then it starts again without them.
     let mut labels = HashSet::new();
     for _ in 0..MOST_ROUNDS {
-        let Some((rust, found)) = write_tree(program, function, names, Some(&labels)) else {
+        let Some(shown) = write_tree(program, function, names, known, Some(&labels)) else {
             break;
         };
         let count = labels.len();
-        labels.extend(found);
+        labels.extend(&shown.ends);
         if labels.len() == count {
-            return rust;
+            return shown;
         }
     }
     let splits = (!labels.is_empty()).then_some(&labels);
     splits
-        .and_then(|labels| write_tree(program, function, names, Some(labels)))
+        .and_then(|labels| write_tree(program, function, names, known, Some(labels)))
         // The few functions that have no tree are written with a number for each block. Ends that
         // are there twice would have the same number.
-        .or_else(|| write_tree(program, function, names, None))
-        .map_or_else(
-            || Rust {
-                lines: Vec::new(),
-                variables: Vec::new(),
-            },
-            |(rust, _)| rust,
-        )
+        .or_else(|| write_tree(program, function, names, known, None))
+        .unwrap_or_default()
 }
 
-/// `labels`: short ends are written again where they are decided, and the ends with these labels
-/// for all that lead there. Nothing if that is not possible. Also returns the ends with a label.
-fn write_tree(
-    program: &Program,
-    function: Function,
-    names: &HashMap<String, String>,
-    labels: Option<&HashSet<usize>>,
-) -> Option<(Rust, HashSet<usize>)> {
+/// The instructions of a function as calculations, and the ways through them.
+struct Draft {
+    listing: Listing,
+    blocks: Vec<lift::Block>,
+    ways: Vec<Ways>,
+    is_protected: bool,
+}
+
+fn draft(program: &Program, function: Function) -> Draft {
     let listing = list_function(program, function);
     let counts = RefCell::new(HashMap::new());
     let mut blocks = lift(program, &listing, &|address| {
@@ -124,22 +157,26 @@ fn write_tree(
     });
     let mut ways = ways_of(program, &listing, &blocks);
     let is_protected = remove_checks(program, &mut blocks, &mut ways);
-    let mut copies = Vec::new();
-    if let Some(labels) = labels {
-        copies = split_ends(&mut blocks, &mut ways, labels);
-        for copy in split_entries(&mut blocks, &mut ways) {
-            let first = copy.checked_sub(listing.blocks.len());
-            copies.push(first.map_or(copy, |place| copies[place]));
-        }
+    Draft {
+        listing,
+        blocks,
+        ways,
+        is_protected,
     }
-    // For each block the one of the listing that it stands for.
-    let listed = (0..listing.blocks.len()).chain(copies.iter().copied());
-    let listed: Vec<&Block> = listed.map(|block| &listing.blocks[block]).collect();
-    let order = reached(&ways);
+}
+
+/// Puts the calculations together. Also says whether it is open what the function gives back.
+fn flow_of<'a>(
+    program: &Program,
+    function: Function,
+    (blocks, is_protected): (Vec<lift::Block>, bool),
+    ways: &'a [Ways],
+    order: &'a [usize],
+) -> (Flow<'a>, bool) {
     let mut flow = Flow {
         blocks,
-        ways: &ways,
-        order: &order,
+        ways,
+        order,
         is_64_bit: has_register_arguments(program),
         is_arm: program.has_arm_code(),
         rules: rules_for(program),
@@ -156,6 +193,67 @@ fn write_tree(
     if is_protected {
         flow.remove_secret(program);
     }
+    (flow, has_open_result)
+}
+
+fn types_of(
+    program: &Program,
+    function: Function,
+    flow: &Flow,
+    variables: &Variables,
+    known: &Known,
+) -> Types {
+    let origin = Origin {
+        known,
+        function: function.start,
+        is_part: function.is_part,
+        base: program.header.image_base,
+    };
+    let word = program.header.kind.address_size() as u8;
+    Types::find(flow, variables, word, &origin)
+}
+
+/// The addresses that a function uses, and what it does with them. Nothing is written.
+fn look_at(program: &Program, function: Function) -> Vec<Seen> {
+    let draft = draft(program, function);
+    let order = reached(&draft.ways);
+    let blocks = (draft.blocks, draft.is_protected);
+    let (flow, _) = flow_of(program, function, blocks, &draft.ways, &order);
+    let variables = Variables::find(&flow);
+    let types = types_of(program, function, &flow, &variables, &Known::default());
+    let rules = rules_for(program);
+    types.seen(&flow, &variables, (rules.arguments, rules.first_on_stack))
+}
+
+/// `labels`: short ends are written again where they are decided, and the ends with these labels
+/// for all that lead there. Nothing if that is not possible.
+fn write_tree(
+    program: &Program,
+    function: Function,
+    names: &HashMap<String, String>,
+    known: &Known,
+    labels: Option<&HashSet<usize>>,
+) -> Option<Shown> {
+    let Draft {
+        listing,
+        mut blocks,
+        mut ways,
+        is_protected,
+    } = draft(program, function);
+    let mut copies = Vec::new();
+    if let Some(labels) = labels {
+        copies = split_ends(&mut blocks, &mut ways, labels);
+        for copy in split_entries(&mut blocks, &mut ways) {
+            let first = copy.checked_sub(listing.blocks.len());
+            copies.push(first.map_or(copy, |place| copies[place]));
+        }
+    }
+    // For each block the one of the listing that it stands for.
+    let listed = (0..listing.blocks.len()).chain(copies.iter().copied());
+    let listed: Vec<&Block> = listed.map(|block| &listing.blocks[block]).collect();
+    let order = reached(&ways);
+    let blocks = (blocks, is_protected);
+    let (flow, has_open_result) = flow_of(program, function, blocks, &ways, &order);
 
     let place = |address: u32| program.header.image_base.wrapping_add(address.into());
     let starts = listed.iter();
@@ -184,7 +282,7 @@ fn write_tree(
         |target| names_of(program.header.format, &called(target)?),
         |slot| slot_id(slot, function.is_part),
     );
-    let types = Types::find(&flow, &variables, program.header.kind.address_size() as u8);
+    let types = types_of(program, function, &flow, &variables, known);
     let mut writer = Writer::new(
         program,
         &flow,
@@ -245,6 +343,8 @@ fn write_tree(
     }
     writer.depth = 0;
     writer.add("}");
+    let rules = rules_for(program);
+    let seen = types.seen(&flow, &variables, (rules.arguments, rules.first_on_stack));
     let words = writer.words.into_inner().into_iter();
     let mut variables: Vec<RustVariable> =
         words.map(|(word, id)| RustVariable { word, id }).collect();
@@ -252,9 +352,10 @@ fn write_tree(
     let rust = Rust {
         lines: writer.lines,
         variables,
+        marks: writer.marks,
     };
     ends.retain(|&end| ways[end].is_empty() && is_short_end(&flow.blocks[end]));
-    Some((rust, ends))
+    Some(Shown { rust, seen, ends })
 }
 
 /// Whether two blocks do the same with the same variables.

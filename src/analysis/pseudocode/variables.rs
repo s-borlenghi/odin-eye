@@ -35,6 +35,13 @@ pub struct Variables {
     labels: HashMap<u32, Label>,
 }
 
+impl Label {
+    /// Its `id`, and those of its copies.
+    pub fn ids(&self) -> impl Iterator<Item = &String> {
+        [&self.id].into_iter().chain(&self.others)
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Label {
     /// Something that stays the same when the file is opened again.
@@ -531,9 +538,8 @@ impl Variables {
             .collect();
         labels.sort_unstable_by_key(|(node, _)| *node);
         for (_, label) in &mut labels {
-            let ids = [&label.id].into_iter().chain(&label.others);
-            let mut names = ids.filter_map(|id| given.get(id));
-            if let (Some(name), false) = (names.next(), label.is_fixed) {
+            let name = label.ids().find_map(|id| given.get(id));
+            if let (Some(name), false) = (name, label.is_fixed) {
                 label.name = Some(free_name(flow.is_arm, name, &mut used));
             }
         }

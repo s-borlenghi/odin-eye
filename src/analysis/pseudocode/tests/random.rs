@@ -707,7 +707,7 @@ fn compare_steps(program: &Program, round: u64, sums: &mut Sums) {
         let places = hidden.iter().map(|seen| seen.1[0] as u64);
         short.hidden = places.flat_map(|place| place..place + 8).collect();
         let variables = Variables::find(&flow);
-        short.types = Types::find(&flow, &variables, 8);
+        short.types = Types::find(&flow, &variables, 8, &no_origin(&Known::default()));
         short.variables = Some(variables);
         short.run(&flow.blocks, &split_ways);
         sums.spots += short.spots;
@@ -1054,7 +1054,7 @@ fn simple_32_bit_code_does_the_same_as_before() {
             short.registers = plain.registers;
             plain.run(&blocks, &ways);
             let variables = Variables::find(&flow);
-            short.types = Types::find(&flow, &variables, 4);
+            short.types = Types::find(&flow, &variables, 4, &no_origin(&Known::default()));
             short.variables = Some(variables);
             short.run(&flow.blocks, &split_ways);
             spots += short.spots;
@@ -1098,4 +1098,13 @@ fn simple_32_bit_code_does_the_same_as_before() {
     assert!(excused < 5, "{excused}");
     assert!(found > calls / 2, "{found} of {calls}");
     assert!(pushes[1] < pushes[0] / 2, "{pushes:?}");
+}
+
+fn no_origin(known: &Known) -> Origin<'_> {
+    Origin {
+        known,
+        function: 0,
+        is_part: false,
+        base: 0,
+    }
 }

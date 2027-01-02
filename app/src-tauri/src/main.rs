@@ -11,6 +11,7 @@ mod machine;
 mod memory;
 mod notes;
 mod session;
+mod structures;
 #[cfg(test)]
 mod tests;
 mod values;
@@ -39,6 +40,7 @@ fn main() {
             commands::set_name,
             commands::set_comment,
             commands::set_variable,
+            commands::take_out,
             commands::export_notes,
             commands::import_notes,
             commands::open_older,

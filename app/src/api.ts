@@ -41,9 +41,12 @@ export type FunctionView = {
   callers: Links; callees: Links;
 };
 
-export type RustLine = { depth: number; text: string; address: number | null };
-/** `id` stays the same when the name changes. */
-export type Rust = { lines: RustLine[]; variables: { word: string; id: string }[] };
+/** A word and what its name belongs to. `id` stays the same when the name changes. */
+export type Named = { word: string; id: string };
+/** `marks` are the structures and fields, and where they stand in the text. `isKnown`: the
+ *  structure or one of its fields has a name from the user. */
+export type RustLine = { depth: number; text: string; address: number | null; marks: (Named & { at: number; isKnown: boolean })[] };
+export type Rust = { lines: RustLine[]; variables: Named[] };
 
 export type Reference = { from: number; name: string; kind: 'call' | 'jump' | 'address' | 'data' };
 export type ByteRow = { position: number; address: number | null; bytes: string; text: string };
@@ -146,6 +149,7 @@ export const api = {
   search: (kind: SearchKind, query: string) =>
     invoke<{ rows: Hit[]; isCut: boolean }>('search', { kind, query }),
   setName: (address: number, name: string) => invoke<void>('set_name', { address, name }),
+  takeOut: (start: number, id: string) => invoke<void>('take_out', { function: start, id }),
   setVariable: (start: number, id: string, name: string) => invoke<void>('set_variable', { function: start, id, name }),
   setComment: (address: number, comment: string) => invoke<void>('set_comment', { address, comment }),
   exportNotes: (path: string) => invoke<void>('export_notes', { path }),
