@@ -23,7 +23,7 @@ test('a text of the program cannot end the facts of a question', () => {
 });
 
 test('a question about a function has its code, its names and a limit', () => {
-  const text = functionFacts('x64', code, [{ depth: 1, text: 'eax = 1;', address: 0 }], full);
+  const text = functionFacts('x64', code, [{ depth: 1, text: 'eax = 1;', address: 0, marks: [] }], full);
   assert.match(text, /^Processor: x64\nFunction: invented\nCalled by: caller and 2 more\n\nCode:\n1000 {2}step 0\n/);
   assert.ok(text.endsWith('\n    eax = 1;'));
   const long = { ...code, lines: Array.from({ length: 5000 }, (_, place) => line(place, 'nop')) };
@@ -36,7 +36,10 @@ test('a question about a function has its code, its names and a limit', () => {
 
 test('the comments of the user are copied with the Rust lines', () => {
   const noted = { ...code, lines: [{ ...line(0, 'mov'), comment: 'mine' }, line(1, 'ret')] };
-  const rust = [{ depth: 0, text: '{', address: null }, { depth: 1, text: 'eax = 1;', address: 0 }, { depth: 1, text: 'return;', address: 1 }];
+  const rust = [
+    { depth: 0, text: '{', address: null, marks: [] }, { depth: 1, text: 'eax = 1;', address: 0, marks: [] },
+    { depth: 1, text: 'return;', address: 1, marks: [] },
+  ];
   assert.deepEqual(rustTexts(rust, noted), ['{', '    eax = 1;  // mine', '    return;']);
   assert.ok(functionFacts('x64', noted, rust, full).includes('eax = 1;  // mine'));
 });

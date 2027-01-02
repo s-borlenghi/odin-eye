@@ -7,10 +7,10 @@ use super::flow::{Flow, registers_in, values_in};
 use super::lift::floats::FLOAT_RESULT;
 use super::lift::{Action, Block, Step, Target, rules_for};
 use super::structure::{Node, Test, Ways, has};
-use super::types::{Types, What, field_name};
+use super::types::{Types, What, is_sign};
 use super::value::*;
 use super::variables::{QUESTION, Variables};
-use super::{RustLine, as_name};
+use super::{RustLine, RustMark, as_name};
 use crate::analysis::Program;
 
 const LONGEST_TEXT: usize = 80;
@@ -65,6 +65,8 @@ pub struct Writer<'a> {
     now: Cell<(usize, usize)>,
     /// The words for variables in the finished text, with what stays the same about each.
     pub words: RefCell<HashMap<String, String>>,
+    /// Where structures and fields stand in the lines.
+    pub marks: Vec<RustMark>,
 }
 
 impl<'a> Writer<'a> {
@@ -130,6 +132,7 @@ impl<'a> Writer<'a> {
             slot_names,
             now: Cell::new((0, 0)),
             words: RefCell::default(),
+            marks: Vec::new(),
         }
     }
 
@@ -198,10 +201,34 @@ impl<'a> Writer<'a> {
     }
 
     pub fn add(&mut self, text: impl Into<String>) {
+        self.add_line(text.into(), None);
+    }
+
+    /// Adds a line, and notes which of its words have a sign behind them.
+    fn add_line(&mut self, text: String, address: Option<u32>) {
+        let mut shown = String::with_capacity(text.len());
+        for letter in text.chars() {
+            if !is_sign(letter) {
+                shown.push(letter);
+                continue;
+            }
+            let is_part = |letter: char| letter.is_ascii_alphanumeric() || letter == '_';
+            let word = &shown[shown.trim_end_matches(is_part).len()..];
+            if let Some((id, is_known)) = self.types.id_of(letter, word) {
+                let before = &shown[..shown.len() - word.len()];
+                self.marks.push(RustMark {
+                    line: self.lines.len(),
+                    at: before.encode_utf16().count(),
+                    word: word.to_string(),
+                    id,
+                    is_known,
+                });
+            }
+        }
         self.lines.push(RustLine {
             depth: self.depth,
-            text: text.into(),
-            address: None,
+            text: shown,
+            address,
         });
     }
 
@@ -228,7 +255,8 @@ impl<'a> Writer<'a> {
             };
             let name = structure.name;
             let fields = structure.fields.join(", ");
-            if fields.len() <= LONGEST_STRUCTURE {
+            let length = fields.chars().filter(|&letter| !is_sign(letter)).count();
+            if length <= LONGEST_STRUCTURE {
                 self.add(format!("struct {name} {{ {fields} }}{note}"));
                 continue;
             }
@@ -419,11 +447,7 @@ impl<'a> Writer<'a> {
                 }
                 (action, _) => self.action(action),
             };
-            self.lines.push(RustLine {
-                depth: self.depth,
-                text,
-                address: Some(step.address),
-            });
+            self.add_line(text, Some(step.address));
         }
         let last = steps.last().map(|step| &step.action);
         if self.ways[block].is_empty() && !matches!(last, Some(Action::Return(_) | Action::Jump(_)))
@@ -970,7 +994,7 @@ impl<'a> Writer<'a> {
         }
         let base = self.within(spot.base, WHOLE);
         let text = match spot.what {
-            What::Field => format!("{base}.{}", field_name(field)),
+            What::Field => format!("{base}.{}", field.name),
             What::Item { index, more } => {
                 let steps = number_text(more.unsigned_abs());
                 let index = match (index, more) {

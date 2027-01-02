@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { foldSame, nextChange } from '../src/lib/code/difference.ts';
 import { lineAt } from '../src/lib/code/range.ts';
-import { colourWords, variablesIn } from '../src/lib/code/rust.ts';
+import { colourWords, kindOfId, namedIn, wordsIn } from '../src/lib/code/rust.ts';
 
 test('words of Rust get their colours', () => {
   const line = 'eax = Open("a // \\" b", 0x10); // why';
@@ -18,9 +18,21 @@ test('words of Rust get their colours', () => {
 
 test('a variable of a line is found once, also if it is written in two widths', () => {
   const variables = new Map([['rcx', '1@start'], ['ecx', '1@start'], ['file', '0@10'], ['text', '2@10']]);
-  assert.deepEqual(variablesIn('file = Open(ecx, rcx, "text"); // text', variables), ['file', 'ecx']);
-  assert.deepEqual(variablesIn('return 5;', variables), []);
+  const words = (text: string) => namedIn({ depth: 0, text, address: null, marks: [] }, variables).map(({ word }) => word);
+  assert.deepEqual(words('file = Open(ecx, rcx, "text"); // text'), ['file', 'ecx']);
+  assert.deepEqual(words('return 5;'), []);
   assert.deepEqual(colourWords('rax_2 = 1;')[0], ['register', 'rax_2']);
+});
+
+test('the same word can be a variable and fields of two structures', () => {
+  const mark = (at: number, word: string, id: string) => ({ at, word, id, isKnown: true });
+  const line = {
+    depth: 0, text: 'count.count = rdx.count;', address: null,
+    marks: [mark(6, 'count', 'field 1@start 8'), mark(18, 'count', 'field 2@start 8')],
+  };
+  const words = wordsIn(line, new Map([['count', '1@start']])).filter(({ id }) => id);
+  assert.deepEqual(words.map(({ id }) => id), ['1@start', 'field 1@start 8', 'field 2@start 8']);
+  assert.deepEqual(words.map(({ id }) => kindOfId(id!)), ['variable', 'field', 'field']);
 });
 
 test('only changes and the lines around them are shown', () => {

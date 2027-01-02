@@ -1,7 +1,9 @@
 //! Opens a small invented program like the window does, and checks what the page would get.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+use odin_eye::analysis::{Known, KnownField, KnownStructure};
 use serde_json::{Value, json, to_value};
 
 use crate::debug::{self, DebugMove};
@@ -202,6 +204,24 @@ fn next_version() -> Vec<u8> {
 fn an_older_version_shows_what_changed_and_gives_its_notes() {
     let folder = Folder::new("versions");
     let mut older = folder.open(&invented_program()).unwrap();
+    // The second structure is only used in a place that is gone.
+    let structure = |name: &str| KnownStructure {
+        name: name.to_string(),
+        fields: BTreeMap::from([(
+            8,
+            KnownField {
+                name: "health".to_string(),
+                size: 4,
+                ..KnownField::default()
+            },
+        )]),
+    };
+    let held = |id: &str, number| BTreeMap::from([(id.to_string(), number)]);
+    older.notes.structures = Known {
+        structures: BTreeMap::from([(1, structure("Player")), (2, structure("Gone"))]),
+        places: BTreeMap::from([(0x1010, held("1@start", 1)), (0x1000, held("1@1003", 2))]),
+        globals: BTreeMap::new(),
+    };
     older.notes.set_name(0x1010, "writer").unwrap();
     older.notes.set_comment(0x1016, "goes back").unwrap();
     older.notes.set_comment(0x1000, "first").unwrap();
@@ -229,7 +249,7 @@ fn an_older_version_shows_what_changed_and_gives_its_notes() {
         ("changed", json!(1)),
         ("added", json!(0)),
         ("imports", json!(2)),
-        ("notes", json!(6)),
+        ("notes", json!(10)),
     ] {
         assert_eq!(view[name], value, "{name}");
     }
@@ -255,7 +275,10 @@ fn an_older_version_shows_what_changed_and_gives_its_notes() {
     );
 
     let result = versions::take_notes(&mut session).unwrap();
-    assert_eq!((result.added, result.kept, result.lost), (4, 1, 1));
+    assert_eq!((result.added, result.kept, result.lost), (6, 1, 3));
+    let known = &session.notes.structures;
+    assert_eq!(known.structures.len(), 1);
+    assert_eq!(known.places[&0x1020]["1@start"], 1);
     assert_eq!(session.program.name_of(0x1020).as_deref(), Some("writer"));
     assert_eq!(session.notes.comments[&0x1000], "mine");
     assert_eq!(session.notes.comments[&0x100A], "last");

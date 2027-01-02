@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
 use odin_eye::analysis::{
-    Change, Comparison, Only, Pair, Program, compare, show_difference, write_named_rust,
+    Change, Comparison, Known, Only, Pair, Program, compare, show_difference, write_named_rust,
 };
 use serde::{Deserialize, Serialize};
 
@@ -127,7 +127,7 @@ pub fn view(session: &Session) -> Option<ComparisonView> {
         imports: count(&found.imports),
         exports: count(&found.exports),
         texts: count(&found.texts),
-        notes: notes.names.len() + notes.comments.len() + variables,
+        notes: notes.names.len() + notes.comments.len() + variables + notes.structures.count(),
     })
 }
 
@@ -229,7 +229,12 @@ pub fn read(
     let Some(function) = program.code.function_at(start) else {
         return Ok(Vec::new());
     };
-    let rust = write_named_rust(program, function, &names(&notes.variables, start));
+    let rust = write_named_rust(
+        program,
+        function,
+        &names(&notes.variables, start),
+        &notes.structures,
+    );
     let lines = rust.lines.into_iter().map(|line| DifferentLine {
         change,
         depth: line.depth,
@@ -253,8 +258,11 @@ fn move_notes(older: &Older, new: &Program) -> (Notes, usize) {
     let notes = &older.notes;
     // The id of a variable has the address of an instruction behind an @.
     let address_in = |id: &str| u32::from_str_radix(id.split_once('@')?.1, 16).ok();
+    let known = &notes.structures;
     let ids = notes.variables.values().flat_map(HashMap::keys);
-    let functions = notes.variables.keys().copied();
+    let ids = ids.chain(known.places.values().flat_map(BTreeMap::keys));
+    let functions = notes.variables.keys().chain(known.places.keys());
+    let functions = functions.chain(known.globals.keys()).copied();
     let addresses = notes.names.keys().chain(notes.comments.keys()).copied();
     let addresses = addresses
         .chain(functions)
@@ -276,30 +284,53 @@ fn move_notes(older: &Older, new: &Program) -> (Notes, usize) {
             }
         }
     }
-    for (function, names) in &notes.variables {
-        let pair = older.comparison.pair_of_old(*function);
+    // The function in the new version, and what the same variable is called there.
+    let find = |function: u32, id: &str| {
+        let pair = older.comparison.pair_of_old(function)?;
+        let id = match id.split_once('@') {
+            Some((_, "start")) => id.to_string(),
+            Some((place, _)) => {
+                let address = places.get(&address_in(id)?)?;
+                format!("{place}@{address:x}")
+            }
+            // Arguments and results stay where they are. Other places on the stack can move.
+            None => {
+                let is_sure = id.starts_with("arg_") || id == "result" || pair.is_same_code;
+                is_sure.then(|| id.to_string())?
+            }
+        };
+        Some((pair.new, id))
+    };
+    for (&function, names) in &notes.variables {
         for (id, name) in names {
-            let id = match id.split_once('@') {
-                Some((_, "start")) => Some(id.clone()),
-                Some((place, _)) => {
-                    let address = address_in(id).and_then(|address| places.get(&address));
-                    address.map(|address| format!("{place}@{address:x}"))
-                }
-                // Arguments stay where they are. Other places on the stack can move.
-                None => {
-                    let is_sure = id.starts_with("arg_") || pair.is_some_and(|p| p.is_same_code);
-                    is_sure.then(|| id.clone())
-                }
-            };
-            match (id, pair) {
-                (Some(id), Some(pair)) => {
-                    let names = moved.variables.entry(pair.new).or_default();
+            match find(function, id) {
+                Some((function, id)) => {
+                    let names = moved.variables.entry(function).or_default();
                     names.insert(id, name.clone());
                 }
-                _ => lost += 1,
+                None => lost += 1,
             }
         }
     }
+    let mut structures = Known {
+        structures: known.structures.clone(),
+        ..Known::default()
+    };
+    for (&function, held) in &known.places {
+        for (id, &number) in held {
+            if let Some((function, id)) = find(function, id) {
+                let held = structures.places.entry(function).or_default();
+                held.insert(id, number);
+            }
+        }
+    }
+    let globals = known.globals.iter();
+    structures.globals = globals
+        .filter_map(|(place, &number)| Some((*places.get(place)?, number)))
+        .collect();
+    // Those that nothing uses in the new version are gone.
+    moved.structures.add(structures);
+    lost += known.count() - moved.structures.count();
     (moved, lost)
 }
 

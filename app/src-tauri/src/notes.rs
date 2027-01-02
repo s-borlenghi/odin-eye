@@ -5,11 +5,12 @@ use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use odin_eye::analysis::{Function, Known, Program};
 use serde::{Deserialize, Serialize};
 
 const LONGEST_NAME: usize = 200;
 /// A variable can stand several times in one line.
-const LONGEST_VARIABLE: usize = 40;
+pub const LONGEST_VARIABLE: usize = 40;
 const LONGEST_COMMENT: usize = 2000;
 
 /// What the exported file says about itself, so that other files are refused.
@@ -47,6 +48,13 @@ pub struct Notes {
     /// The names of variables in the Rust view, for each function by its start.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub variables: BTreeMap<u32, HashMap<String, String>>,
+    /// The names of structures and their fields, and where they are used.
+    #[serde(
+        default,
+        skip_serializing_if = "is_unknown",
+        with = "crate::structures"
+    )]
+    pub structures: Known,
     #[serde(skip)]
     file: PathBuf,
 }
@@ -91,6 +99,30 @@ impl Notes {
         self.save()
     }
 
+    /// Names a structure or a field, or takes the name away, in all functions.
+    pub fn set_structure(
+        &mut self,
+        program: &Program,
+        function: Function,
+        id: &str,
+        name: &str,
+    ) -> Result<(), String> {
+        let name = cleaned(name, LONGEST_VARIABLE);
+        self.structures.rename(program, function, id, &name);
+        self.save()
+    }
+
+    /// Says that something in a function does not belong to the structure it is shown with.
+    pub fn take_out(
+        &mut self,
+        program: &Program,
+        function: Function,
+        id: &str,
+    ) -> Result<(), String> {
+        self.structures.take_out(program, function, id);
+        self.save()
+    }
+
     /// Writes all notes into a file of the user's choice.
     pub fn export(&self, file: &Path, sha256: &str) -> Result<(), String> {
         let shared = Shared {
@@ -101,6 +133,7 @@ impl Notes {
                 names: self.names.clone(),
                 comments: self.comments.clone(),
                 variables: self.variables.clone(),
+                structures: self.structures.clone(),
                 file: PathBuf::new(),
             },
         };
@@ -147,6 +180,9 @@ impl Notes {
             }
         }
         self.variables.retain(|_, names| !names.is_empty());
+        let (added, kept) = self.structures.add(other.structures);
+        result.added += added;
+        result.kept += kept;
         self.save()?;
         Ok(result)
     }
@@ -161,6 +197,10 @@ impl Notes {
         };
         save().map_err(|error| format!("The notes cannot be saved: {error}"))
     }
+}
+
+fn is_unknown(known: &Known) -> bool {
+    *known == Known::default()
 }
 
 /// An entry of one of the two kinds of maps.
@@ -199,7 +239,7 @@ fn set(notes: &mut BTreeMap<u32, String>, address: u32, text: &str, longest: usi
     };
 }
 
-fn cleaned(text: &str, longest: usize) -> String {
+pub fn cleaned(text: &str, longest: usize) -> String {
     let letters = text.chars().filter(|letter| !letter.is_control());
     let text: String = letters.take(longest).collect();
     text.trim().to_string()
@@ -229,6 +269,28 @@ mod tests {
         let again = Notes::load(&folder, "b").unwrap();
         assert_eq!(again.comments[&16], "starts here");
         assert_eq!(again.variables[&16]["0@10"], "file");
+
+        // Structures, with names that are cleaned too.
+        let mut with_structure: serde_json::Value =
+            serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+        with_structure["notes"]["structures"] = serde_json::json!({
+            "all": {
+                "0": { "name": "none" },
+                "1": { "name": "Play\u{1b}er", "fields": { "16": { "name": "health", "size": 255 } } },
+            },
+            "places": { "16": { "1@start": 1 } },
+        });
+        let other_file = folder.join("structures.json");
+        fs::write(&other_file, with_structure.to_string()).unwrap();
+        assert_eq!(other.import(&other_file, "b").unwrap_err().len() > 0, true);
+        with_structure["sha256"] = "b".into();
+        fs::write(&other_file, with_structure.to_string()).unwrap();
+        assert_eq!(other.import(&other_file, "b").unwrap().added, 4);
+        let again = Notes::load(&folder, "b").unwrap();
+        let known = &again.structures.structures;
+        assert_eq!((known.len(), known[&1].name.as_str()), (1, "Player"));
+        assert_eq!(known[&1].fields[&16].size, 64);
+        assert_eq!(again.structures, other.structures);
 
         // Texts from others are cleaned like those of the user, and other files are refused.
         let text = fs::read_to_string(&file).unwrap();

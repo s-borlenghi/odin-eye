@@ -374,7 +374,8 @@ pub fn set_comment(state: tauri::State<State>, address: u32, comment: &str) -> R
     state.change(|session| session.notes.set_comment(address, comment))
 }
 
-/// Names a variable in the Rust view of the function that starts at an address.
+/// Names a variable, a structure or a field in the Rust view of the function that starts at an
+/// address. The name of a structure counts in all functions.
 #[tauri::command(async)]
 pub fn set_variable(
     state: tauri::State<State>,
@@ -382,7 +383,30 @@ pub fn set_variable(
     id: &str,
     name: &str,
 ) -> Result<(), String> {
-    state.change(|session| session.notes.set_variable(function, id, name))
+    state.change(|session| {
+        let (notes, program) = (&mut session.notes, &session.program);
+        if !["struct ", "field "]
+            .iter()
+            .any(|kind| id.starts_with(kind))
+        {
+            return notes.set_variable(function, id, name);
+        }
+        let function = program.code.function_at(function);
+        function.map_or(Ok(()), |function| {
+            notes.set_structure(program, function, id, name)
+        })
+    })
+}
+
+/// Says that an address in a function does not belong to the structure it is shown with.
+#[tauri::command(async)]
+pub fn take_out(state: tauri::State<State>, function: u32, id: &str) -> Result<(), String> {
+    state.change(|session| {
+        let function = session.program.code.function_at(function);
+        function.map_or(Ok(()), |function| {
+            session.notes.take_out(&session.program, function, id)
+        })
+    })
 }
 
 /// Puts a function into the emulator. Nothing of it runs on the real processor.

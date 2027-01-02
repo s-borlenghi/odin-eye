@@ -1,4 +1,6 @@
-/** Gives the words of a line of Rust their colours. */
+/** Gives the words of a line of Rust their colours, and finds those that can have another name. */
+
+import type { Named, RustLine } from '../../api.ts';
 
 export type WordKind = 'mnemonic' | 'register' | 'number' | 'name' | 'keyword' | 'text' | 'other';
 
@@ -14,14 +16,34 @@ export function colourWords(line: string): [WordKind, string][] {
   return words.map((word, place) => [kindOf(word, words[place + 1]), word]);
 }
 
-/** The variables in a line, each one once: ecx can be a part of the variable rcx. */
-export function variablesIn(line: string, variables: ReadonlyMap<string, string>): string[] {
-  const found = new Map<string, string>();
-  for (const [, word] of colourWords(line)) {
-    const id = variables.get(word);
-    if (id !== undefined && !found.has(id)) found.set(id, word);
+/** A part of a line, with an `id` if it can have another name. */
+export type Word = { kind: WordKind; word: string; id?: string };
+
+/** The same word can be a variable here and a field there, so the place decides first. */
+export function wordsIn({ text, marks }: RustLine, variables: ReadonlyMap<string, string>): Word[] {
+  let at = 0;
+  return colourWords(text).map(([kind, word]) => {
+    const mark = marks.find((mark) => mark.at === at);
+    at += word.length;
+    const id = mark?.id ?? variables.get(word);
+    return id === undefined ? { kind, word } : { kind, word, id };
+  });
+}
+
+/** What can have another name in a line, each one once: ecx can be a part of the variable rcx. */
+export function namedIn(line: RustLine, variables: ReadonlyMap<string, string>): Named[] {
+  const found = new Map<string, Named>();
+  for (const { word, id } of wordsIn(line, variables)) {
+    if (id !== undefined && !found.has(id)) found.set(id, { word, id });
   }
   return [...found.values()];
+}
+
+export type NamedKind = 'structure' | 'field' | 'variable';
+
+export function kindOfId(id: string): NamedKind {
+  if (id.startsWith('struct ')) return 'structure';
+  return id.startsWith('field ') ? 'field' : 'variable';
 }
 
 function kindOf(word: string, next?: string): WordKind {

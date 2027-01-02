@@ -16,8 +16,10 @@ pub use code::listing::{Block, Line, Listing, Part, PartKind, Way, WayKind, list
 pub(crate) use code::testing;
 pub use code::{Code, Function, Reference, ReferenceKind};
 pub use program::Program;
+pub use pseudocode::known::{Known, KnownField, KnownStructure};
 pub use pseudocode::{
-    Names, Rust, RustLine, RustVariable, count_arguments, names_of, write_named_rust, write_rust,
+    Names, Rust, RustLine, RustMark, RustVariable, count_arguments, names_of, write_named_rust,
+    write_rust,
 };
 pub use recognise::known::{Print, prints, recognise};
 pub use recognise::signs::{Level, Sign, find_signs, randomness};
