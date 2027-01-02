@@ -12,6 +12,16 @@ use crate::pe::Format;
 const WINDOWS: &str = include_str!("windows.txt");
 const LINUX: &str = include_str!("linux.txt");
 const AND_MORE: &str = "...";
+/// Functions of C. Other names in the list for Linux mean something else in programs for Windows.
+const STANDARD: [&str; 63] = [
+    "malloc", "calloc", "realloc", "free", "memcpy", "memmove", "memset", "memcmp", "memchr",
+    "strlen", "strnlen", "strcpy", "strncpy", "strcat", "strncat", "strcmp", "strncmp", "strcoll",
+    "strchr", "strrchr", "strstr", "strpbrk", "strspn", "strcspn", "strtol", "strtoul", "strtoll",
+    "strtoull", "strtod", "strtof", "strerror", "atoi", "atol", "atoll", "atof", "toupper",
+    "tolower", "printf", "fprintf", "sprintf", "snprintf", "sscanf", "puts", "putchar", "fputs",
+    "fputc", "fgets", "fgetc", "fopen", "fclose", "fflush", "fread", "fwrite", "fseek", "ftell",
+    "rewind", "feof", "ferror", "clearerr", "perror", "getenv", "exit", "abort",
+];
 
 pub struct Names {
     pub result: Option<&'static str>,
@@ -22,12 +32,29 @@ pub struct Names {
 
 /// Nothing if the function is not in the list.
 pub fn names_of(format: Format, function: &str) -> Option<&'static Names> {
+    if format == Format::Windows
+        && let Some(standard) = standard(function)
+    {
+        return all(Format::Linux).get(standard);
+    }
     let known = all(format);
     let short = match format {
         Format::Windows => function.strip_suffix(['A', 'W']),
         Format::Linux => None,
     };
     known.get(function).or_else(|| known.get(short?))
+}
+
+/// The functions of C itself are the same on both systems. Those for wide letters take the same as
+/// the others.
+fn standard(function: &str) -> Option<&'static str> {
+    let same = |name: &&&str| {
+        **name == function
+            || name
+                .strip_prefix("str")
+                .is_some_and(|rest| function.strip_prefix("wcs") == Some(rest))
+    };
+    STANDARD.iter().find(same).copied()
 }
 
 fn all(format: Format) -> &'static HashMap<&'static str, Names> {

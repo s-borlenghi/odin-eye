@@ -745,6 +745,116 @@ fn older_decimal_numbers_are_calculated() {
 }
 
 #[test]
+fn a_division_by_a_constant_is_shown_as_one() {
+    let code = [
+        0xB8, 0x93, 0x24, 0x49, 0x92, // mov eax, 92492493
+        0xF7, 0xE9, // imul ecx
+        0x01, 0xCA, // add edx, ecx
+        0xC1, 0xFA, 0x02, // sar edx, 2
+        0x89, 0xD0, // mov eax, edx
+        0xC1, 0xE8, 0x1F, // shr eax, 1f
+        0x01, 0xD0, // add eax, edx
+        0xC3,
+    ];
+    let expected = ["fn start(rcx) {", "  return (ecx as i32 / 7) as u32;", "}"];
+    assert_eq!(rust(Kind::Bits64, &code), expected);
+}
+
+#[test]
+fn results_stand_where_they_are_decided() {
+    // Looks for a number in a list. All ways out share one end.
+    let code = [
+        0x48, 0x8B, 0x01, // mov rax, [rcx]
+        0x48, 0x85, 0xC0, // test rax, rax
+        0x74, 0x0D, // je to the end
+        0x39, 0x10, // cmp [rax], edx
+        0x74, 0x0B, // je to the ret
+        0x48, 0x8B, 0x40, 0x10, // mov rax, [rax+10]
+        0x48, 0x85, 0xC0, // test rax, rax
+        0x75, 0xF3, // jne to the cmp
+        0x31, 0xC0, // xor eax, eax
+        0xC3,
+    ];
+    assert_eq!(
+        rust(Kind::Bits64, &code),
+        [
+            "fn start(rcx, rdx) {",
+            "  rax = read::<u64>(rcx);",
+            "  if rax == 0 {",
+            "    return 0;",
+            "  }",
+            "  while read::<u32>(rax) != edx {",
+            "    rax = read::<u64>(rax + 0x10);",
+            "    if rax == 0 {",
+            "      return 0;",
+            "    }",
+            "  }",
+            "  return rax;",
+            "}",
+        ]
+    );
+}
+
+#[test]
+fn a_loop_with_two_entries_gets_one() {
+    let code = [
+        0x31, 0xC0, // xor eax, eax
+        0x85, 0xC9, // test ecx, ecx
+        0x74, 0x03, // je into the loop
+        0x83, 0xC0, 0x05, // add eax, 5
+        0x01, 0xD0, // add eax, edx
+        0xFF, 0xC9, // dec ecx
+        0x75, 0xF7, // jne to the add 5
+        0xC3,
+    ];
+    let lines = rust(Kind::Bits64, &code);
+    assert!(
+        lines.iter().any(|line| line.contains("loop {")),
+        "{lines:?}"
+    );
+    assert!(
+        !lines.iter().any(|line| line.contains("match")),
+        "{lines:?}"
+    );
+}
+
+#[test]
+fn the_protection_of_the_stack_is_left_out() {
+    let code = [
+        0x48, 0x83, 0xEC, 0x28, // sub rsp, 28
+        0xB8, 5, 0, 0, 0, // mov eax, 5
+        0x48, 0x8B, 0x4C, 0x24, 0x20, // mov rcx, [rsp+20]
+        0x48, 0x33, 0xCC, // xor rcx, rsp
+        0xFF, 0x15, 0x69, 0xFF, 0xFF, 0xFF, // call [first import]
+        0x48, 0x83, 0xC4, 0x28, // add rsp, 28
+        0xC3,
+    ];
+    let lines = rust_with(Kind::Bits64, &code, "__security_check_cookie");
+    assert_eq!(lines, ["fn start() {", "  return 5;", "}"]);
+}
+
+#[test]
+fn a_copy_is_no_new_variable() {
+    let code = [
+        0x53, // push rbx
+        0x48, 0x83, 0xEC, 0x20, // sub rsp, 20
+        0x48, 0x89, 0xCB, // mov rbx, rcx
+        0xFF, 0x15, 0x72, 0xFF, 0xFF, 0xFF, // call [first import]
+        0x48, 0x8B, 0x03, // mov rax, [rbx]
+        0x48, 0x83, 0xC4, 0x20, // add rsp, 20
+        0x5B, 0xC3,
+    ];
+    let lines = rust(Kind::Bits64, &code);
+    assert_eq!(lines[2], "  return read::<u64>(rcx);", "{lines:?}");
+    // A name that the user gave to the copy before still counts.
+    let mut program = Program::read(code_file(Kind::Bits64, &code)).unwrap();
+    program.set_name(0x1080, Some("Open".to_string()));
+    let names = [("3@1105".to_string(), "list".to_string())].into();
+    let named = write_named_rust(&program, program.code.functions[0], &names);
+    assert!(named.lines[2].text.contains("list"), "{:?}", named.lines);
+}
+
+#[test]
 fn the_order_of_older_decimal_numbers_counts() {
     // fld [ecx]; fld [edx]; an operation that takes one away; fstp [ecx]
     let rest_of = |operation: u8| {

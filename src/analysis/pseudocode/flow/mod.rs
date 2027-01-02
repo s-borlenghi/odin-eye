@@ -4,7 +4,10 @@
 //! followed. Calls are taken to keep the rules of the system: which registers they may change, and
 //! which ones hold the arguments.
 
+pub mod ends;
+pub mod entries;
 mod parts;
+pub mod protection;
 
 use std::cell::RefCell;
 use std::collections::HashSet;
@@ -394,8 +397,16 @@ impl Flow<'_> {
                 arguments,
                 keeps_all,
                 stack,
+                count,
                 ..
             } => {
+                // A function that leaves its arguments on the stack takes none in registers.
+                let is_on_stack =
+                    *stack == Stack::Cleans(0) && count.is_some_and(|count| count > 0);
+                let unknown = match is_on_stack && !self.is_64_bit {
+                    true => 0,
+                    false => unknown,
+                };
                 // In 64-bit programs, registers that were written are among the arguments already.
                 let unknown = unknown
                     & if self.is_64_bit {
@@ -598,6 +609,7 @@ impl Flow<'_> {
             let Block { steps, question } = std::mem::take(&mut self.blocks[block]);
             let mut mover = Mover {
                 values,
+                quotients: Vec::new(),
                 pushes: Pushes::default(),
                 looked_at: &looked_at,
                 rules: self.rules,
@@ -702,6 +714,8 @@ impl Flow<'_> {
                 let can_move = can_move && *variable != Variable::Register(RSP);
                 if is_wanted && (can_move || !is_own) {
                     mover.values.push((*variable, value.clone()));
+                } else if !is_own && value.length() <= LONGEST_VALUE && is_quotient(&value) {
+                    mover.quotients.push((*variable, value.clone()));
                 }
                 Action::Set(*variable, value)
             }
@@ -1033,9 +1047,27 @@ impl Flow<'_> {
         if !before[first].is_empty() {
             return;
         }
-        let mut changed = 0;
+        let written = self.find_written(before);
+        let looked_at = self.find_looked_at();
+        let mut left_out = 0;
+        for &block in self.order {
+            left_out |= self.remove_saved_in(block, block == first, written[block], &looked_at);
+        }
+        self.unsure |= left_out;
+    }
+
+    /// Compilers also save registers later, if a short way through the function does not need them.
+    /// Arguments are only saved in the first block. `changed`: the registers that do not hold any
+    /// more what they held at the start.
+    fn remove_saved_in(
+        &mut self,
+        block: usize,
+        is_first: bool,
+        mut changed: Places,
+        looked_at: &[(i64, i64)],
+    ) -> Places {
         let mut saved = Vec::new();
-        for (place, step) in self.blocks[first].steps.iter().enumerate() {
+        for (place, step) in self.blocks[block].steps.iter().enumerate() {
             match &step.action {
                 Action::Write {
                     place: Value::Stack(slot),
@@ -1044,7 +1076,8 @@ impl Flow<'_> {
                 } if let Some(register) = saved_register(value)
                     && changed >> register & 1 == 0 =>
                 {
-                    let is_argument = self.rules.arguments.contains(&register)
+                    let is_argument = is_first
+                        && self.rules.arguments.contains(&register)
                         && (8..self.rules.first_on_stack).contains(slot);
                     if is_argument || self.changed(false) >> register & 1 == 0 {
                         saved.push((place, *slot));
@@ -1055,11 +1088,10 @@ impl Flow<'_> {
                 action => changed |= written_by(action),
             }
         }
-        let looked_at = self.find_looked_at();
-        saved.retain(|&(_, slot)| !is_looked_at(&looked_at, slot, 8));
+        saved.retain(|&(_, slot)| !is_looked_at(looked_at, slot, 8));
         let mut place = 0;
         let mut left_out = 0;
-        self.blocks[first].steps.retain(|step| {
+        self.blocks[block].steps.retain(|step| {
             place += 1;
             let is_saved = saved.iter().any(|&(saved, _)| saved == place - 1);
             if is_saved {
@@ -1067,7 +1099,7 @@ impl Flow<'_> {
             }
             !is_saved
         });
-        self.unsure |= left_out;
+        left_out
     }
 
     /// Whether the address of a place on the stack is changed by an amount that is not known. It
@@ -1147,6 +1179,9 @@ pub fn written_by(action: &Action) -> Places {
 
 struct Mover<'a> {
     values: Vec<(Variable, Value)>,
+    /// Parts of divisions. They are used several times, so they only move if that makes a
+    /// calculation shorter.
+    quotients: Vec<(Variable, Value)>,
     /// Only in 32-bit programs.
     pushes: Pushes,
     /// The places on the stack that are used in the function.
@@ -1181,7 +1216,18 @@ impl Mover<'_> {
                 self.removed[step] = true;
             }
         }
-        value
+        if self.quotients.is_empty() {
+            return value;
+        }
+        let quotients = |variable| {
+            let mut known = self.quotients.iter();
+            Some(known.find(|(other, _)| *other == variable)?.1.clone())
+        };
+        let divided = value.clone().replace(&quotients);
+        match divided.length() < value.length() {
+            true => divided,
+            false => value,
+        }
     }
 
     /// The same for an instruction that is only described. A register with several numbers is not
@@ -1219,15 +1265,19 @@ impl Mover<'_> {
     fn forget(&mut self, is_wrong: impl Fn(&Value) -> bool, variables: &[Variable]) {
         self.values
             .retain(|(variable, value)| !variables.contains(variable) && !is_wrong(value));
+        self.quotients
+            .retain(|(variable, value)| !variables.contains(variable) && !is_wrong(value));
         self.pushes.forget(&is_wrong);
         self.given.retain(|(_, _, value)| !is_wrong(value));
     }
 
     fn forget_registers(&mut self, places: Places) {
         self.forget(|value| registers_in(value) & places != 0, &[]);
-        self.values.retain(|(variable, _)| {
-            !matches!(variable, Variable::Register(place) if places >> place & 1 == 1)
-        });
+        for values in [&mut self.values, &mut self.quotients] {
+            values.retain(|(variable, _)| {
+                !matches!(variable, Variable::Register(place) if places >> place & 1 == 1)
+            });
+        }
     }
 
     /// What a register holds, if it is a number or a place on the stack.
@@ -1381,6 +1431,22 @@ fn is_simple(value: &Value) -> bool {
         Value::Cut { value, .. } => matches!(**value, Value::Variable(_)),
         _ => false,
     }
+}
+
+/// Something that a division is made of, or the division itself.
+fn is_quotient(value: &Value) -> bool {
+    value.has(|part| {
+        matches!(
+            part,
+            Value::Pair {
+                operation: Operation::MultiplyHigh
+                    | Operation::SignedMultiplyHigh
+                    | Operation::Divide
+                    | Operation::SignedDivide,
+                ..
+            }
+        ) || matches!(part, Value::Pair { operation: Operation::Multiply, size: 8, b, .. } if matches!(**b, Value::Number(_)))
+    })
 }
 
 fn reads_memory(value: &Value) -> bool {

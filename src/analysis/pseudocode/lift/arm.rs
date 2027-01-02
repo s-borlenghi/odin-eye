@@ -1802,9 +1802,8 @@ mod tests {
         ];
         let expected = [
             "fn start(x0, x1) {",
-            "    x19 = x0;",
             "    x0_2 = call(x1)();",
-            "    return x0_2 + x19;",
+            "    return x0_2 + x0;",
             "}",
         ];
         assert_eq!(rust(&code), expected);

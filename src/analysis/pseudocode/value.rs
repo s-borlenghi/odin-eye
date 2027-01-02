@@ -3,6 +3,8 @@
 //! Every value is a number without a sign that fits into its size. The functions here make new
 //! values in their simplest form, so a value that is put into another one is made simpler too.
 
+use super::divide::find_division;
+
 /// The places of some registers. The order is the one of Intel processors, which have 16 of them.
 /// Those for ARM have 31, and they share the places with a meaning: see `arm_place`.
 pub const RAX: u8 = 0;
@@ -578,6 +580,30 @@ fn negated(value: &Value, size: u8) -> Option<&Value> {
 }
 
 fn new_pair(operation: Operation, size: u8, a: Value, b: Value) -> Value {
+    if let Some(simpler) = find_division(operation, size, &a, &b) {
+        return simpler;
+    }
+    // `x * 5 * 2` is `x * 10`.
+    let (a, b) = match (operation, a, b) {
+        (
+            Op::Multiply,
+            Value::Pair {
+                operation: Op::Multiply,
+                size: inner,
+                a,
+                b,
+            },
+            Value::Number(second),
+        ) if inner == size && matches!(*b, Value::Number(_)) => {
+            let first = if let Value::Number(first) = *b {
+                first
+            } else {
+                1
+            };
+            (*a, Value::Number(first.wrapping_mul(second) & mask(size)))
+        }
+        (_, a, b) => (a, b),
+    };
     Value::Pair {
         operation,
         size,

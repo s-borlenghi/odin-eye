@@ -6,7 +6,7 @@
 
 use iced_x86::{FlowControl, Instruction, Mnemonic, OpKind, Register};
 
-use super::arguments::count_arguments;
+use super::arguments::in_list;
 use crate::analysis::Program;
 use crate::analysis::code::listing::instruction_at;
 use crate::analysis::code::{ReferenceKind, removed_by};
@@ -92,7 +92,7 @@ fn cleaned_by_import(program: &Program, address: u32) -> Option<u16> {
     if program.header.format == Format::Linux {
         return Some(0);
     }
-    if let Some(count) = count_arguments(program.header.format, &program.name_of(address)?) {
+    if let Some(count) = in_list(&program.name_of(address)?) {
         return Some(u16::from(count) * 4);
     }
     let is_start = |start: &&str| {

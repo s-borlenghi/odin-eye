@@ -146,6 +146,7 @@ impl<'a> Writer<'a> {
         let Some(label) = variable.and_then(|variable| self.variables.label_of(variable)) else {
             return (self.register_name(place, size), WHOLE);
         };
+        let place = label.place;
         let word = match &label.name {
             Some(name) => name.clone(),
             None if label.number > 1 && !label.is_fixed => {
@@ -226,11 +227,15 @@ impl<'a> Writer<'a> {
         self.blocks[block]
             .steps
             .iter()
-            .all(|step| self.is_hidden(step))
+            .enumerate()
+            .all(|(place, step)| self.is_hidden((block, place), step))
     }
 
     /// Where the stack ends is only of interest if something is calculated with it.
-    fn is_hidden(&self, step: &Step) -> bool {
+    fn is_hidden(&self, key: (usize, usize), step: &Step) -> bool {
+        if self.variables.is_same(key, &step.action) {
+            return true;
+        }
         let is_known = matches!(step.action, Action::Set(_, Value::Stack(_)));
         moves_stack(step) && (!self.shows_stack || is_known)
     }
@@ -242,11 +247,13 @@ impl<'a> Writer<'a> {
         while let Some(step) = steps.get(place) {
             self.now.set((block, place));
             place += 1;
-            if self.is_hidden(step) {
+            if self.is_hidden((block, place - 1), step) {
                 continue;
             }
-            let mut rest = steps[place..].iter().enumerate();
-            let mut next = || rest.find(|(_, step)| !self.is_hidden(step));
+            let first = place;
+            let mut rest = steps[first..].iter().enumerate();
+            let mut next =
+                || rest.find(|(later, step)| !self.is_hidden((block, first + later), step));
             let next_step = next();
             let text = match (&step.action, next_step.map(|(_, step)| &step.action)) {
                 // The decimal number that a call gives back.

@@ -57,13 +57,13 @@ A desktop app, command line tool and Rust library that show what is inside progr
 | `src/analysis/program.rs` | Everything that is known about one file, and its names |
 | `src/analysis/texts.rs` | Finds readable texts |
 | `src/analysis/search.rs` | Searches for bytes, texts and numbers |
-| `src/analysis/code/` | Finds functions, and who refers to what: `mod.rs` has what all processors share, `intel.rs` reads Intel and AMD code, `ends.rs` finds where functions end, `start.rs` finds `main`, `listing.rs` makes the lines of one function and the ways through it, `testing.rs` has small invented files with code |
+| `src/analysis/code/` | Finds functions, and who refers to what: `mod.rs` has what all processors share, `intel.rs` reads Intel and AMD code, `ends.rs` finds where functions end, `start.rs` finds `main`, `listing.rs` makes the lines of one function and the ways through it, `pieces.rs` puts functions together that the compiler cut into pieces, `testing.rs` has small invented files with code |
 | `src/analysis/code/arm/` | The same for ARM: `reader.rs` finds functions, `text.rs` writes an instruction, `mod.rs` knows where it leads |
 | `src/analysis/recognise/` | `known.rs` and `known.txt` recognise functions of the C and C++ libraries that are built into a program, `packed.rs` packed programs and data behind the end of a program, `signs.rs` what is unusual, and why it matters |
 | `src/analysis/versions/` | `compare.rs` finds the same functions in two versions of a program, `difference.rs` shows line by line what changed in one |
-| `src/analysis/pseudocode/` | Writes a function as Rust: `value.rs` calculates, `structure.rs` finds `if` and loops, `variables.rs` separates and names the variables, `write.rs` makes the text, `tests/` has fixed examples and random programs |
+| `src/analysis/pseudocode/` | Writes a function as Rust: `value.rs` calculates, `divide.rs` finds divisions, `structure.rs` finds `if` and loops, `variables.rs` separates and names the variables, `write.rs` makes the text, `tests/` has fixed examples and random programs |
 | `src/analysis/pseudocode/lift/` | Translates instructions: `mod.rs` the common ones, `decimals.rs` those for decimal numbers, `floats.rs` the older ones of 32-bit programs, `wide.rs` describes those for several numbers at once, `arm.rs` and `arm_wide.rs` do all this for ARM |
-| `src/analysis/pseudocode/flow/` | `mod.rs` simplifies, `parts.rs` knows which bytes of a register are needed |
+| `src/analysis/pseudocode/flow/` | `mod.rs` simplifies, `parts.rs` knows which bytes of a register are needed, `ends.rs` and `entries.rs` write short blocks twice to save labels, `protection.rs` leaves out the guard of the stack |
 | `src/analysis/pseudocode/calls/` | `rules.rs` has the rules for calls, `stack.rs`, `pushes.rs` and `arguments.rs` follow the stack and the arguments, `names.rs`, `windows.txt` and `linux.txt` know the arguments of library functions |
 | `src/emulator/` | Calculates code on an invented processor: `mod.rs` takes steps forwards and back, `memory.rs` knows who owns each address, `integers.rs` and `decimals.rs` have the instructions, `windows.rs` what a few harmless library functions do |
 | `src/cli/` | The command line: `options.rs` reads it, `report.rs` turns the result into text, `json.rs` into JSON for other programs |

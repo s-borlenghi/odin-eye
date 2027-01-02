@@ -5,6 +5,9 @@ Newest first. `/design` adds a line after each decision.
 ## Decided
 | Date | Decision | Reason |
 |---|---|---|
+| 2027-01-02 | A debugger will be added. The user chooses for each file: only read it, which stays the normal way, or debug it, which runs it. It is our own, in Rust, first for Windows. Until it is there, nothing runs | The engineer wants a complete tool, as x64dbg and Ghidra are. Running is never a surprise: it needs a clear question for each file |
+| 2027-01-02 | The Rust view leaves out how compilers guard the end of the stack (`__security_check_cookie`, `__stack_chk_fail`) | It says nothing about the program and hid the real result. The list still shows it |
+| 2027-01-02 | The Rust view writes short blocks twice if that saves a label or a `match` | `return 0;` where it is decided is how people write code. The price is that a line of machine code can stand there twice |
 | 2027-01-02 | Files are sorted into folders by what they are about, in the library and in the page. `src/pe` stays one folder | The folders had grown to 20 files. In `src/pe` each file is one list of the format, and the map of the format is the best order for them |
 | 2027-01-02 | `yaxpeax-arm` and `yaxpeax-arch` in the library | Like for Intel code, reading every ARM instruction correctly is years of work. They are small, written in Rust, and their licence (0BSD) allows everything. They only give the text and the parts of an instruction; what it means is our own code |
 | 2027-01-02 | The Rust view for ARM uses the same steps as for Intel, with its own translation (`arm.rs`) | Everything after the translation stays one piece of code, and both kinds of programs look the same |

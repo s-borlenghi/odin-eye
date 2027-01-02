@@ -43,6 +43,10 @@ pub struct Label {
     pub number: u32,
     /// A name from the user, or from a function of Windows.
     pub name: Option<String>,
+    /// The register that it is called after. Copies in other registers are the same variable.
+    pub place: u8,
+    /// What copies were called before they were joined with this. The user may have named them.
+    others: Vec<String>,
     /// The most bytes of it that something uses.
     pub size: u8,
     /// The text of an instruction names the register, so it cannot be called anything else.
@@ -219,7 +223,102 @@ impl Variables {
         }
         let parts: HashSet<u32> = parts.into_iter().map(|node| groups.find(node)).collect();
         found.label(&flow.blocks, flow.order, named, &parts, flow.is_arm);
+        let copies = found.find_copies(flow, &parts);
+        if !copies.is_empty() {
+            found.join_copies(&copies, |found| {
+                found.label(&flow.blocks, flow.order, named, &parts, flow.is_arm);
+            });
+        }
         found
+    }
+
+    /// The copies of a variable in another register, and which one they are a copy of. They only
+    /// count if both always hold the same: each has one place where it gets its value.
+    fn find_copies(&self, flow: &Flow, parts: &HashSet<u32>) -> HashMap<u32, u32> {
+        let mut written: HashMap<u32, Vec<(usize, usize)>> = HashMap::new();
+        for (&key, held) in &self.writes {
+            for &(_, node) in held {
+                written.entry(node).or_default().push(key);
+            }
+        }
+        let is_first = |node: u32| self.at_start.iter().any(|held| held.1 == node);
+        let can_join = |node: u32| {
+            let label = self.labels.get(&node);
+            label.is_some_and(|label| !label.is_fixed) && !parts.contains(&node)
+        };
+        let is_short = |node: u32| self.labels.get(&node).is_some_and(|label| label.size <= 4);
+        let mut copies: HashMap<u32, u32> = HashMap::new();
+        for &block in flow.order {
+            for (place, step) in flow.blocks[block].steps.iter().enumerate() {
+                let key = (block, place);
+                let Some((from, to, is_whole)) = copied(&step.action) else {
+                    continue;
+                };
+                let (Some(source), Some(copy)) = (self.read(key, from), self.written(key, to))
+                else {
+                    continue;
+                };
+                // The first one of a row of copies.
+                let mut first = source;
+                while let Some(&before) = copies.get(&first) {
+                    first = before;
+                }
+                let is_single = written.get(&copy).is_some_and(|keys| keys.len() == 1);
+                let fits = is_whole || is_short(copy) && is_short(first);
+                if !is_single || is_first(copy) || copy == first || !fits {
+                    continue;
+                }
+                let sets = written.get(&first).map_or(&[][..], Vec::as_slice);
+                let is_steady = match sets {
+                    [] => is_first(first),
+                    // In a loop the copy still holds the old value until it is made again.
+                    [(other, before)] if *other == block && *before < place && !is_first(first) => {
+                        (*before..=place).all(|place| {
+                            let reads = self.reads.get(&(block, place));
+                            reads.is_none_or(|held| held.iter().all(|held| held.1 != copy))
+                        })
+                    }
+                    _ => false,
+                };
+                if is_steady && can_join(copy) && can_join(first) {
+                    copies.insert(copy, first);
+                }
+            }
+        }
+        copies
+    }
+
+    fn join_copies(&mut self, copies: &HashMap<u32, u32>, label: impl Fn(&mut Variables)) {
+        let first_of = |mut node: u32| {
+            while let Some(&before) = copies.get(&node) {
+                node = before;
+            }
+            node
+        };
+        let lists = self.reads.values_mut().chain(self.writes.values_mut());
+        for held in lists.chain([&mut self.at_start]) {
+            held.iter_mut().for_each(|held| held.1 = first_of(held.1));
+        }
+        let old = std::mem::take(&mut self.labels);
+        label(self);
+        for &copy in copies.keys() {
+            if let (Some(old), Some(label)) = (old.get(&copy), self.labels.get_mut(&first_of(copy)))
+            {
+                label.others.push(old.id.clone());
+            }
+        }
+        self.labels
+            .values_mut()
+            .for_each(|label| label.others.sort_unstable());
+    }
+
+    /// Whether a step only gives a variable its own value again.
+    pub fn is_same(&self, key: (usize, usize), action: &Action) -> bool {
+        let Some((from, to, _)) = copied(action) else {
+            return false;
+        };
+        let (from, to) = (self.read(key, from), self.written(key, to));
+        from.is_some() && from == to
     }
 
     fn label(
@@ -249,6 +348,8 @@ impl Variables {
                     id,
                     number: counts[place as usize],
                     name: None,
+                    place,
+                    others: Vec::new(),
                     size: 0,
                     is_fixed: named >> place & 1 == 1,
                     is_special: place >= XMM0 || parts.contains(&node),
@@ -430,7 +531,9 @@ impl Variables {
             .collect();
         labels.sort_unstable_by_key(|(node, _)| *node);
         for (_, label) in &mut labels {
-            if let (Some(name), false) = (given.get(&label.id), label.is_fixed) {
+            let ids = [&label.id].into_iter().chain(&label.others);
+            let mut names = ids.filter_map(|id| given.get(id));
+            if let (Some(name), false) = (names.next(), label.is_fixed) {
                 label.name = Some(free_name(flow.is_arm, name, &mut used));
             }
         }
@@ -469,6 +572,25 @@ impl Variables {
     pub fn all_first(&self) -> &[Held] {
         &self.at_start
     }
+}
+
+/// From where to where a step copies a register, and whether all of its bytes.
+fn copied(action: &Action) -> Option<(u8, u8, bool)> {
+    let Action::Set(Variable::Register(to), value) = action else {
+        return None;
+    };
+    let (from, is_whole) = match value {
+        Value::Variable(Variable::Register(from)) => (*from, true),
+        Value::Cut { size: 4, value } => match **value {
+            Value::Variable(Variable::Register(from)) => (from, false),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    let is_followed = |place: u8| place < FS && place != RSP;
+    let is_same_kind = (from < XMM0) == (*to < XMM0);
+    (from != *to && is_same_kind && is_followed(from) && is_followed(*to))
+        .then_some((from, *to, is_whole))
 }
 
 fn find(held: &[Held], place: u8) -> Option<u32> {

@@ -9,9 +9,10 @@
 //! as `asm!`, so nothing is left out silently.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 mod calls;
+mod divide;
 mod flow;
 mod lift;
 mod structure;
@@ -22,18 +23,23 @@ mod write;
 pub use calls::arguments::count_arguments;
 pub use calls::names::{Names, names_of};
 use flow::Flow;
+use flow::ends::{is_short_end, split_ends};
+use flow::entries::split_entries;
+use flow::protection::remove_checks;
 use lift::{Action, has_register_arguments, lift, rules_for};
-use structure::{Ways, build, reached};
+use structure::{Ways, build, labels_in, reached, skip_empty};
 use value::{PLACES, Value};
 use variables::Variables;
 use write::{Writer, register_name, slot_id};
 
-use super::{Function, Listing, Program, list_function};
+use super::{Block, Function, Listing, Program, list_function};
 use crate::pe::Format;
 
 /// The tree is built by functions that call themselves, and each call takes memory.
 const MOST_BLOCKS: usize = 500;
 const MOST_NAMED_BLOCKS: usize = 20;
+/// How often a function is written again to need fewer labels.
+const MOST_ROUNDS: usize = 3;
 /// In longer functions the arguments are not counted for those that call them.
 const LONGEST_COUNTED: u32 = 20_000;
 
@@ -71,14 +77,61 @@ pub fn write_named_rust(
     function: Function,
     names: &HashMap<String, String>,
 ) -> Rust {
+    // Where a label was necessary is only known at the end. Then it starts again without them.
+    let mut labels = HashSet::new();
+    for _ in 0..MOST_ROUNDS {
+        let Some((rust, found)) = write_tree(program, function, names, Some(&labels)) else {
+            break;
+        };
+        let count = labels.len();
+        labels.extend(found);
+        if labels.len() == count {
+            return rust;
+        }
+    }
+    let splits = (!labels.is_empty()).then_some(&labels);
+    splits
+        .and_then(|labels| write_tree(program, function, names, Some(labels)))
+        // The few functions that have no tree are written with a number for each block. Ends that
+        // are there twice would have the same number.
+        .or_else(|| write_tree(program, function, names, None))
+        .map_or_else(
+            || Rust {
+                lines: Vec::new(),
+                variables: Vec::new(),
+            },
+            |(rust, _)| rust,
+        )
+}
+
+/// `labels`: short ends are written again where they are decided, and the ends with these labels
+/// for all that lead there. Nothing if that is not possible. Also returns the ends with a label.
+fn write_tree(
+    program: &Program,
+    function: Function,
+    names: &HashMap<String, String>,
+    labels: Option<&HashSet<usize>>,
+) -> Option<(Rust, HashSet<usize>)> {
     let listing = list_function(program, function);
     let counts = RefCell::new(HashMap::new());
-    let blocks = lift(program, &listing, &|address| {
+    let mut blocks = lift(program, &listing, &|address| {
         let mut counts = counts.borrow_mut();
         let count = counts.entry(address);
         *count.or_insert_with(|| count_stack_arguments(program, address))
     });
-    let ways = ways_of(program, &listing, &blocks);
+    let mut ways = ways_of(program, &listing, &blocks);
+    let is_protected = remove_checks(program, &mut blocks, &mut ways);
+    let mut copies = Vec::new();
+    if let Some(labels) = labels {
+        copies = split_ends(&mut blocks, &mut ways, labels);
+        for copy in split_entries(&mut blocks, &mut ways) {
+            let first = copy.checked_sub(listing.blocks.len());
+            copies.push(first.map_or(copy, |place| copies[place]));
+        }
+    }
+    // For each block the one of the listing that it stands for.
+    let listed = (0..listing.blocks.len()).chain(copies.iter().copied());
+    let listed: Vec<&Block> = listed.map(|block| &listing.blocks[block]).collect();
     let order = reached(&ways);
     let mut flow = Flow {
         blocks,
@@ -93,13 +146,16 @@ pub fn write_named_rust(
     };
     flow.find_decimal_result();
     flow.simplify();
+    if is_protected {
+        flow.remove_secret(program);
+    }
 
     let place = |address: u32| program.header.image_base.wrapping_add(address.into());
-    let starts = listing.blocks.iter();
+    let starts = listed.iter();
     let starts: Vec<u64> = starts
         .map(|block| place(listing.lines[block.first].address))
         .collect();
-    let switches = listing.blocks.iter().map(|block| {
+    let switches = listed.iter().map(|block| {
         let switch = program.code.switch_at(listing.lines[block.end - 1].address);
         switch.map_or(&[][..], |switch| &switch.cases)
     });
@@ -137,9 +193,22 @@ pub fn write_named_rust(
         writer.add(note);
     }
     let is_empty: Vec<bool> = (0..ways.len()).map(|b| writer.is_empty(b)).collect();
-    let tree = (order.len() <= MOST_BLOCKS).then(|| build(&ways, &order, &is_empty));
+    let short = skip_empty(&ways, &is_empty);
+    let same: Vec<usize> = (0..ways.len())
+        .map(|block| match block.checked_sub(listing.blocks.len()) {
+            Some(copy) if is_same(&flow, &variables, block, copies[copy]) => copies[copy],
+            _ => block,
+        })
+        .collect();
+    let tree =
+        (order.len() <= MOST_BLOCKS).then(|| build(&short, &reached(&short), &is_empty, &same));
+    let mut ends = HashSet::new();
     match tree.flatten() {
-        Some(nodes) => writer.write_nodes(&nodes),
+        Some(nodes) => {
+            labels_in(&nodes, &mut ends);
+            writer.write_nodes(&nodes);
+        }
+        None if !copies.is_empty() => return None,
         None => writer.write_match(&order),
     }
 
@@ -169,10 +238,21 @@ pub fn write_named_rust(
     let mut variables: Vec<RustVariable> =
         words.map(|(word, id)| RustVariable { word, id }).collect();
     variables.sort_by(|a, b| a.word.cmp(&b.word));
-    Rust {
+    let rust = Rust {
         lines: writer.lines,
         variables,
-    }
+    };
+    ends.retain(|&end| ways[end].is_empty() && is_short_end(&flow.blocks[end]));
+    Some((rust, ends))
+}
+
+/// Whether two blocks do the same with the same variables.
+fn is_same(flow: &Flow, variables: &Variables, a: usize, b: usize) -> bool {
+    let (a_steps, b_steps) = (&flow.blocks[a].steps, &flow.blocks[b].steps);
+    let reads = |block: usize, place: usize, register: u8| variables.read((block, place), register);
+    a_steps == b_steps
+        && (0..a_steps.len())
+            .all(|place| (0..PLACES).all(|r| reads(a, place, r) == reads(b, place, r)))
 }
 
 fn ways_of(program: &Program, listing: &Listing, blocks: &[lift::Block]) -> Vec<Ways> {

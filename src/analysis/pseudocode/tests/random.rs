@@ -193,7 +193,17 @@ impl Machine {
     fn check_variables(&self, key: (usize, usize)) {
         for (place, variable) in self.variables.iter().flat_map(|all| all.all_read(key)) {
             let register = self.registers[usize::from(*place)];
-            assert_eq!(self.held.get(variable), Some(&register), "{key:?} {place}");
+            // A copy may hold only the bytes that something looks at.
+            let size = self
+                .variables
+                .as_ref()
+                .and_then(|all| all.label_of(*variable));
+            let bytes = match size.map_or(8, |label| label.size) {
+                size if *place < XMM0 || size <= 4 => mask(size.max(1)).into(),
+                _ => u128::MAX,
+            };
+            let held = self.held.get(variable).map(|held| held & bytes);
+            assert_eq!(held, Some(register & bytes), "{key:?} {place}");
         }
     }
 
@@ -613,10 +623,16 @@ fn compare_steps(program: &Program, round: u64, sums: &mut Sums) {
         .iter()
         .map(|block| block.ways.iter().map(|way| way.to).collect())
         .collect();
-    let order = reached(&ways);
+    // Every other time as if all ends had a label.
+    let all = 0..(round % 2) as usize * blocks.len();
+    let labels: HashSet<usize> = all.collect();
+    let (mut split, mut split_ways) = (blocks.clone(), ways.clone());
+    split_ends(&mut split, &mut split_ways, &labels);
+    split_entries(&mut split, &mut split_ways);
+    let order = reached(&split_ways);
     let mut flow = Flow {
-        blocks: blocks.clone(),
-        ways: &ways,
+        blocks: split.clone(),
+        ways: &split_ways,
         order: &order,
         is_64_bit: true,
         is_arm: program.has_arm_code(),
@@ -627,7 +643,7 @@ fn compare_steps(program: &Program, round: u64, sums: &mut Sums) {
     };
     flow.simplify();
     let count = |blocks: &[Block]| order.iter().map(|&b| blocks[b].steps.len()).sum::<usize>();
-    sums.before += count(&blocks);
+    sums.before += count(&split);
     sums.after += count(&flow.blocks);
 
     for seed in 0..6 {
@@ -648,7 +664,7 @@ fn compare_steps(program: &Program, round: u64, sums: &mut Sums) {
         let places = hidden.iter().map(|seen| seen.1[0] as u64);
         short.hidden = places.flat_map(|place| place..place + 8).collect();
         short.variables = Some(Variables::find(&flow));
-        short.run(&flow.blocks, &ways);
+        short.run(&flow.blocks, &split_ways);
         // A real program does not go from one variable to a saved register.
         if short.found_hidden.get() {
             sums.excused += 1;
@@ -936,10 +952,16 @@ fn simple_32_bit_code_does_the_same_as_before() {
             .iter()
             .map(|block| block.ways.iter().map(|way| way.to).collect())
             .collect();
-        let order = reached(&ways);
+        // Every other time as if all ends had a label.
+        let all = 0..(round % 2) as usize * blocks.len();
+        let labels: HashSet<usize> = all.collect();
+        let (mut split, mut split_ways) = (blocks.clone(), ways.clone());
+        split_ends(&mut split, &mut split_ways, &labels);
+        split_entries(&mut split, &mut split_ways);
+        let order = reached(&split_ways);
         let mut flow = Flow {
-            blocks: blocks.clone(),
-            ways: &ways,
+            blocks: split.clone(),
+            ways: &split_ways,
             order: &order,
             is_64_bit: false,
             is_arm: false,
@@ -959,7 +981,18 @@ fn simple_32_bit_code_does_the_same_as_before() {
         pushes[1] += steps(&flow.blocks).iter().filter(is_push).count();
         let is_event = |step: &&Step| !matches!(step.action, Action::Set(..) | Action::Pop(_));
         let steps = steps(&flow.blocks);
-        let kept: Vec<u32> = steps.iter().filter(is_event).map(|s| s.address).collect();
+        let mut kept: Vec<u32> = steps.iter().filter(is_event).map(|s| s.address).collect();
+        // Of a block that is there twice, one can show as an argument what the other one pushes.
+        let count = |blocks: &[Block], address: u32, wanted: &dyn Fn(&&Step) -> bool| {
+            let steps = blocks.iter().flat_map(|block| &block.steps);
+            steps
+                .filter(|step| wanted(step) && step.address == address)
+                .count()
+        };
+        kept.retain(|&address| {
+            let pushed = count(&split, address, &is_push);
+            pushed == 0 || pushed == count(&flow.blocks, address, &is_event)
+        });
 
         for seed in 0..4 {
             let mut plain = Machine::new(round * 100 + seed);
@@ -971,10 +1004,11 @@ fn simple_32_bit_code_does_the_same_as_before() {
             short.registers = plain.registers;
             plain.run(&blocks, &ways);
             short.variables = Some(Variables::find(&flow));
-            short.run(&flow.blocks, &ways);
+            short.run(&flow.blocks, &split_ways);
             let found_lost = plain.found_lost.get();
             let plain = plain.seen.iter().filter(|seen| kept.contains(&seen.0));
             let plain: Vec<_> = plain.collect();
+            short.seen.retain(|seen| kept.contains(&seen.0));
             let mut pairs = plain.iter().zip(&short.seen);
             let is_same = plain.len() == short.seen.len()
                 && pairs.all(|(long, short)| long.0 == short.0 && long.1.starts_with(&short.1));
