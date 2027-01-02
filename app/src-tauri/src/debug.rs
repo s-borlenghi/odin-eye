@@ -494,7 +494,7 @@ fn find_memory(session: &Session, place: &str) -> Result<(u64, Vec<u8>), String>
     let address = address_of(place, &registers)?;
     let bytes = debugger.read(address, MOST_LOOKED_AT);
     let in_file = address.checked_sub(session.program.header.image_base);
-    let in_file = in_file.filter(|&place| place < end_of(session).into());
+    let in_file = in_file.filter(|&place| place < u64::from(end_of(session)));
     match in_file {
         Some(place) if bytes.is_empty() => {
             let address = now.base + place;
@@ -636,7 +636,7 @@ impl Look<'_> {
         modules.find(|module| {
             address
                 .checked_sub(module.base)
-                .is_some_and(|distance| distance < module.size.into())
+                .is_some_and(|distance| distance < u64::from(module.size))
         })
     }
 
