@@ -16,7 +16,13 @@
 
 </div>
 
-![A function of Notepad, shown as Rust](docs/images/rust.webp)
+[![A tour of Odin Eye: a program is opened, its code is shown in three ways, and a function is calculated step by step](docs/images/preview.webp)](docs/video/odin-eye.mp4)
+
+<div align="center">
+
+**[▶ Watch the video with sound (1 minute)](docs/video/odin-eye.mp4)**
+
+</div>
 
 Odin Eye is a free, open source tool for reverse engineering. It opens programs for Windows (`.exe`, `.dll`, `.sys` and others, such as `.ocx`, `.scr`, `.cpl`, `.efi` and `.pyd`) and for Linux (ELF files: programs, `.so` libraries and `.node` add-ons) on each of the three systems, and shows their functions, texts, imports and machine code, and points out what is unusual. It is made for people who study malware, check a program they do not trust, or want to learn how programs work.
 
@@ -47,6 +53,8 @@ On Windows the app goes to `C:\Program Files\Odin Eye`, or to `AppData\Local\Pro
 To check your download first, compare its SHA-256 fingerprint with `SHA256SUMS.txt` from the same release.
 
 ## Features
+
+![A function of Notepad, shown as Rust](docs/images/rust.webp)
 
 | | |
 |---|---|
