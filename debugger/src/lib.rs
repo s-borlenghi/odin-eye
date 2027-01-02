@@ -25,6 +25,21 @@ pub const IS_SUPPORTED: bool = cfg!(all(windows, target_arch = "x86_64"));
 /// Longer pieces of memory are not read at once.
 pub const MOST_READ: usize = 64 * 1024;
 
+/// A program that runs now.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Process {
+    pub id: u32,
+    pub path: PathBuf,
+}
+
+/// The running programs that may be looked at, without this one.
+pub fn processes() -> Vec<Process> {
+    #[cfg(all(windows, target_arch = "x86_64"))]
+    return windows::processes();
+    #[cfg(not(all(windows, target_arch = "x86_64")))]
+    Vec::new()
+}
+
 /// How a program is started.
 #[derive(Debug, Clone, Default)]
 pub struct Start {
@@ -35,6 +50,9 @@ pub struct Start {
     pub is_hidden: bool,
     /// The texts of the program are not shown.
     pub has_no_window: bool,
+    /// It runs already, and this is its number. Then it is not started, and it goes on when the
+    /// debugger is gone.
+    pub joined: Option<u32>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -73,6 +91,8 @@ pub enum Access {
 pub enum Why {
     /// At the first instruction of the program.
     Start,
+    /// The debugger has joined a program that was running.
+    Joined,
     /// At code that the program runs before its first instruction.
     Early,
     Breakpoint,
@@ -100,7 +120,11 @@ pub enum Why {
 pub enum State {
     Running,
     Paused(Why),
-    Ended { code: u32 },
+    Ended {
+        code: u32,
+    },
+    /// The debugger has left the program, which goes on alone.
+    Left,
 }
 
 /// So many places can be watched: the processor does it, and it has no more.
@@ -176,6 +200,8 @@ enum Question {
     Go(Move),
     Pause,
     Stop,
+    /// Only for a program that was joined.
+    Leave,
     Breakpoint {
         address: u64,
         is_on: bool,
@@ -233,7 +259,7 @@ impl Shared {
     }
 }
 
-/// A program that is debugged. Dropping it ends the program.
+/// A program that is debugged. Dropping it ends the program, but leaves one that was joined.
 pub struct Debugger {
     questions: Sender<Question>,
     shared: Arc<Shared>,
@@ -300,6 +326,11 @@ impl Debugger {
     /// Ends the program, and the programs that it has started.
     pub fn stop(&self) {
         self.ask(Question::Stop);
+    }
+
+    /// Lets a program that was joined go on alone, as it was. Others end.
+    pub fn leave(&self) {
+        self.ask(Question::Leave);
     }
 
     pub fn set_breakpoint(&self, address: u64, is_on: bool) {
@@ -395,6 +426,8 @@ impl Debugger {
 
 impl Drop for Debugger {
     fn drop(&mut self) {
-        self.stop();
+        self.leave();
+        // Until then, nobody else can join the same program.
+        self.settle();
     }
 }

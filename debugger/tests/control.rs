@@ -19,6 +19,7 @@ fn start_as(arguments: &str, is_hidden: bool) -> (Debugger, Snapshot) {
         arguments: arguments.to_string(),
         is_hidden,
         has_no_window: true,
+        joined: None,
     })
     .unwrap();
     let mut now = debugger.wait(LONG);
@@ -498,6 +499,104 @@ fn only_four_places_can_be_watched() {
     debugger.watch(watch(stack + 1, false), true);
     debugger.settle();
     assert_eq!(debugger.look().watched.len(), 4);
+}
+
+/// A program that was started without the debugger. It counts in a file.
+struct Alone {
+    program: std::process::Child,
+    file: std::path::PathBuf,
+}
+
+impl Alone {
+    fn new(name: &str) -> Alone {
+        let file = std::env::temp_dir().join(format!("odin-eye-{name}-{}", std::process::id()));
+        let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_debugger-target"));
+        let program = command.arg("count_outside").arg(&file).spawn().unwrap();
+        Alone { program, file }
+    }
+
+    /// Waits until it has written a new number.
+    fn counts_on(&mut self) {
+        let read = || std::fs::read_to_string(&self.file).unwrap_or_default();
+        let (old, end) = (read(), Instant::now() + LONG);
+        while read() == old || read().is_empty() {
+            assert_eq!(self.program.try_wait().unwrap(), None, "it has ended");
+            assert!(Instant::now() < end, "it stands still");
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+
+    fn join(&self) -> Debugger {
+        let debugger = Debugger::start(Start {
+            joined: Some(self.program.id()),
+            ..Start::default()
+        })
+        .unwrap();
+        assert_eq!(debugger.wait(LONG).state, State::Paused(Why::Joined));
+        debugger
+    }
+}
+
+impl Drop for Alone {
+    fn drop(&mut self) {
+        let _ = self.program.kill();
+        let _ = self.program.wait();
+        let _ = std::fs::remove_file(&self.file);
+    }
+}
+
+#[test]
+fn joins_a_running_program_and_leaves_it_as_it_was() {
+    let (double, _) = places();
+    let mut alone = Alone::new("join");
+    alone.counts_on();
+    let running = odin_eye_debugger::processes();
+    let mine = running
+        .iter()
+        .find(|process| process.id == alone.program.id());
+    assert!(mine.unwrap().path.ends_with("debugger-target.exe"));
+    for round in 0..10 {
+        let debugger = alone.join();
+        let now = debugger.look();
+        assert!(now.modules[0].path.ends_with("debugger-target.exe"));
+        let here = now.registers.next;
+        let code = debugger.read(here, 16);
+        assert!(now.frames.len() > 1, "{here:x} {code:x?}");
+        let place = now.base + double;
+        debugger.set_breakpoint(place, true);
+        debugger.watch(watch(now.registers.general[4] & !7, false), true);
+        debugger.go(Move::Run);
+        let now = debugger.wait(LONG);
+        assert!(matches!(now.state, State::Paused(_)), "{:?}", now.state);
+        match round % 3 {
+            // It may run or stand still when the debugger goes.
+            0 => debugger.leave(),
+            1 => drop(debugger),
+            _ => {
+                debugger.go(Move::Run);
+                debugger.leave();
+                debugger.settle();
+                assert_eq!(debugger.look().state, State::Left);
+            }
+        }
+        alone.counts_on();
+    }
+}
+
+#[test]
+fn a_program_that_was_joined_can_be_ended() {
+    let mut alone = Alone::new("end");
+    alone.counts_on();
+    let debugger = alone.join();
+    debugger.stop();
+    assert!(alone.program.wait().is_ok());
+    debugger.settle();
+    assert_eq!(debugger.look().state, State::Ended { code: 1 });
+    let gone = Debugger::start(Start {
+        joined: Some(alone.program.id()),
+        ..Start::default()
+    });
+    assert!(gone.is_err());
 }
 
 #[test]

@@ -22,6 +22,7 @@ use crate::{
     Access, Event, MOST_WATCHED, Move, Question, Registers, Shared, Snapshot, Start, State, Watch,
     Why,
 };
+pub use process::processes;
 use process::{BREAK, Started, Target, close, end, go_on, next_event, path_of};
 
 /// How long to wait for the program before looking for questions.
@@ -120,6 +121,11 @@ struct Work {
     is_stopping: bool,
     events: Vec<Event>,
     ended: Option<u32>,
+    /// The program ran before the debugger came.
+    is_joined: bool,
+    /// The debugger is about to leave it. Nothing stops any more.
+    is_leaving: bool,
+    is_left: bool,
     search: Option<Search>,
     /// The places that keep their value.
     keeps: BTreeMap<u64, Vec<u8>>,
@@ -132,7 +138,10 @@ pub fn work(
     questions: Receiver<Question>,
     answer: Sender<Result<Arc<Shared>, String>>,
 ) {
-    let started = match process::start(&start) {
+    let started = match start
+        .joined
+        .map_or_else(|| process::start(&start), process::join)
+    {
         Ok(started) => started,
         Err(problem) => {
             let _ = answer.send(Err(problem));
@@ -183,6 +192,9 @@ pub fn work(
         is_stopping: false,
         events: Vec::new(),
         ended: None,
+        is_joined: start.joined.is_some(),
+        is_leaving: false,
+        is_left: false,
         search: None,
         keeps: BTreeMap::new(),
         kept: Instant::now(),
@@ -192,19 +204,20 @@ pub fn work(
 
 impl Work {
     fn run(&mut self, questions: &Receiver<Question>) {
-        while self.ended.is_none() {
+        while self.ended.is_none() && !self.is_left {
             if self.held.is_some() {
                 // Without anybody who asks, the program must end too.
-                let question = questions.recv().unwrap_or(Question::Stop);
+                let question = questions.recv().unwrap_or(Question::Leave);
                 self.answer(question);
                 continue;
             }
             match questions.try_recv() {
                 Ok(question) => self.answer(question),
-                Err(TryRecvError::Disconnected) => self.stop(),
+                Err(TryRecvError::Disconnected) => self.leave(),
                 Err(TryRecvError::Empty) => {}
             }
             if self.held.is_none()
+                && !self.is_left
                 && let Some(event) = next_event(WAIT)
             {
                 self.handle(&event);
@@ -228,6 +241,7 @@ impl Work {
             Question::Go(how) => self.go(how),
             Question::Pause => self.stop_threads(),
             Question::Stop => self.stop(),
+            Question::Leave => self.leave(),
             Question::Breakpoint { address, is_on } => {
                 if is_on {
                     self.breakpoints.entry(address).or_default();
@@ -388,6 +402,10 @@ impl Work {
     /// Stops all threads where they are. One of them may have reached a place to stop already:
     /// then it is that one that counts.
     fn stop_threads(&mut self) {
+        self.stop_threads_for(Why::Asked);
+    }
+
+    fn stop_threads_for(&mut self, why: Why) {
         if self.held.is_some() || !self.is_ready {
             return;
         }
@@ -416,7 +434,49 @@ impl Work {
             self.thread = self.target.threads.keys().next().copied().unwrap_or(0);
         }
         self.goals.clear();
-        self.show_pause(Why::Asked);
+        self.show_pause(why);
+    }
+
+    /// Takes everything back that the debugger has changed, and lets the program go on alone.
+    fn leave(&mut self) {
+        if !self.is_joined {
+            self.stop();
+            return;
+        }
+        self.is_leaving = true;
+        self.goals.clear();
+        self.keeps.clear();
+        self.breakpoints.clear();
+        self.watches = [None; MOST_WATCHED];
+        // Twice, for threads that were just beginning.
+        for _ in 0..2 {
+            self.target.hold_others(None, true);
+            self.give_up_step();
+            let places: Vec<u64> = self.target.patches.keys().copied().collect();
+            for place in places {
+                self.target.unpatch(place);
+            }
+            self.tell_watches();
+            self.target.hold_others(None, false);
+            match self.held.take() {
+                Some(Held::Event { id, is_handled }) => go_on(id, is_handled),
+                Some(Held::Threads) => self.target.hold_others(None, false),
+                None => {}
+            }
+            // A thread can be about to report something that the debugger has caused. Alone, the
+            // program would end at it. So it runs for a moment while the debugger still listens.
+            let end = Instant::now() + YOUNG;
+            while self.ended.is_none() && Instant::now() < end {
+                if let Some(event) = next_event(WAIT) {
+                    self.handle(&event);
+                }
+            }
+        }
+        if self.ended.is_none() {
+            process::leave(self.started.id);
+            self.is_left = true;
+            self.publish(Some(State::Left));
+        }
     }
 
     /// Ends the program. Windows reports it like any other end.
@@ -670,7 +730,9 @@ impl Work {
                     false => self.pause(id, true, Why::Step),
                 }
             }
-            STEP_64 | STEP_32 if self.given_up.remove(&thread) => go_on(id, true),
+            STEP_64 | STEP_32 if self.given_up.remove(&thread) || self.is_leaving => {
+                go_on(id, true)
+            }
             STEP_64 | STEP_32 if self.has_watched && self.target.used_watches(thread) != 0 => {
                 go_on(id, true)
             }
@@ -680,7 +742,16 @@ impl Work {
                 }
                 // Windows itself stops each program once when it is loaded, and the 32-bit half of
                 // Windows once more.
-                if !self.is_ready {
+                if !self.is_ready && self.is_joined {
+                    // A thread of Windows has called the debugger. Everything stops, so that the
+                    // threads of the program can be seen.
+                    self.is_ready = true;
+                    if self.is_hidden {
+                        self.target.hide(self.block);
+                    }
+                    go_on(id, true);
+                    self.stop_threads_for(Why::Joined);
+                } else if !self.is_ready {
                     self.prepare();
                     go_on(id, true);
                 } else if code == BREAK_32 && self.stops_again {
@@ -818,6 +889,10 @@ impl Work {
     }
 
     fn pause(&mut self, id: (u32, u32), is_handled: bool, why: Why) {
+        if self.is_leaving {
+            go_on(id, is_handled);
+            return;
+        }
         self.give_up_step();
         self.held = Some(Held::Event { id, is_handled });
         self.thread = id.1;
