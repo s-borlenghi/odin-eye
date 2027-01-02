@@ -333,7 +333,7 @@ pub fn set_breakpoint(
         None if is_function_name(place) => Breakpoint::Function(place.to_string()),
         None => {
             return Err(
-                "Write an address of the program or the name of a Windows function, for example CreateFileW."
+                "Write an address of the program or the name of a function of the system, for example CreateFileW."
                     .to_string(),
             );
         }

@@ -62,7 +62,7 @@ export const LESSONS: Lesson[] = [
         ['Home', 'Open a file, or one of your recent files.'],
         ['Overview', 'What the file is, and what is unusual about it. Start here.'],
         ['Texts', 'Messages, file names and web addresses in the file.'],
-        ['Imports', 'The functions that the program uses from Windows and other libraries.'],
+        ['Imports', 'The functions that the program uses from the system and other libraries.'],
         ['Exports', 'The functions that it offers to other programs. The menu only has it if there are some, mostly in .dll files.'],
         ['Code', 'All functions. Choose one to see what it does, as a list, a graph or Rust.'],
         ['Emulator', 'Calculates a function with real values, step by step.'],
@@ -93,7 +93,7 @@ export const LESSONS: Lesson[] = [
     title: 'The first look',
     goal: 'Get an impression of a file in one minute.',
     parts: [
-      { kind: 'text', text: 'The Overview answers the first questions: What kind of file is it? What is unusual? A Windows program is divided into sections, and each one has a purpose:' },
+      { kind: 'text', text: 'The Overview answers the first questions: What kind of file is it? What is unusual? A program is divided into sections, and each one has a purpose:' },
       { kind: 'table', rows: [
         ['.text', 'The machine code. It may be read and run, but not changed.'],
         ['.rdata', 'Fixed data, such as texts and the lists of imports and exports.'],
@@ -116,7 +116,7 @@ export const LESSONS: Lesson[] = [
     title: 'What the signs mean',
     goal: 'Judge a sign without fear, and know what to do next.',
     parts: [
-      { kind: 'text', text: 'The overview lists signs: things in the file that can matter. Most of them come from the imports, because a program needs certain Windows functions for certain things. A sign says what the program could do, not what it does, and never that it is harmful.' },
+      { kind: 'text', text: 'The overview lists signs: things in the file that can matter. Most of them come from the imports, because a program needs certain functions of the system for certain things. A sign says what the program could do, not what it does, and never that it is harmful.' },
       { kind: 'image', name: 'signs', size: [1164, 470], alt: 'The signs of notepad', points: [
         'How much attention it needs.',
         'What the program could do, and why that matters.',
@@ -172,7 +172,7 @@ export const LESSONS: Lesson[] = [
       { kind: 'text', text: 'Never start to read at the top. Start with something that you understand, and go from there to the code that uses it.' },
       { kind: 'list', items: [
         'Texts are error messages, file names, web addresses. A message like "Wrong password" leads you directly to the function that checks the password.',
-        'Imports are functions that the program asks Windows for. A program can do hardly anything without them: to write a file it needs WriteFile, to use the internet it needs functions from ws2_32.dll or winhttp.dll.',
+        'Imports are functions that the program asks the system for. A program can do hardly anything without them. To write a file it needs WriteFile on Windows, and write or fwrite on Linux. To use the internet it needs functions from ws2_32.dll or winhttp.dll on Windows, and socket and connect on Linux.',
       ] },
       { kind: 'text', text: 'Choose a text or an import. At the right you see "Used by": every place in the code that refers to it. Press one of them, and you stand in the function that you looked for.' },
       { kind: 'image', name: 'imports', size: [1164, 430], alt: 'The list of imports, filtered', points: [
@@ -219,7 +219,7 @@ export const LESSONS: Lesson[] = [
     title: 'Functions and their arguments',
     goal: 'See what a function gets and what it gives back.',
     parts: [
-      { kind: 'text', text: 'All 64-bit programs for Windows follow the same rules when they call a function:' },
+      { kind: 'text', text: 'When a program calls a function, it follows the rules of its system. In 64-bit programs for Windows they are:' },
       { kind: 'table', rows: [
         ['rcx, rdx, r8, r9', 'The first four arguments, in this order.'],
         ['the stack', 'All further arguments.'],
@@ -230,7 +230,7 @@ export const LESSONS: Lesson[] = [
       { kind: 'text', text: 'Programs for ARM processors have other names for all this. The registers are x0 to x30, and w0 is the lower half of x0. The first eight arguments are in x0 to x7, and the result is in x0. ldr reads from memory, str writes to it, bl calls a function and ret goes back. The Rust view looks nearly the same for all processors.' },
       { kind: 'text', text: 'In 32-bit programs, all arguments are usually on the stack, and "push" puts them there. The last one goes first.' },
       { kind: 'text', text: 'The stack is memory for the variables of a function. rsp shows where it ends. That is why a function starts with "sub rsp, …": it makes space.' },
-      { kind: 'text', text: 'If a call goes to a Windows function, look for its name on learn.microsoft.com. There you find what each argument means. This is the best source that you have, because it is correct.' },
+      { kind: 'text', text: 'If a call goes to a function of the system, look for its name: on learn.microsoft.com for Windows, on man7.org for Linux. There you find what each argument means. This is the best source that you have, because it is correct.' },
       { kind: 'code', text: 'mov  r9d, 4\nxor  r8d, r8d\ncall RegSetValueExW' },
       { kind: 'question', question: 'These lines set the third and fourth argument of RegSetValueExW. Look the function up: what does the 4 mean?', answer: 'The fourth argument is the type of the value. 4 is REG_DWORD, a number with 4 bytes. So the program stores a number in the registry.' },
     ],
@@ -272,7 +272,7 @@ export const LESSONS: Lesson[] = [
       { kind: 'text', text: 'Press a line, or move with the arrow keys. At the right, "This line" says what it does and what its words mean.' },
       { kind: 'text', text: 'Press a variable to see it everywhere in the function. Press v to give it a name that you understand.' },
       { kind: 'table', rows: [
-        ['file, path …', 'Variables whose name comes from a Windows function that uses them.'],
+        ['file, path …', 'Variables whose name comes from a known function that uses them.'],
         ['rax, rax_2 …', 'Variables without a better name. They are called like the register where they are. rax_2 is another value that is in rax later.'],
         ['local_20', 'A variable on the stack. arg_ is an argument that was given on the stack.'],
         ['fn name(rcx: &mut A) -> u32', 'The function gets the address of a structure and gives back a number of 4 bytes. If there is no ->, it gives back nothing, or it is not known what.'],
@@ -350,7 +350,7 @@ export const LESSONS: Lesson[] = [
         'Went too far? F6 takes a step back.',
       ] },
       { kind: 'table', rows: [
-        ['Asks you', 'The program calls Windows. You say what the result is, for example 0 for a mistake, and see what the program does then.'],
+        ['Asks you', 'The program calls the system. You say what the result is, for example 0 for a mistake, and see what the program does then.'],
         ['Stops in red', 'The real program would crash here. The text says why, for example because memory is used that was given back.'],
       ] },
       { kind: 'warning', text: 'A function that you start in the middle of a program does not know what happened before it. If it crashes at once, it probably only misses an argument or a value that another function sets.' },
@@ -398,7 +398,7 @@ export const LESSONS: Lesson[] = [
       ] },
       { kind: 'text', text: 'When it stops at a call, the box above the code shows the function and its arguments. Press F8, and rax holds the result.' },
       { kind: 'list', items: [
-        'You do not know the place? Write the name of a Windows function into the field for breakpoints, for example CreateFileW. The program stops at each call, and the list of calls shows which of its functions wanted it.',
+        'You do not know the place? Write the name of a function of the system into the field for breakpoints, for example CreateFileW. The program stops at each call, and the list of calls shows which of its functions wanted it.',
         'Press a register to change its value. So you can try what the program does in the other case.',
         'It stops at errors by itself, and says what happened.',
       ] },

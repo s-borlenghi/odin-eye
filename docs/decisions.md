@@ -5,6 +5,7 @@ Newest first. `/design` adds a line after each decision.
 ## Decided
 | Date | Decision | Reason |
 |---|---|---|
+| 2027-01-02 | The debugger may search the memory of a program, hold values and join a program that already runs. It asks first, and it does not hide from protections of games | The engineer wants one tool for what Ghidra, x64dbg and Cheat Engine do. This changes the refusal of 2026-12-31 |
 | 2027-01-02 | The Rust view shows structures and lists (`rcx.field_10`, `rcx[rdx]`), only from what one function does with an address, and only without signs against it | A field is easier to read than a calculation. Looking only at one function keeps it fast, and a wrong guess still names the right address |
 | 2027-01-02 | Numbers in structures have no sign (`u32`), and `as i32` stands where a sign counts | The instructions say it for each use, not for the field |
 | 2027-01-02 | The type of a result is left out if it only comes from another call, or could be a decimal number | No type is better than a wrong one |
@@ -73,6 +74,5 @@ Newest first. `/design` adds a line after each decision.
 |---|---|---|
 | 2027-01-01 | A sandbox of our own that runs programs | One mistake in it, and malware reaches the computer. An emulator is safer. A button for Windows Sandbox can be decided later |
 | 2027-01-01 | Log in with a Claude plan (Free, Pro, Max) inside the app | Anthropic does not allow it in apps of other developers: <https://code.claude.com/docs/en/legal-and-compliance> |
-| 2026-12-31 | Attach to running programs and change their memory | The malware would have to run. Since 2027-01-02 the debugger can start a program and change its memory, but not join a running one |
 | 2026-12-31 | Wrap Ghidra, use its code or attach to it | odin-eye stands on its own |
 | 2026-12-31 | Say that it is better than Ghidra or x64dbg | It is not. It is faster to start and simpler, and does less |

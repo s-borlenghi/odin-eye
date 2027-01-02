@@ -3,7 +3,7 @@
 At most one page. `/check` keeps it up to date.
 
 ## Now
-Goal: a complete tool. A Rust view that reads like written code came in 2.1.0, a debugger that the user has to choose in 3.0.0, an easier tutorial and a calmer window in 3.1.0, a right-click menu, wider panels and a list of all keys in 3.2.0, and structures, lists and types in the Rust view in 3.3.0.
+Goal: a complete tool. A Rust view that reads like written code came in 2.1.0, a debugger that the user has to choose in 3.0.0, an easier tutorial and a calmer window in 3.1.0, a right-click menu, wider panels and a list of all keys in 3.2.0, and structures, lists and types in the Rust view in 3.3.0. Since then the texts speak of "the system" where they do not mean only Windows. The next goal is depth: what people use Ghidra, x64dbg and Cheat Engine for.
 
 | Step | Who | State |
 |---|---|---|
@@ -31,9 +31,16 @@ Each step ends with tests, a hunt for bugs, a merge and a version on GitHub.
 | 12 | Rust view: functions in one piece, results where they are decided, fewer labels, divisions, no copies | done |
 | 13 | Debugger for Windows: breakpoints, steps, registers, memory, calls, threads. Only after a question | done |
 | 14 | Rust view: types, such as structures and lists | done |
-| 15 | Debugger for Linux | open |
+| 15 | Debugger for Linux | open, after step 21 |
 | 16 | Easier tutorial, a calmer window with a menu that can be folded, and an installer that updates | done |
 | 17 | Window: right-click menu, panels that can be made wider, a list of all keys, only the texts that code uses | done |
+| 18 | Texts that are not only about Windows | done |
+| 19 | Debugger: search the memory of the program for a value, and search again for what changed, grew or stayed. Change a value, or hold it | next |
+| 20 | Debugger: stop when a place in memory is read or written, and breakpoints with a condition | open |
+| 21 | Debugger: join a program that already runs, after a question | open |
+| 22 | Rust view: rename structures and fields, and know them again in other functions | open |
+| 23 | Programs for the Mac (Mach-O) | open |
+| 24 | Scripts, so that others can add to the tool | open |
 
 ## Checked
 On this computer with Windows, in eight languages and a small window. Older numbers are in the history of this file.
@@ -53,12 +60,11 @@ On this computer with Windows, in eight languages and a small window. Older numb
 - **Not tried:** the app on a real Mac or Linux desktop, the dialogs that choose a file, the descriptions of instructions for several numbers against a processor.
 
 ## Ideas, not decided
-- Debugger: join a program that runs already, stop when a place in memory changes, conditions for breakpoints, debug a library alone.
+- Debugger: debug a library alone.
 - Emulator for ARM code.
 - Compare two saved memory snapshots (`.dmp`): what changed?
 - Recognise functions of other compilers (MinGW, Rust, Go) and older libraries of Microsoft.
 - Prove who signed, not only whether the signature belongs to the file.
-- Programs for the Mac (Mach-O).
 - Linux: names of functions in Go programs, and the system calls of programs without libraries.
 
 ## Known problems

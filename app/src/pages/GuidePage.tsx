@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { Card } from '../components/shared/Card.tsx';
 import { EXAMPLE, GROUPS, LESSONS, type Part, type Try, WORDS } from '../guide/lessons.ts';
 import { type Progress, readProgress, storeProgress } from '../guide/progress.ts';
+import { PRACTICE } from '../guide/practice.ts';
 import { t } from '../languages/index.ts';
 import { systemOf } from '../lib/system.ts';
 import { useWorkspace } from '../state/workspace.ts';
@@ -12,7 +13,7 @@ const isWindows = systemOf(navigator.userAgent) === 'windows';
 let last: { lesson: string; top: number } | undefined;
 
 export function GuidePage() {
-  const { overview, busy, openPath, chooseFile } = useWorkspace();
+  const { overview, busy, openPath, chooseFile, openPractice } = useWorkspace();
   const [progress, setProgress] = useState(() => readProgress(LESSONS[0]!.id));
   const top = useRef<HTMLDivElement>(null);
   const change = (part: Partial<Progress>) => {
@@ -53,6 +54,9 @@ export function GuidePage() {
           <span className="muted">{overview ? t('Open file: {name}', { name: overview.name }) : t('No file is open yet.')}</span>
           {isWindows && overview?.path.toLowerCase() !== EXAMPLE.toLowerCase() && (
             <button disabled={!!busy} onClick={() => void openPath(EXAMPLE, 'guide')}>{t('Open notepad for the lessons')}</button>
+          )}
+          {!isWindows && overview?.path !== PRACTICE && (
+            <button disabled={!!busy} onClick={() => void openPractice()}>{t('Open the practice program')}</button>
           )}
           {!isWindows && overview?.name.toLowerCase() !== 'notepad.exe' && (
             <button disabled={!!busy} title={t('Copy it from a Windows computer: {path}', { path: EXAMPLE })}

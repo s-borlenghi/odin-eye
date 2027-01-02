@@ -93,7 +93,7 @@ export const FIXED_MESSAGES = [
   'This is a program for Linux. Only programs for Windows can be debugged.', 'The debugger only knows the processors of Intel and AMD.',
   'A library does not run alone. Open the program that uses it.', 'The program of the tutorial is only inside of the app and cannot be run.',
   'The program is not running.', 'Values can only be changed while the program is paused.', 'This is no number, for example 5 or 0x1f.',
-  'Write an address of the program or the name of a Windows function, for example CreateFileW.', 'There is no code at this address.',
+  'Write an address of the program or the name of a function of the system, for example CreateFileW.', 'There is no code at this address.',
   'No library that is loaded now has this function.', 'No breakpoint can be set here.', 'Write bytes like this: 90 90 c3', 'This memory cannot be changed.',
   'a name in the file does not end', 'there is nothing to search for', 'this is not a number of that size',
 ];

@@ -18,7 +18,7 @@ export function WelcomePage() {
       {recent.length === 0 && <PracticeCard />}
       <Card title={t('Open a program')}>
         <p className="muted">
-          {t('Choose a program for Windows (.exe, .dll, .sys) or Linux, or drop it here. It is only read: nothing in it is run, and it does not leave this computer.')}
+          {t('Choose a program or a library, or drop it here. It can be made for Windows or Linux. It is only read: nothing in it is run, and it does not leave this computer.')}
         </p>
         <button className="main big" disabled={!!busy} onClick={() => void chooseFile()}>{t('Choose a file')}</button>
       </Card>

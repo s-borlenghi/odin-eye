@@ -86,7 +86,7 @@ export type Workspace = {
 
 /** All of them have the same format inside. Any other ending can be opened with "All files". */
 const PROGRAMS = [
-  'exe', 'dll', 'sys', 'scr', 'cpl', 'ocx', 'drv', 'efi', 'mui', 'ax', 'acm', 'tsp', 'xll', 'node', 'pyd', 'winmd',
+  'exe', 'dll', 'sys', 'scr', 'cpl', 'ocx', 'drv', 'efi', 'mui', 'ax', 'acm', 'tsp', 'xll', 'node', 'pyd', 'winmd', 'so', 'elf',
 ];
 
 const NOTES = { name: 'JSON', extensions: ['json'] };
@@ -312,6 +312,6 @@ const pickProgram = (title: string) => open({
   filters: [
     // Programs for Linux mostly have no ending.
     { name: t('All files'), extensions: ['*'] },
-    { name: t('Windows programs'), extensions: PROGRAMS },
+    { name: t('Programs and libraries'), extensions: PROGRAMS },
   ],
 });

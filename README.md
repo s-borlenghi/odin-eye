@@ -63,7 +63,7 @@ To check your download first, compare its SHA-256 fingerprint with `SHA256SUMS.t
 - **Debugger (on Windows, for Windows programs):** runs a program for real, 64-bit or 32-bit, and stops it where you want: at a line, at a Windows function such as `CreateFileW`, or at an error. It shows registers, the stack, memory, the list of calls and the arguments of the next one, and you can change values. It asks you before it runs anything.
 - **Known functions:** recognises functions of Microsoft's C and C++ libraries inside a program and can hide them, so that the code of the author is left.
 - **Two versions:** shows which functions an update changed, added or removed, line by line, and brings your names and comments to the new version.
-- **Help beside the code:** choose a line of Rust to read in simple words what it does, and what the Windows function in it is for.
+- **Help beside the code:** choose a line of Rust to read in simple words what it does, and what the system function in it is for.
 - **The main function:** finds where the code of the author starts, behind what the compiler added.
 - **Find your way:** see who uses each function, text and import, follow calls, and go back.
 - **Signs:** unusual things that are worth a closer look, each with an explanation.
