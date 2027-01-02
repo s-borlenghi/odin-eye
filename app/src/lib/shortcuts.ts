@@ -6,6 +6,8 @@ export const SHORTCUTS: { title: string; rows: { keys: string; title: string }[]
     { keys: 'Ctrl+G', title: 'Go to a name or address' },
     { keys: 'Ctrl+F', title: 'Filter the list' },
     { keys: 'Alt+← →', title: 'The place before, and back again' },
+    { keys: 'Ctrl++ −', title: 'Larger or smaller text' },
+    { keys: 'Ctrl+0', title: 'Normal text size' },
     { keys: 'F1', title: 'This list' },
   ] },
   { title: 'Code', rows: [
@@ -15,7 +17,7 @@ export const SHORTCUTS: { title: string; rows: { keys: string; title: string }[]
     { keys: 'Space', title: 'List, graph or Rust' },
     { keys: 'N', title: 'Name the function' },
     { keys: ';', title: 'Write a comment' },
-    { keys: 'V', title: 'Name a variable (Rust)' },
+    { keys: 'V', title: 'Name a variable, structure or field (Rust)' },
     { keys: 'Ctrl+C', title: 'Copy the chosen lines' },
     { keys: 'Esc', title: 'Choose only one line again' },
   ] },

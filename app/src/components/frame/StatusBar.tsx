@@ -25,7 +25,7 @@ export function StatusBar() {
     <footer>
       <p role="status">{busy || message || (overview ? '' : t('No file is open.'))}</p>
       {busy ? <div className="bar"><div /></div> : overview && <>
-        {HELP[view.page] && <span>{t(HELP[view.page]!)}</span>}
+        {HELP[view.page] && <span className="keys" title={t(HELP[view.page]!)}>{t(HELP[view.page]!)}</span>}
         <span className="tag">{overview.machine}</span>
       </>}
       <button className="link" onClick={() => setIsHelping(true)}>{t('All keys')} (F1)</button>

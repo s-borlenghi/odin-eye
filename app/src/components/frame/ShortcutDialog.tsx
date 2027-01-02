@@ -7,7 +7,7 @@ export function ShortcutDialog({ onClose }: { onClose(): void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { dialog.current?.showModal(); }, []);
   return (
-    <dialog ref={dialog} className="wide shortcuts" onClose={onClose}>
+    <dialog ref={dialog} aria-label={t('Keys and mouse')} className="wide shortcuts" onClose={onClose}>
       <form method="dialog">
         <h2>{t('Keys and mouse')}</h2>
         <div>

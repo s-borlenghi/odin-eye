@@ -19,7 +19,7 @@ export function ProcessDialog({ running, onChoose, onClose }: Props) {
     onChoose(process);
   };
   return (
-    <dialog ref={dialog} onClose={onClose}>
+    <dialog ref={dialog} aria-label={t('Running programs')} onClose={onClose}>
       <form onSubmit={(event) => { event.preventDefault(); choose(shown[0]); }}>
         <h2>{t('Running programs')}</h2>
         <p className="muted">{t('Odin Eye opens the file of the program. On the page Debugger you can then join the program itself.')}</p>

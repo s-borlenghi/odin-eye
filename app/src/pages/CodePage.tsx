@@ -252,7 +252,7 @@ export function CodePage() {
           tryOut(address),
         ])} />
       <Splitter panel="functions" side="left" />
-      <div className="code-area" data-start={code?.start} ref={area} tabIndex={0} onKeyDown={onKey} onContextMenu={onMenu}>
+      <div className="code-area" role="group" aria-label={code?.name ?? t('Code')} data-start={code?.start} ref={area} tabIndex={0} onKeyDown={onKey} onContextMenu={onMenu}>
         <div className="code-head">
           <h2>{code?.name ?? t('Code')}</h2>
           {codeStyle === 'list' && <button className="link" aria-pressed={hasBytes} title={t('The bytes of each instruction')}

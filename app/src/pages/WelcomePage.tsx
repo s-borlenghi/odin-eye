@@ -29,7 +29,7 @@ export function WelcomePage() {
         </p>
         <div className="buttons">
           <button className="main big" disabled={!!busy} onClick={() => void chooseFile()}>{t('Choose a file')}</button>
-          {running.length > 0 && <button disabled={!!busy} onClick={() => setIsChoosing(true)}>{t('Choose a running program')}</button>}
+          {running.length > 0 && <button className="big" disabled={!!busy} onClick={() => setIsChoosing(true)}>{t('Choose a running program')}</button>}
         </div>
       </Card>
       {recent.length > 0 && (

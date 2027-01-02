@@ -6,6 +6,9 @@ export function isShortcut(event: Pick<KeyboardEvent, 'ctrlKey' | 'metaKey' | 'a
   return (event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === letter;
 }
 
+/** The one that this computer has. */
+export const SYSTEM = systemOf(navigator.userAgent);
+
 /** Puts a text into the clipboard. */
 export async function copyText(text: string): Promise<void> {
   // Not every web view has the clipboard, or allows it. The old way selects the text and copies that.

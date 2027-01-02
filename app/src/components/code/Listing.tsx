@@ -15,12 +15,14 @@ type Props = { code: FunctionView; selected: number; range: Range; /** The line 
 export function Listing({ code, selected, range, now, marks, onMark, onSelect, onFollow }: Props) {
   const { full, view, hasBytes } = useWorkspace();
   const firsts = useMemo(() => new Set(code.blocks.map((block) => block.first)), [code]);
-  return (
+  const chosen = code.lines[selected];
+  return <>
+    <p className="unseen" aria-live="polite">{chosen && [full(chosen.address), ...chosen.parts.map(([, text]) => text), ' ', chosen.note, chosen.comment].join('')}</p>
     <LongList label="Code" count={code.lines.length} rowHeight={22} target={selected} again={view} resetKey={code.start}
       row={(place) => {
         const line = code.lines[place]!;
         return (
-          <div key={place} className={lineClass(place, selected, range) + (firsts.has(place) && place > 0 ? ' first' : '') + (place === now ? ' now' : '')} role="listitem" data-place={place} data-line={line.address} data-target={line.target ?? undefined}
+          <div key={place} className={lineClass(place, selected, range) + (firsts.has(place) && place > 0 ? ' first' : '') + (place === now ? ' now' : '')} role="listitem" aria-current={place === selected || undefined} data-place={place} data-line={line.address} data-target={line.target ?? undefined}
             onMouseDown={keepText} onClick={(event) => onSelect(place, event.shiftKey)}
             onDoubleClick={() => line.target !== null && onFollow(line.target)}>
             {marks && <button className={marks.has(line.address) ? 'mark on' : 'mark'} tabIndex={-1} aria-pressed={marks.has(line.address)}
@@ -31,5 +33,5 @@ export function Listing({ code, selected, range, now, marks, onMark, onSelect, o
           </div>
         );
       }} />
-  );
+  </>;
 }

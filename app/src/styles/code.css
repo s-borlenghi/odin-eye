@@ -3,10 +3,10 @@
 .code-page { flex: 1; min-height: 0; display: flex; gap: var(--gap); }
 .functions { flex: 0 0 min(var(--panel-functions, 294px), 38vw); padding: 10px 6px 6px; background: var(--card); border: 1px solid var(--line); border-radius: var(--round-card); }
 .functions .filter { margin: 0 4px 4px; }
-.functions .from-library { color: #a78bbb; }
+.functions .from-library { color: var(--quiet-text); }
 .own { display: flex; align-items: center; gap: 8px; margin: 2px 8px 4px; color: var(--soft-text); font-size: .84rem; }
 .own input { width: 15px; height: 15px; margin: 0; accent-color: var(--magenta); }
-.functions .row { grid-template-columns: minmax(0, 1fr) 76px 50px; gap: 8px; font-size: 12.5px; }
+.functions .row { grid-template-columns: minmax(0, 1fr) 76px 50px; gap: 8px; font-size: 13px; }
 .functions .row > :first-child { font-family: var(--mono); }
 .functions .row.head > :first-child { font-family: var(--heading); }
 .functions .row > :not(:first-child) { color: var(--soft-text); text-align: right; justify-content: flex-end; font-variant-numeric: tabular-nums; }
@@ -23,14 +23,14 @@
 .switcher button { height: 26px; border: 0; background: none; }
 .switcher button[aria-pressed="true"] { background: var(--raised); }
 
-.line { display: flex; align-items: center; gap: 14px; height: 22px; padding: 0 14px; font: 12.5px var(--mono); white-space: pre; user-select: text; }
+.line { display: flex; align-items: center; gap: 14px; height: 22px; padding: 0 14px; font: 13px var(--mono); white-space: pre; user-select: text; }
 .line:hover { background: #ffffff0a; }
 .line.selected { background: #7b208f59; }
 .line.chosen { background: #7b208f33; }
 .line.first { box-shadow: 0 -1px #4a247099; }
-.line .address, .line .position { flex: none; color: #a78bbb; }
+.line .address, .line .position { flex: none; color: var(--quiet-text); }
 .line .address { min-width: 66px; }
-.line .bytes { flex: 0 0 150px; overflow: hidden; text-overflow: ellipsis; color: #80639a; }
+.line .bytes { flex: 0 0 150px; overflow: hidden; text-overflow: ellipsis; color: var(--quiet-text); }
 .mnemonic { color: var(--orange); }
 .register, .variable { color: #9fd3ff; }
 .structure { color: #7fe0c3; }
@@ -39,7 +39,7 @@
 :is(.variable, .structure, .field).same { border-radius: 3px; background: #6a4b0a; color: #ffe9b0; }
 .number { color: #d7a8ff; }
 .name { color: var(--yellow); }
-.keyword { color: #a78bbb; }
+.keyword { color: var(--quiet-text); }
 .hint {
   flex: 0 1 auto; min-width: 0; display: block; height: 18px; padding: 0 6px; border: 0; border-radius: 5px; background: #ffb45826;
   color: var(--yellow); font: 12px/18px var(--mono); letter-spacing: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -55,20 +55,20 @@
 .graph > div { min-width: 100%; }
 .canvas { position: relative; transform-origin: 0 0; }
 .canvas svg { position: absolute; inset: 0; }
-.way { fill: none; stroke: #a78bbb; stroke-width: 1.6; }
+.way { fill: none; stroke: var(--quiet-text); stroke-width: 1.6; }
 .way.yes { stroke: var(--good); }
 .way.no { stroke: var(--bad); }
 .way.back { stroke-dasharray: 6 4; }
-marker path { fill: #a78bbb; }
+marker path { fill: var(--quiet-text); }
 marker.yes path { fill: var(--good); }
 marker.no path { fill: var(--bad); }
 .block { position: absolute; padding-bottom: 6px; overflow: hidden; background: var(--card); border: 1px solid var(--line); border-radius: var(--round); cursor: default; }
-.block header { height: 20px; padding: 0 12px; color: #a78bbb; background: var(--raised); font: 11px/20px var(--mono); }
+.block header { height: 20px; padding: 0 12px; color: var(--quiet-text); background: var(--raised); font: 12px/20px var(--mono); }
 .block .line { height: 20px; padding: 0 12px; gap: 8px; }
 
 .byte-row { display: flex; gap: 8px; }
 .byte-row > :nth-child(8) { margin-right: 10px; }
-.byte-row .zero { color: #6b4d85; }
+.byte-row .zero { color: #967bb0; }
 .byte-row .here { color: #2a0b3a; background: var(--yellow); border-radius: 3px; }
 .letters { color: var(--good); }
 
@@ -89,14 +89,14 @@ marker.no path { fill: var(--bad); }
 .emulator form { display: grid; gap: 8px; }
 .emulator label { display: grid; grid-template-columns: 96px 1fr; align-items: center; gap: 8px; color: var(--soft-text); }
 .emulator input { font-family: var(--mono); }
-.emulator pre { margin: 0; overflow-x: auto; font: 11.5px/1.5 var(--mono); user-select: text; }
+.emulator pre { margin: 0; overflow-x: auto; font: 12.5px/1.5 var(--mono); user-select: text; }
 .line.now { background: #ffb45833; box-shadow: inset 3px 0 var(--yellow); }
 .state { display: grid; gap: 8px; max-height: 50%; overflow-y: auto; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--card); }
 .state.crash { background: #3d0f2c; }
 .state.end, .state.exit { background: #12331f; }
 .state code { color: var(--yellow); font-family: var(--mono); overflow-wrap: anywhere; }
 .state form { grid-template-columns: 180px auto; justify-content: start; }
-.values { display: block; font: 12px/1.6 var(--mono); }
+.values { display: block; font: 12.5px/1.6 var(--mono); }
 .values > div { display: grid; grid-template-columns: 48px minmax(0, auto) minmax(0, 1fr); gap: 10px; }
 .values dt, .values dd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .values .meaning { color: var(--good); }
@@ -112,13 +112,16 @@ marker.no path { fill: var(--bad); }
 /* The debugger looks like the emulator, with a place for breakpoints beside each line. */
 .mark { flex: 0 0 12px; width: 12px; height: 12px; margin: 0 -6px 0 -6px; padding: 0; border: 1px solid transparent; border-radius: 50%; background: none; }
 .line:hover .mark { border-color: var(--bad); }
+.mark { position: relative; }
+/* Easier to press than it looks. */
+.mark::after { content: ''; position: absolute; inset: -6px -7px; }
 .mark.on { background: var(--bad); }
 .outside { flex: 1; min-height: 0; overflow: auto; padding: 6px 0; }
 .outside .address { min-width: 130px; }
 .debugger .check { grid-template-columns: auto 1fr; }
 .debugger .values dd button { height: auto; padding: 0; border: 0; background: none; color: inherit; font: inherit; }
 .debugger .values dd button:hover { text-decoration: underline; }
-.places li { display: flex; align-items: center; gap: 8px; padding: 0 6px; font: 12px/1.7 var(--mono); }
+.places li { display: flex; align-items: center; gap: 8px; padding: 0 6px; font: 12.5px/1.7 var(--mono); }
 .places li > :first-child { flex: 1; min-width: 0; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; user-select: text; }
 .places li .link { width: auto; height: auto; padding: 0; line-height: inherit; }
 .places li .link[aria-current="true"] { font-weight: 700; }
@@ -144,17 +147,33 @@ marker.no path { fill: var(--bad); }
 .compare .both { flex: 1; min-height: 0; display: flex; gap: var(--gap); }
 .compare .functions .row { grid-template-columns: minmax(0, 1fr) 50px; }
 .compare .only { flex: 1; }
-.compare .only .row { font-family: var(--mono); font-size: 12.5px; user-select: text; }
+.compare .only .row { font-family: var(--mono); font-size: 13px; user-select: text; }
 .compare .code-head button { height: 28px; padding: 0 10px; font-size: .86rem; }
 .row.added, .line.added { background: #79d9a024; }
 .row.removed, .line.removed { background: #ff7a9024; }
 .line.selected.added, .line.selected.removed { box-shadow: inset 3px 0 var(--yellow); }
 .line .sign { flex: none; width: 10px; color: var(--soft-text); }
-.line.fold { width: 100%; justify-content: flex-start; padding-left: 38px; border: 0; border-radius: 0; background: #ffffff08; color: #a78bbb; font-weight: 400; }
+.line.fold { width: 100%; justify-content: flex-start; padding-left: 38px; border: 0; border-radius: 0; background: #ffffff08; color: var(--quiet-text); font-weight: 400; }
 @media (max-width: 1000px) {
   .compare { overflow-y: auto; }
   .compare .both { flex: none; flex-direction: column; }
   .compare .both > * { flex: none; height: 320px; }
   .compare .code-head { flex-wrap: wrap; }
   .compare .code-head .buttons { flex-wrap: nowrap; }
+}
+
+/* With very large text the code has the whole width, and everything else stands below it. */
+@media (max-width: 800px) {
+  .code-page { display: flex; flex-direction: column; overflow-y: auto; }
+  .code-page > * { flex: none; }
+  .code-page > .code-area { order: -1; height: 92%; }
+  .code-page > .functions { height: 320px; }
+  .emulator { flex-direction: column; overflow-y: auto; }
+  .emulator > * { flex: none; }
+  .emulator > .code-area { height: 92%; }
+  .emulator .details { flex-basis: auto; }
+  .brand { width: auto; }
+  .brand span { display: none; }
+  .wide .row { grid-template-columns: 90px minmax(0, 1fr) 110px 50px; }
+  .hits .row { grid-template-columns: 76px 90px minmax(0, 1fr) minmax(0, 1fr); }
 }

@@ -1106,7 +1106,6 @@
   "Choose several lines": "複数の行を選ぶ",
   "Follow the line": "行をたどる",
   "List, graph or Rust": "リスト、グラフ、Rust",
-  "Name a variable (Rust)": "変数に名前を付ける（Rust）",
   "Copy the chosen lines": "選んだ行をコピー",
   "Choose only one line again": "1 行だけの選択に戻す",
   "Emulator and debugger": "エミュレーターとデバッガー",
@@ -1225,5 +1224,15 @@
   "Name of the field {name}": "フィールド {name} の名前",
   "Change the name {name}": "名前 {name} を変更",
   "This is not {name} here": "ここでは {name} ではない",
-  "The name counts in all functions that use the same structure. A name that another structure has already makes both the same. Leave it empty to remove it.": "この名前は、同じ構造体を使うすべての関数で有効です。別の構造体がすでに持つ名前を付けると、両方が同じ構造体になります。空にすると削除されます。"
+  "The name counts in all functions that use the same structure. A name that another structure has already makes both the same. Leave it empty to remove it.": "この名前は、同じ構造体を使うすべての関数で有効です。別の構造体がすでに持つ名前を付けると、両方が同じ構造体になります。空にすると削除されます。",
+  "Ctrl++ −": "Ctrl++ −",
+  "Ctrl+0": "Ctrl+0",
+  "Larger or smaller text": "文字を大きく・小さく",
+  "Normal text size": "標準の文字サイズ",
+  "Larger text": "文字を大きく",
+  "Smaller text": "文字を小さく",
+  "Text size: {size} %": "文字サイズ：{size} %",
+  "Name a variable, structure or field (Rust)": "変数・構造体・フィールドに名前を付ける（Rust）",
+  "only on Windows": "Windows のみ",
+  "The debugger does not work on this system yet. The emulator does.": "デバッガーはこのシステムではまだ使えません。エミュレーターは使えます。"
 }

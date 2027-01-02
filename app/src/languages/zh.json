@@ -1106,7 +1106,6 @@
   "Choose several lines": "选择多行",
   "Follow the line": "跟随此行",
   "List, graph or Rust": "列表、图或 Rust",
-  "Name a variable (Rust)": "命名变量（Rust）",
   "Copy the chosen lines": "复制所选行",
   "Choose only one line again": "重新只选一行",
   "Emulator and debugger": "模拟器和调试器",
@@ -1225,5 +1224,15 @@
   "Name of the field {name}": "字段 {name} 的名称",
   "Change the name {name}": "更改名称 {name}",
   "This is not {name} here": "这里不是 {name}",
-  "The name counts in all functions that use the same structure. A name that another structure has already makes both the same. Leave it empty to remove it.": "该名称在所有使用同一结构的函数中有效。如果另一个结构已有此名称，两者将视为同一个结构。留空即可删除。"
+  "The name counts in all functions that use the same structure. A name that another structure has already makes both the same. Leave it empty to remove it.": "该名称在所有使用同一结构的函数中有效。如果另一个结构已有此名称，两者将视为同一个结构。留空即可删除。",
+  "Ctrl++ −": "Ctrl++ −",
+  "Ctrl+0": "Ctrl+0",
+  "Larger or smaller text": "放大或缩小文字",
+  "Normal text size": "正常文字大小",
+  "Larger text": "放大文字",
+  "Smaller text": "缩小文字",
+  "Text size: {size} %": "文字大小：{size} %",
+  "Name a variable, structure or field (Rust)": "命名变量、结构或字段（Rust）",
+  "only on Windows": "仅 Windows",
+  "The debugger does not work on this system yet. The emulator does.": "调试器目前还不能在此系统上使用。模拟器可以。"
 }

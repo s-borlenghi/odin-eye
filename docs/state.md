@@ -41,6 +41,7 @@ Each step ends with tests, a hunt for bugs, a merge and a version on GitHub.
 | 22 | Rust view: rename structures and fields, and know them again in other functions | done |
 | 23 | Programs for the Mac (Mach-O) | open |
 | 24 | Scripts, so that others can add to the tool | open |
+| 25 | Easier to read: larger text, more contrast, buttons in line, and every page measured in all eight languages | done |
 
 ## Checked
 On this computer with Windows, in eight languages and a small window. Older numbers are in the history of this file.

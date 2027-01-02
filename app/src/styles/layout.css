@@ -9,6 +9,9 @@
 .titlebar .icon {
   width: 44px; height: 100%; padding: 0; border: 0; border-radius: 0; background: none;
 }
+.text-size { display: flex; height: 100%; }
+.titlebar .text-size .icon { width: 30px; align-items: center; font-size: .82rem; }
+.titlebar .text-size .icon + .icon { font-size: 1.2rem; }
 .titlebar .icon svg { fill: none; stroke: currentColor; overflow: visible; pointer-events: none; }
 .titlebar.mac .brand { padding-left: 82px; }
 .titlebar .icon:hover:not(:disabled) { background: var(--raised); }
@@ -49,9 +52,9 @@ aside {
 nav { padding: 0 12px; }
 aside nav { min-height: 0; overflow-y: auto; }
 aside nav > div { display: flex; flex-direction: column; gap: 2px; margin-bottom: 12px; }
-aside nav h3 { padding: 0 12px 2px; font-size: .78rem; font-weight: 600; }
+aside nav h3 { padding: 0 12px 2px; font-size: .84rem; font-weight: 600; }
 nav button, .foot button { height: 34px; padding: 0 12px; justify-content: flex-start; gap: 11px; border: 0; background: none; color: var(--soft-text); }
-nav button { font-size: 1.02rem; }
+nav button { font-size: 1rem; }
 aside button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 nav button small { flex: none; margin-left: auto; }
 nav .more .symbol { stroke-width: 3.5; }
@@ -81,4 +84,6 @@ footer {
   display: flex; align-items: center; gap: 12px; font-size: .85rem; color: var(--soft-text);
   background: var(--glass); border-top: 1px solid var(--line);
 }
-footer p { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+footer > * { flex: none; }
+footer .keys { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+footer p { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

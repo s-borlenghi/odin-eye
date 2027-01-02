@@ -5,6 +5,8 @@ Newest first. `/design` adds a line after each decision.
 ## Decided
 | Date | Decision | Reason |
 |---|---|---|
+| 2027-01-02 | The size of the text changes the whole window, from 80 % to 200 %, and below 800 points of width everything stands below the code | One setting works for every page, and nothing overlaps or is cut off when somebody needs large letters |
+| 2027-01-02 | On macOS and Linux the menu shows the debugger, but it cannot be chosen, and it says why | Who looks for it should learn that it is missing there, not think that the app is broken |
 | 2027-01-02 | The debugger joins only programs that come from the open file. The start page lists the running programs, but choosing one only opens its file | So the page always shows the right code, and one wrong click changes nothing. A second question comes before joining |
 | 2027-01-02 | The debugger may search the memory of a program, hold values and join a program that already runs. It asks first, and it does not hide from protections of games | The engineer wants one tool for what Ghidra, x64dbg and Cheat Engine do. This changes the refusal of 2026-12-31 |
 | 2027-01-02 | The name of a structure counts in the whole program, and the calls carry it to other functions. Two structures with the same name are one. In a single function the user can say that it is not this one | Ghidra asks for the type in each function. Following the calls saves that work, and a wrong guess can be taken back where it is wrong |

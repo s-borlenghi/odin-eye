@@ -6,6 +6,7 @@ import { back, forward, start, visit } from '../src/lib/history.ts';
 import { cleanGroups, keepInside, nextItem } from '../src/lib/menu.ts';
 import { allowedWidth, PANELS } from '../src/lib/panels.ts';
 import { canCalculate, canDebug } from '../src/lib/tools.ts';
+import { nextSize, sizeKey } from '../src/lib/textSize.ts';
 import { PRACTICE } from '../src/guide/practice.ts';
 import { isShortcut, systemOf } from '../src/lib/system.ts';
 
@@ -50,10 +51,22 @@ test('a panel never takes the whole window and never disappears', () => {
 
 test('only what fits the file can be tried out', () => {
   const file = { machine: 'x64', system: 'Windows', path: 'C:\\a.exe' } as const;
-  assert.ok(canCalculate(file) && canDebug(file));
-  assert.ok(canCalculate({ ...file, system: 'Linux' }) && !canDebug({ ...file, system: 'Linux' }));
-  assert.ok(!canCalculate({ ...file, machine: 'ARM64' }) && !canDebug({ ...file, machine: 'ARM64' }));
-  assert.ok(!canDebug({ ...file, path: PRACTICE }));
+  assert.ok(canCalculate(file) && canDebug(file, 'windows'));
+  // A program for Windows can be read everywhere, but the debugger only works there.
+  assert.ok(!canDebug(file, 'linux') && !canDebug(file, 'mac'));
+  assert.ok(canCalculate({ ...file, system: 'Linux' }) && !canDebug({ ...file, system: 'Linux' }, 'windows'));
+  assert.ok(!canCalculate({ ...file, machine: 'ARM64' }) && !canDebug({ ...file, machine: 'ARM64' }, 'windows'));
+  assert.ok(!canDebug({ ...file, path: PRACTICE }, 'windows'));
+});
+
+test('the text gets larger and smaller, and stays readable', () => {
+  const press = { ctrlKey: true, metaKey: false, altKey: false, key: '+' };
+  assert.equal(nextSize(100, sizeKey(press)!), 110);
+  assert.equal(nextSize(100, sizeKey({ ...press, key: '-' })!), 90);
+  assert.equal(nextSize(175, sizeKey({ ...press, key: '0' })!), 100);
+  assert.deepEqual([nextSize(200, 1), nextSize(80, -1)], [200, 80]);
+  assert.equal(sizeKey({ ...press, ctrlKey: false }), undefined);
+  assert.equal(sizeKey({ ...press, key: 'a' }), undefined);
 });
 
 test('history goes back and forward', () => {
