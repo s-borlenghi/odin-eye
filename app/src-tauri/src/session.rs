@@ -1,6 +1,6 @@
 //! The file that is open now.
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
@@ -30,7 +30,7 @@ pub struct Session {
     /// The running program, if the user debugs it. It ends when another file is opened.
     pub debugging: Option<Debugging>,
     /// They stay when the program is started again.
-    pub breakpoints: BTreeSet<Breakpoint>,
+    pub breakpoints: BTreeMap<Breakpoint, String>,
     /// An older version that it is compared with.
     pub older: Option<Older>,
     /// Library and function of each import, so that they have one number.
@@ -75,7 +75,7 @@ impl Session {
             notes,
             running: None,
             debugging: None,
-            breakpoints: BTreeSet::new(),
+            breakpoints: BTreeMap::new(),
             older: None,
             imports,
         };

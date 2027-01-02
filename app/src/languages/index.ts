@@ -98,6 +98,7 @@ export const FIXED_MESSAGES = [
   'Search for a value first.', 'Write the text to search for.', 'The text must be as long as the one before.', 'The text is too long.',
   'The new text must not be longer than the old one.', 'No more values can be held.', 'This number is too big for the chosen size.',
   'This is no decimal number, for example 99.5.',
+  'This is no condition, for example rcx == 5 or u32[rsp+8] > 100.', 'The processor can watch only four places at a time.', 'Nothing is there.',
   'a name in the file does not end', 'there is nothing to search for', 'this is not a number of that size',
 ];
 const PATTERNS = MESSAGES.map((text) => ({

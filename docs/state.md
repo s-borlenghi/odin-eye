@@ -3,7 +3,7 @@
 At most one page. `/check` keeps it up to date.
 
 ## Now
-Goal: a complete tool. A Rust view that reads like written code came in 2.1.0, a debugger that the user has to choose in 3.0.0, an easier tutorial and a calmer window in 3.1.0, a right-click menu, wider panels and a list of all keys in 3.2.0, structures, lists and types in the Rust view in 3.3.0, and the search for values in the memory of a running program in 3.4.0. Since 3.3.0 the texts speak of "the system" where they do not mean only Windows. The next goal is depth: what people use Ghidra, x64dbg and Cheat Engine for.
+Goal: a complete tool. A Rust view that reads like written code came in 2.1.0, a debugger that the user has to choose in 3.0.0, an easier tutorial and a calmer window in 3.1.0, a right-click menu, wider panels and a list of all keys in 3.2.0, structures, lists and types in the Rust view in 3.3.0, and the search for values in the memory of a running program in 3.4.0. There the debugger also stops when a place in memory is used. Since 3.3.0 the texts speak of "the system" where they do not mean only Windows. The next goal is depth: what people use Ghidra, x64dbg and Cheat Engine for.
 
 | Step | Who | State |
 |---|---|---|
@@ -36,8 +36,8 @@ Each step ends with tests, a hunt for bugs, a merge and a version on GitHub.
 | 17 | Window: right-click menu, panels that can be made wider, a list of all keys, only the texts that code uses | done |
 | 18 | Texts that are not only about Windows | done |
 | 19 | Debugger: search the memory of the program for a value, and search again for what changed, grew or stayed. Change a value, or hold it | done |
-| 20 | Debugger: stop when a place in memory is read or written, and breakpoints with a condition | next |
-| 21 | Debugger: join a program that already runs, after a question | open |
+| 20 | Debugger: stop when a place in memory is read or written, and breakpoints with a condition | done |
+| 21 | Debugger: join a program that already runs, after a question | next |
 | 22 | Rust view: rename structures and fields, and know them again in other functions | open |
 | 23 | Programs for the Mac (Mach-O) | open |
 | 24 | Scripts, so that others can add to the tool | open |
@@ -52,8 +52,9 @@ On this computer with Windows, in eight languages and a small window. Older numb
 - **ARM:** the Rust compiler made ARM code from 7,400 random functions, with five settings. The Rust view translated it, and the calculated results were those of the original in all 57,432 comparisons, before and after simplifying. Functions with calls or some instructions for several numbers were skipped. 96,000 random programs did the same before and after simplifying. Eleven real files for Windows and Linux (C++, Rust, Go, up to 60 MB): 1.5 s at most, and 0.03% of the lines or less are still machine code. 19,000 damaged copies: no crash.
 - **Window, 3.2.0:** 1,700 random clicks, keys, right clicks and texts in the real window, with files for Windows and Linux: no error and no empty page.
 - **Emulator:** random instructions of 275 kinds gave the same as the processor of this computer, for 64-bit code. 32-bit code has only fixed tests.
-- **Debugger:** all its tests 300 times in a row, each with 120 stops of a program with four busy threads. Eleven tools of Windows, with 64 and 32 bits, hidden or not: each ended with the same number as without the debugger, three of them also after 3,000 single steps. Notepad in the real window.
+- **Debugger:** all its tests 300 times in a row, each with 120 stops of a program with four busy threads. Eleven tools of Windows, with 64 and 32 bits, hidden or not: each ended with the same number as without the debugger, three of them also after 3,000 single steps. In a 64-bit program, the list of calls was complete at each of 130,000 steps. Notepad in the real window.
 - **Finding a value, 3.4.0:** in the real window with an invented program that counts: found without knowing the value, changed, held, and ended by a changed number. The character map of Windows, also with 3 million places. 64-bit and 32-bit programs in the tests.
+- **Watching memory, 3.4.0:** in the real window, the debugger named the instruction that changes a number, and a breakpoint stopped at exactly the 50th time. In the tests: old and new value, new threads, threads that are just beginning (36 rounds), and 32-bit programs.
 - **Tutorial:** played from the first to the last task in the real app by pressing only what the pointer shows, in English, Italian, German and Chinese, and in a small window.
 - **Names:** 50,606 of 52,962 functions got the right partner in another version of their file, 271 a wrong one. All recognised library functions that could be checked had the right name.
 - **Signs:** tried with 18,772 honest Windows files, not with malware. Those for Linux only with a few honest files.
@@ -70,7 +71,7 @@ On this computer with Windows, in eight languages and a small window. Older numb
 
 ## Known problems
 - ARM: no emulator, and no library functions are recognised. Instructions for registers of any length (SVE) are shown as unknown.
-- Debugger: on ARM computers it does not work. A breakpoint at a Windows function reaches a library that is loaded later only after the next pause. A program that checks its own code sees the breakpoints. In 32-bit programs the list of calls is partly a guess.
+- Debugger: on ARM computers it does not work. A breakpoint at a Windows function reaches a library that is loaded later only after the next pause. A program that checks its own code sees the breakpoints. What the system itself reads or writes for the program does not stop at a watched place. In 32-bit programs the list of calls is partly a guess.
 - Linux: 32-bit programs that can be anywhere in memory find their data through a register, so texts are not connected to the code. Some jumps of a `switch` are not understood. `main` is not found in every program that holds the C library `musl`. Blocks that only run after an error (C++ and Rust) are counted but not shown.
 - Rust view: instructions of the newest processors with 64-byte registers (AVX-512) stay as they are.
 - Comparing: functions that changed a lot, and whose neighbours and callers did too, count as gone and new.

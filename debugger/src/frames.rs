@@ -84,7 +84,7 @@ fn undo(memory: &impl Memory, now: &mut Registers, is_first: bool) -> Option<()>
     let table = memory.table_around(now.next);
     let entry = table.and_then(|table| entry_around(memory, table, now.next));
     if let (Some(table), Some((start, info))) = (table, entry) {
-        if is_first && undo_end(memory, now).is_some() {
+        if is_first && undo_end(memory, now, table).is_some() {
             return Some(());
         }
         let inside = now.next - table.base - u64::from(start);
@@ -221,7 +221,7 @@ fn undo_start(
 }
 
 /// If the function is at its end already, only the rest of it must be undone.
-fn undo_end(memory: &impl Memory, now: &mut Registers) -> Option<()> {
+fn undo_end(memory: &impl Memory, now: &mut Registers, table: Table) -> Option<()> {
     let mut after = now.clone();
     let mut is_moved = false;
     let mut address = now.next;
@@ -253,11 +253,34 @@ fn undo_end(memory: &impl Memory, now: &mut Registers) -> Option<()> {
                 *now = after;
                 return Some(());
             }
+            // The last call of a function can be a jump: the other one goes back to the caller.
+            // Jumps through a pointer have a mark for Windows, and those of a `match` have none.
+            Mnemonic::Jmp
+                if is_moved
+                    || (instruction.op0_kind() != OpKind::NearBranch64
+                        && memory.number(instruction.ip(), 1)? & 0xF8 == 0x48)
+                    || (instruction.op0_kind() == OpKind::NearBranch64
+                        && is_start(memory, table, instruction.near_branch_target())) =>
+            {
+                go_back(memory, &mut after)?;
+                *now = after;
+                return Some(());
+            }
             _ => return None,
         }
         is_moved = true;
     }
     None
+}
+
+/// Whether a function starts here, and not only a piece of one that the compiler put elsewhere.
+/// Small functions have no description, but pieces always have one.
+fn is_start(memory: &impl Memory, table: Table, address: u64) -> bool {
+    let Some((start, info)) = entry_around(memory, table, address) else {
+        return true;
+    };
+    let flags = memory.number(table.base + u64::from(info), 1);
+    table.base + u64::from(start) == address && flags.is_some_and(|flags| flags >> 3 & 4 == 0)
 }
 
 /// The same for 32-bit programs, as far as that can be known.
@@ -427,6 +450,51 @@ mod tests {
                 stack: 0x8030,
             };
             assert_eq!(frames.get(1), Some(&caller), "{inside}");
+        }
+    }
+
+    #[test]
+    fn a_function_can_end_with_a_jump_to_another_one() {
+        let code = [
+            0x53, // push rbx
+            0x48, 0x83, 0xEC, 0x20, // sub rsp, 20
+            0xEB, 0x49, // jmp 1050, a piece of this function that stands elsewhere
+            0x48, 0x83, 0xC4, 0x20, // add rsp, 20
+            0x5B, // pop rbx
+            0xE9, 0x2F, 0, 0, 0, // jmp 1040, another function
+            0xE9, 0x4A, 0, 0, 0, // jmp 1060, one without a description
+            0x48, 0xFF, 0xE0, // jmp rax, another function
+        ];
+        let size = code.len() as u64;
+        let entries = [0, size, 0x1000, 0x40, 0x48, 0x1010, 0x50, 0x58, 0x1020];
+        let stack = numbers(&[1, 2, 3, 4, 0xB0B, 0x3800, 0, 0], 8);
+        let memory = Invented(
+            vec![
+                (0x1000, code.to_vec()),
+                (0x3000, numbers(&entries, 4)),
+                (0x2000, vec![1, 5, 2, 0, 5, 0x32, 1, 0x30]),
+                (0x2010, vec![1, 0, 0, 0]),
+                (0x2020, vec![0x21, 0, 0, 0]),
+                (0x8000, stack),
+                (0x3800, vec![0xC3]),
+            ],
+            3,
+        );
+        for (inside, top) in [
+            (5, 0x8000),
+            (7, 0x8000),
+            (11, 0x8020),
+            (12, 0x8028),
+            (17, 0x8028),
+            (22, 0x8028),
+        ] {
+            let mut registers = Registers {
+                next: 0x1000 + inside,
+                ..Registers::default()
+            };
+            registers.general[RSP] = top;
+            let frames = find_frames(&memory, &registers, true);
+            assert_eq!(frames.get(1).map(|f| f.next), Some(0x3800), "{inside}");
         }
     }
 

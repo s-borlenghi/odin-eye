@@ -15,15 +15,22 @@ use iced_x86::FlowControl;
 use windows_sys::Win32::Foundation::*;
 use windows_sys::Win32::System::Diagnostics::Debug::*;
 
+use crate::condition::Condition;
 use crate::frames::{Memory, find_frames, instruction_at};
 use crate::search::Search;
-use crate::{Access, Event, Move, Question, Registers, Shared, Snapshot, Start, State, Why};
+use crate::{
+    Access, Event, MOST_WATCHED, Move, Question, Registers, Shared, Snapshot, Start, State, Watch,
+    Why,
+};
 use process::{BREAK, Started, Target, close, end, go_on, next_event, path_of};
 
 /// How long to wait for the program before looking for questions.
 const WAIT: u32 = 15;
 /// A thread that was just stopped can still be on its way to report something.
 const LAST_EVENTS: u32 = 2;
+/// A thread that is just beginning gets its registers from Windows, and forgets what it watches.
+/// After this time it has begun, and is told again.
+const YOUNG: Duration = Duration::from_millis(30);
 /// How often a held value is written again.
 const HOLD: Duration = Duration::from_millis(20);
 const MOST_HELD: usize = 1000;
@@ -63,6 +70,14 @@ struct Stepping {
     goes_on: bool,
 }
 
+/// What is known about a breakpoint of the user.
+#[derive(Default)]
+struct Breakpoint {
+    condition: Option<Condition>,
+    /// How often the program came here.
+    hits: u64,
+}
+
 /// How the program stands still.
 enum Held {
     /// Windows waits for an answer about an event.
@@ -78,7 +93,15 @@ struct Work {
     is_hidden: bool,
     base: u64,
     /// Those of the user. They are only written into memory while the program is there.
-    breakpoints: BTreeSet<u64>,
+    breakpoints: BTreeMap<u64, Breakpoint>,
+    /// The place of each one in the processor stays the same.
+    watches: [Option<Watch>; MOST_WATCHED],
+    /// The values there before the program went on.
+    seen: [u64; MOST_WATCHED],
+    /// A report about a place can come after nobody watches it any more.
+    has_watched: bool,
+    /// When the threads were told what to watch, until they are told again.
+    told: Option<Instant>,
     goals: Vec<Goal>,
     stepping: Option<Stepping>,
     held: Option<Held>,
@@ -130,6 +153,7 @@ pub fn work(
             registers: Registers::default(),
             frames: Vec::new(),
             breakpoints: Vec::new(),
+            watched: Vec::new(),
             held: Vec::new(),
             events: Vec::new(),
         }),
@@ -142,7 +166,11 @@ pub fn work(
         shared,
         is_hidden: start.is_hidden,
         base: 0,
-        breakpoints: BTreeSet::new(),
+        breakpoints: BTreeMap::new(),
+        watches: [None; MOST_WATCHED],
+        seen: [0; MOST_WATCHED],
+        has_watched: false,
+        told: None,
         goals: Vec::new(),
         stepping: None,
         held: None,
@@ -181,6 +209,10 @@ impl Work {
             {
                 self.handle(&event);
             }
+            if self.held.is_none() && self.told.is_some_and(|told| told.elapsed() >= YOUNG) {
+                self.tell_watches();
+                self.told = None;
+            }
             if !self.keeps.is_empty() && self.kept.elapsed() >= HOLD && self.ended.is_none() {
                 for (&address, bytes) in &self.keeps {
                     self.target.hold_value(address, bytes);
@@ -198,7 +230,7 @@ impl Work {
             Question::Stop => self.stop(),
             Question::Breakpoint { address, is_on } => {
                 if is_on {
-                    self.breakpoints.insert(address);
+                    self.breakpoints.entry(address).or_default();
                     if self.is_ready && !self.target.patch(address) {
                         self.breakpoints.remove(&address);
                     }
@@ -208,6 +240,15 @@ impl Work {
                         self.target.unpatch(address);
                     }
                 }
+                self.show();
+            }
+            Question::Condition { address, condition } => {
+                if let Some(breakpoint) = self.breakpoints.get_mut(&address) {
+                    *breakpoint = Breakpoint { condition, hits: 0 };
+                }
+            }
+            Question::Watch { watch, is_on } => {
+                self.change_watch(watch, is_on);
                 self.show();
             }
             Question::Thread(id) => {
@@ -238,6 +279,7 @@ impl Work {
                 answer,
             } => {
                 let is_written = self.target.write(address, &bytes);
+                self.look_at_watches();
                 self.show();
                 let _ = answer.send(is_written);
             }
@@ -285,6 +327,62 @@ impl Work {
                 self.show();
             }
         }
+    }
+
+    /// Each place is watched once. Without room for one more, nothing happens.
+    fn change_watch(&mut self, watch: Watch, is_on: bool) {
+        let mut slots = self.watches.iter_mut();
+        let old = slots.find(|slot| slot.is_some_and(|old| old.address == watch.address));
+        let slot = match old {
+            Some(slot) => Some(slot),
+            None => self.watches.iter_mut().find(|slot| slot.is_none()),
+        };
+        let is_possible =
+            matches!(watch.size, 1 | 2 | 4 | 8) && watch.address.is_multiple_of(watch.size.into());
+        let Some(slot) = slot.filter(|_| is_possible) else {
+            return;
+        };
+        *slot = is_on.then_some(watch);
+        self.has_watched = true;
+        self.tell_watches();
+        self.told = Some(Instant::now());
+    }
+
+    /// Tells all threads what to watch.
+    fn tell_watches(&mut self) {
+        // The registers of a running thread cannot be changed.
+        self.target.hold_others(None, true);
+        for &thread in self.target.threads.keys() {
+            self.target.set_watches(thread, &self.watches);
+        }
+        // Now nobody can write there before the place is watched.
+        self.look_at_watches();
+        self.target.hold_others(None, false);
+    }
+
+    /// Remembers the values of the watched places.
+    fn look_at_watches(&mut self) {
+        for (watch, seen) in self.watches.iter().zip(&mut self.seen) {
+            if let Some(watch) = watch {
+                let now = self.target.number(watch.address, watch.size.into());
+                *seen = now.unwrap_or(0);
+            }
+        }
+    }
+
+    /// The watched place that the last instruction of a thread has used.
+    fn used_watch(&mut self, thread: u32) -> Option<Why> {
+        let used = self.target.used_watches(thread);
+        let mut all = self.watches.iter().enumerate();
+        let (slot, watch) = all.find(|(slot, watch)| used >> slot & 1 == 1 && watch.is_some())?;
+        let (slot, address) = (slot, watch.as_ref()?.address);
+        let old = self.seen[slot];
+        self.look_at_watches();
+        Some(Why::Watched {
+            address,
+            old,
+            new: self.seen[slot],
+        })
     }
 
     /// Stops all threads where they are. One of them may have reached a place to stop already:
@@ -379,6 +477,7 @@ impl Work {
                 why: Why::Step,
             }),
         }
+        self.look_at_watches();
         let goals: Vec<u64> = self.goals.iter().map(|goal| goal.address).collect();
         for goal in goals {
             self.target.patch(goal);
@@ -426,7 +525,8 @@ impl Work {
     fn end_step(&mut self) -> Option<Stepping> {
         let stepping = self.stepping.take()?;
         if let Some(from) = stepping.from {
-            if self.breakpoints.contains(&from) || self.goals.iter().any(|g| g.address == from) {
+            if self.breakpoints.contains_key(&from) || self.goals.iter().any(|g| g.address == from)
+            {
                 self.target.patch(from);
             }
             self.target.hold_others(Some(stepping.thread), false);
@@ -477,6 +577,9 @@ impl Work {
                 CREATE_THREAD_DEBUG_EVENT => {
                     let about = event.u.CreateThread;
                     self.target.threads.insert(id.1, about.hThread);
+                    if self.watches.iter().any(Option::is_some) {
+                        self.target.set_watches(id.1, &self.watches);
+                    }
                     self.note(Event::Thread { id: id.1 });
                 }
                 EXIT_THREAD_DEBUG_EVENT => {
@@ -494,7 +597,7 @@ impl Work {
                     close(about.hFile);
                     // A library can go and come again. Its breakpoints come with it.
                     let end = base + self.target.modules.last().map_or(0, |m| m.size.into());
-                    for &address in self.breakpoints.range(base..end) {
+                    for (&address, _) in self.breakpoints.range(base..end) {
                         self.target.patch(address);
                     }
                     self.note(Event::Library { base });
@@ -540,6 +643,19 @@ impl Work {
         let code = about.ExceptionCode as u32;
         let address = about.ExceptionAddress as u64;
         let is_stepping = self.stepping.as_ref().is_some_and(|s| s.thread == thread);
+        let is_step = matches!(code, STEP_64 | STEP_32);
+        // The processor reports both in the same way: a step, and that a watched place was used.
+        if is_step
+            && self.has_watched
+            && let Some(why) = self.used_watch(thread)
+        {
+            self.given_up.remove(&thread);
+            if is_stepping {
+                self.cancel_step();
+            }
+            self.pause(id, true, why);
+            return;
+        }
         match code {
             STEP_64 | STEP_32 if is_stepping => {
                 let was_given_up = self.given_up.remove(&thread);
@@ -555,6 +671,9 @@ impl Work {
                 }
             }
             STEP_64 | STEP_32 if self.given_up.remove(&thread) => go_on(id, true),
+            STEP_64 | STEP_32 if self.has_watched && self.target.used_watches(thread) != 0 => {
+                go_on(id, true)
+            }
             BREAK_64 | BREAK_32 if !self.target.patches.contains_key(&address) => {
                 if is_stepping {
                     self.cancel_step();
@@ -589,7 +708,7 @@ impl Work {
                 let why = reached.map(|goal| goal.why);
                 if let Some(why) = why {
                     self.pause(id, true, why);
-                } else if self.breakpoints.contains(&address) {
+                } else if self.stops_at(thread, address) {
                     self.pause(id, true, Why::Breakpoint);
                 } else {
                     // If another thread does its step now, this one comes here again after it.
@@ -631,6 +750,23 @@ impl Work {
                 self.pause(id, false, why);
             }
         }
+    }
+
+    /// Whether there is a breakpoint of the user, and its condition is true.
+    fn stops_at(&mut self, thread: u32, address: u64) -> bool {
+        let Some(breakpoint) = self.breakpoints.get_mut(&address) else {
+            return false;
+        };
+        let hits = breakpoint.hits + 1;
+        let is_true = breakpoint.condition.as_ref().is_none_or(|condition| {
+            let registers = self.target.registers(thread).unwrap_or_default();
+            condition.holds(&registers, &self.target, hits)
+        });
+        // Otherwise this thread comes here again at once, and that is the same time.
+        if is_true || self.stepping.is_none() {
+            breakpoint.hits = hits;
+        }
+        is_true
     }
 
     /// A thread can reach a breakpoint while another one is shown. When Windows reports it, the
@@ -676,7 +812,7 @@ impl Work {
             });
         }
         let goals: Vec<u64> = self.goals.iter().map(|goal| goal.address).collect();
-        for address in goals.into_iter().chain(self.breakpoints.clone()) {
+        for address in goals.into_iter().chain(self.breakpoints.keys().copied()) {
             self.target.patch(address);
         }
     }
@@ -698,7 +834,7 @@ impl Work {
             self.goals.clear();
         }
         let wanted = |place: &u64| {
-            self.breakpoints.contains(place) || self.goals.iter().any(|g| g.address == *place)
+            self.breakpoints.contains_key(place) || self.goals.iter().any(|g| g.address == *place)
         };
         let unwanted: Vec<u64> = self
             .target
@@ -749,7 +885,8 @@ impl Work {
         now.thread = self.shown;
         now.registers = registers;
         now.frames = frames;
-        now.breakpoints = self.breakpoints.iter().copied().collect();
+        now.breakpoints = self.breakpoints.keys().copied().collect();
+        now.watched = self.watches.iter().flatten().copied().collect();
         let keeps = self.keeps.iter();
         now.held = keeps
             .map(|(&place, bytes)| (place, bytes.clone()))

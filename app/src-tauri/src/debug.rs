@@ -10,13 +10,15 @@ use std::time::Duration;
 
 use odin_eye::analysis::names_of;
 use odin_eye::pe::{Format, Kind};
+use odin_eye_debugger::condition::Condition;
 use odin_eye_debugger::lines::{Called, called, write_lines};
 use odin_eye_debugger::{
-    Access, Debugger, Event, IS_SUPPORTED, Module, Move, Registers, Snapshot, Start, State, Why,
+    Access, Debugger, Event, IS_SUPPORTED, Module, Move, Registers, Snapshot, Start, State, Watch,
+    Why,
 };
 use serde::{Deserialize, Serialize};
 
-use crate::memory::Hunt;
+use crate::memory::{self, Hunt};
 use crate::session::{Session, is_same_file};
 use crate::values::{
     Cell, LONGEST_NOTE, MOST_LOOKED_AT, MemoryRow, SHOWN_STACK, address_of, decimal_cells, flags,
@@ -95,8 +97,19 @@ pub struct DebugView {
     threads: Vec<u32>,
     thread: u32,
     modules: Vec<ModuleView>,
+    /// The places in memory where it stops when they are used.
+    watched: Vec<WatchView>,
     /// The newest first.
     events: Vec<EventView>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WatchView {
+    address: String,
+    name: String,
+    size: u8,
+    is_read_too: bool,
 }
 
 #[derive(Serialize)]
@@ -109,6 +122,12 @@ enum StateView {
     Running,
     Paused {
         why: &'static str,
+    },
+    /// The program used a place that is watched. Both values are the same if it only read.
+    Watched {
+        name: String,
+        old: String,
+        new: String,
     },
     Error {
         code: String,
@@ -152,6 +171,8 @@ struct ModuleView {
 pub struct BreakpointView {
     name: String,
     address: Option<u32>,
+    /// It only stops if this is true. Empty: always.
+    condition: String,
 }
 
 #[derive(Serialize)]
@@ -194,9 +215,9 @@ pub fn start(
         hunt: Mutex::default(),
     };
     session.debugging = Some(debugging);
-    for breakpoint in session.breakpoints.clone() {
+    for breakpoint in session.breakpoints.keys() {
         // A library that is not loaded yet is no reason not to start.
-        let _ = switch(session, &breakpoint, true);
+        let _ = switch(session, breakpoint, true);
     }
     view(session).ok_or_else(not_started)
 }
@@ -296,16 +317,21 @@ pub fn set_register(session: &mut Session, name: &str, value: &str) -> Result<De
 
 /// The breakpoints, also while nothing runs.
 pub fn breakpoints(session: &Session) -> Vec<BreakpointView> {
-    let all = session.breakpoints.iter().map(|place| match place {
-        Breakpoint::File(address) => BreakpointView {
-            name: name_at(session, *address),
-            address: Some(*address),
-        },
-        Breakpoint::Function(name) => BreakpointView {
-            name: name.clone(),
-            address: None,
-        },
-    });
+    let all = session
+        .breakpoints
+        .iter()
+        .map(|(place, condition)| match place {
+            Breakpoint::File(address) => BreakpointView {
+                name: name_at(session, *address),
+                address: Some(*address),
+                condition: condition.clone(),
+            },
+            Breakpoint::Function(name) => BreakpointView {
+                name: name.clone(),
+                address: None,
+                condition: condition.clone(),
+            },
+        });
     all.collect()
 }
 
@@ -315,6 +341,76 @@ pub fn set_breakpoint(
     place: &str,
     is_on: bool,
 ) -> Result<Vec<BreakpointView>, String> {
+    let breakpoint = breakpoint_at(session, place, is_on)?;
+    if is_on {
+        // Setting it once more changes nothing.
+        session.breakpoints.entry(breakpoint.clone()).or_default();
+    }
+    if session.debugging.is_some()
+        && let Err(problem) = switch(session, &breakpoint, is_on)
+    {
+        session.breakpoints.remove(&breakpoint);
+        return Err(problem);
+    }
+    if !is_on {
+        session.breakpoints.remove(&breakpoint);
+    }
+    Ok(breakpoints(session))
+}
+
+/// Lets a breakpoint stop only if something is true. An empty text: it always stops.
+pub fn set_condition(
+    session: &mut Session,
+    place: &str,
+    condition: &str,
+) -> Result<Vec<BreakpointView>, String> {
+    let breakpoint = breakpoint_at(session, place, false)?;
+    let condition = condition.trim();
+    if !condition.is_empty() {
+        let is_64_bit = session.program.header.kind == Kind::Bits64;
+        Condition::parse(condition, is_64_bit, |place| place)
+            .ok_or("This is no condition, for example rcx == 5 or u32[rsp+8] > 100.")?;
+    }
+    if let Some(old) = session.breakpoints.get_mut(&breakpoint) {
+        *old = condition.to_string();
+        if session.debugging.is_some() {
+            switch(session, &breakpoint, true)?;
+        }
+    }
+    Ok(breakpoints(session))
+}
+
+/// Stops when the program uses this place in memory. Without a size, as much as fits there.
+pub fn watch(
+    session: &Session,
+    place: &str,
+    size: Option<u8>,
+    is_read_too: bool,
+    is_on: bool,
+) -> Result<DebugView, String> {
+    let (address, bytes) = find_memory(session, place)?;
+    let debugger = &debugging(session)?.debugger;
+    let fits = |size: &u8| address.is_multiple_of(u64::from(*size));
+    let size = size.filter(|size| matches!(size, 1 | 2 | 4 | 8) && fits(size));
+    let size = size.or([4, 2].into_iter().find(fits)).unwrap_or(1);
+    if is_on && bytes.is_empty() {
+        return Err("Nothing is there.".to_string());
+    }
+    let watch = Watch {
+        address,
+        size,
+        is_read_too,
+    };
+    debugger.watch(watch, is_on);
+    debugger.settle();
+    if is_on && !debugger.look().watched.contains(&watch) {
+        return Err("The processor can watch only four places at a time.".to_string());
+    }
+    view(session).ok_or_else(not_started)
+}
+
+/// What the user means: an address of the file or the name of a function of the system.
+fn breakpoint_at(session: &Session, place: &str, is_new: bool) -> Result<Breakpoint, String> {
     let place = place.trim();
     let image_base = session.program.header.image_base;
     let size = end_of(session);
@@ -327,28 +423,20 @@ pub fn set_breakpoint(
                 .ok()
                 .filter(|&address| address < size)
         });
-    let breakpoint = match address {
+    match address {
         // Written into data, it would only change the data.
-        Some(address) if is_on && !is_code(session, address) => {
-            return Err("There is no code at this address.".to_string());
+        Some(address) if is_new && !is_code(session, address) => {
+            Err("There is no code at this address.".to_string())
         }
-        Some(address) => Breakpoint::File(address),
-        None if is_function_name(place) => Breakpoint::Function(place.to_string()),
+        Some(address) => Ok(Breakpoint::File(address)),
+        None if is_function_name(place) => Ok(Breakpoint::Function(place.to_string())),
         None => {
-            return Err(
+            Err(
                 "Write an address of the program or the name of a function of the system, for example CreateFileW."
                     .to_string(),
-            );
+            )
         }
-    };
-    if session.debugging.is_some() {
-        switch(session, &breakpoint, is_on)?;
     }
-    match is_on {
-        true => session.breakpoints.insert(breakpoint),
-        false => session.breakpoints.remove(&breakpoint),
-    };
-    Ok(breakpoints(session))
 }
 
 /// Where the last section ends in memory.
@@ -381,11 +469,25 @@ fn switch(session: &Session, breakpoint: &Breakpoint, is_on: bool) -> Result<(),
         Breakpoint::File(address) => vec![now.base + u64::from(*address)],
         Breakpoint::Function(name) => find_function(debugging, &now, name),
     };
+    let text = session.breakpoints.get(breakpoint);
+    let image_base = session.program.header.image_base;
+    let end = u64::from(end_of(session));
+    // An address of the file in a condition means the same place as on the page.
+    let condition = text.and_then(|text| {
+        Condition::parse(text, now.is_64_bit, |place| {
+            let in_file = place.checked_sub(image_base).filter(|&place| place < end);
+            in_file.map_or(place, |place| now.base + place)
+        })
+    });
     if places.is_empty() && is_on {
         return Err("No library that is loaded now has this function.".to_string());
     }
     for &place in &places {
         debugging.debugger.set_breakpoint(place, is_on);
+        if is_on {
+            let condition = condition.clone();
+            debugging.debugger.set_condition(place, condition);
+        }
     }
     debugging.debugger.settle();
     let now = debugging.debugger.look();
@@ -433,7 +535,7 @@ fn look_at_new_libraries(session: &mut Session) {
     if count == std::mem::replace(&mut debugging.libraries, count) {
         return;
     }
-    let all = session.breakpoints.iter();
+    let all = session.breakpoints.keys();
     let functions = all.filter(|place| matches!(place, Breakpoint::Function(_)));
     for place in functions.cloned().collect::<Vec<_>>() {
         // Not finding one is no mistake: it can come later.
@@ -548,7 +650,7 @@ pub fn view(session: &Session) -> Option<DebugView> {
     });
     let events = now.events.iter().rev().take(SHOWN_EVENTS);
     Some(DebugView {
-        state: state_view(now.state),
+        state: look.state(),
         arguments: debugging.arguments.clone(),
         process: now.process,
         base: number_text(now.base),
@@ -581,6 +683,16 @@ pub fn view(session: &Session) -> Option<DebugView> {
                 base: number_text(module.base),
             })
             .collect(),
+        watched: now
+            .watched
+            .iter()
+            .map(|watch| WatchView {
+                address: number_text(watch.address),
+                name: look.name(watch.address),
+                size: watch.size,
+                is_read_too: watch.is_read_too,
+            })
+            .collect(),
         events: events.map(|event| look.event(event)).collect(),
     })
 }
@@ -602,6 +714,8 @@ fn state_view(state: State) -> StateView {
         Why::OwnBreakpoint => "ownBreakpoint",
         Why::Step => "step",
         Why::Asked => "asked",
+        // `Look::state` has done it.
+        Why::Watched { .. } => "asked",
         Why::Error {
             code,
             access,
@@ -630,6 +744,20 @@ pub struct Look<'a> {
 }
 
 impl Look<'_> {
+    fn state(&self) -> StateView {
+        let State::Paused(Why::Watched { address, old, new }) = self.now.state else {
+            return state_view(self.now.state);
+        };
+        let mut all = self.now.watched.iter();
+        let watch = all.find(|watch| watch.address == address);
+        let size = watch.map_or(8, |watch| watch.size);
+        StateView::Watched {
+            name: self.name(address),
+            old: memory::text_at(self.debugging, address, size, old),
+            new: memory::text_at(self.debugging, address, size, new),
+        }
+    }
+
     fn size(&self) -> usize {
         if self.now.is_64_bit { 8 } else { 4 }
     }

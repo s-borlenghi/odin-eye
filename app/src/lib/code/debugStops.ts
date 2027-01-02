@@ -33,6 +33,9 @@ export function explainDebug(state: DebugState): string[] {
   switch (state.kind) {
     case 'running': return [t('The program is running. Use its window, or pause it.')];
     case 'paused': return [t(PAUSES[state.why].title)];
+    case 'watched': return [state.old === state.new
+      ? t('The program used {name}. The value is still {value}.', { name: state.name, value: state.new })
+      : t('The program changed {name} from {old} to {new}.', { name: state.name, old: state.old, new: state.new })];
     case 'ended': {
       const reason = ERRORS[state.code];
       return [t('The program has ended with the number {code}.', { code: state.code }), ...(reason ? [t(reason.title)] : [])];

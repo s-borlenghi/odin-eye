@@ -3,8 +3,9 @@
 
 use std::time::{Duration, Instant};
 
+use odin_eye_debugger::condition::Condition;
 use odin_eye_debugger::search::{Kind, Wanted, whole};
-use odin_eye_debugger::{Access, Debugger, Event, Move, Snapshot, Start, State, Why};
+use odin_eye_debugger::{Access, Debugger, Event, Move, Snapshot, Start, State, Watch, Why};
 
 const LONG: Duration = Duration::from_secs(20);
 
@@ -381,6 +382,122 @@ fn finds_changes_and_holds_a_value_while_the_program_runs() {
     assert_eq!(debugger.wait(LONG).state, State::Ended { code: 5 });
     // Afterwards nobody answers, and nothing waits for ever.
     assert_eq!(debugger.search(Kind::Whole(4), Wanted::Any).count, 0);
+}
+
+fn watch(address: u64, is_read_too: bool) -> Watch {
+    Watch {
+        address,
+        size: 4,
+        is_read_too,
+    }
+}
+
+#[test]
+fn stops_when_a_place_in_memory_is_used() {
+    let (debugger, _) = start("count_up");
+    debugger.go(Move::Run);
+    let place = wait_for_number(&debugger);
+    debugger.watch(watch(place, false), true);
+    for _ in 0..20 {
+        let now = debugger.wait(LONG);
+        let State::Paused(Why::Watched { address, old, new }) = now.state else {
+            panic!("{:?}", now.state);
+        };
+        assert_eq!((address, new), (place, old + 1));
+        assert_eq!(whole(&debugger.read(place, 4)) as u64, new);
+        debugger.go(Move::Run);
+    }
+    // A single step over the next line is a step again.
+    debugger.wait(LONG);
+    debugger.go(Move::Step);
+    assert_eq!(debugger.wait(LONG).state, State::Paused(Why::Step));
+    debugger.watch(watch(place, false), false);
+    // The other number is only read.
+    debugger.watch(watch(place + 4, true), true);
+    debugger.go(Move::Run);
+    let State::Paused(Why::Watched { address, old, new }) = debugger.wait(LONG).state else {
+        panic!("it did not stop");
+    };
+    assert_eq!((address, old), (place + 4, new));
+    // What the user writes is no use by the program.
+    assert!(debugger.write(place + 4, &77_u32.to_le_bytes()));
+    debugger.watch(watch(place + 4, true), false);
+    debugger.settle();
+    assert!(debugger.look().watched.is_empty());
+    debugger.go(Move::Run);
+    // It may have read the old number just now.
+    assert_eq!(debugger.wait(LONG).state, State::Ended { code: 5 });
+}
+
+#[test]
+fn new_threads_watch_too() {
+    let (debugger, _) = start("count_apart");
+    debugger.go(Move::Run);
+    let place = wait_for_number(&debugger);
+    debugger.watch(watch(place, false), true);
+    for round in 0..10 {
+        let now = debugger.wait(LONG);
+        let State::Paused(Why::Watched { old, new, .. }) = now.state else {
+            panic!("{:?}", now.state);
+        };
+        // A thread that is just beginning when the place is watched can change it unseen.
+        let missed = new - old - 3;
+        assert!(
+            missed == 0 || (round == 0 && missed == 3),
+            "{old} {new} {round}"
+        );
+        debugger.go(Move::Run);
+    }
+    debugger.watch(watch(place, false), false);
+    // It can stand there once more, from before.
+    while let State::Paused(_) = debugger.wait(LONG).state {
+        debugger.go(Move::Run);
+    }
+    assert_eq!(debugger.look().state, State::Ended { code: 6 });
+}
+
+#[test]
+fn a_condition_decides_whether_a_breakpoint_stops() {
+    let (_, count) = places();
+    for (text, left) in [
+        ("ecx == 2", 2),
+        ("hits >= 4", 2),
+        ("ecx < 4 and hits != 3", 2),
+    ] {
+        let (debugger, now) = start("count");
+        let count = now.base + count;
+        debugger.set_breakpoint(count, true);
+        debugger.set_condition(count, Condition::parse(text, true, |place| place));
+        let now = go(&debugger, Move::Run);
+        assert_eq!(now.state, State::Paused(Why::Breakpoint), "{text}");
+        assert_eq!(now.registers.general[1] as u32, left, "{text}");
+        debugger.set_condition(count, Condition::parse("ecx > 100", true, |place| place));
+        assert_eq!(go(&debugger, Move::Run).state, State::Ended { code: 5 });
+    }
+}
+
+#[test]
+fn a_thread_that_is_just_beginning_is_watched() {
+    for _ in 0..5 {
+        let (debugger, _) = start("count_young");
+        debugger.go(Move::Run);
+        let place = wait_for_number(&debugger);
+        debugger.watch(watch(place, false), true);
+        let now = debugger.wait(LONG);
+        assert!(matches!(now.state, State::Paused(Why::Watched { .. })));
+    }
+}
+
+#[test]
+fn only_four_places_can_be_watched() {
+    let (debugger, now) = start("count_up");
+    let stack = now.registers.general[4] & !7;
+    for place in 0..6 {
+        debugger.watch(watch(stack + place * 8, false), true);
+    }
+    debugger.watch(watch(stack + 1, false), true);
+    debugger.settle();
+    assert_eq!(debugger.look().watched.len(), 4);
 }
 
 #[test]

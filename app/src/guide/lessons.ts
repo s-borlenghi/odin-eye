@@ -409,6 +409,8 @@ export const LESSONS: Lesson[] = [
         'You do not see a number, for example for a bar that gets shorter? Begin with "is not known yet". Then search for what got smaller or has not changed.',
         'Press the value to change it. The box beside it holds the value: the program can write there, but it is set back at once.',
       ] },
+      { kind: 'text', text: 'Now the best part: which code changes this number? Press ⋯ beside the value and choose "Stop when the program writes here". At the next change the program stands still right behind the instruction that did it, and the list of calls shows how it came there.' },
+      { kind: 'text', text: 'Does a breakpoint stop too often? Press "always" beside it and write when it should stop, for example rcx == 5. With hits >= 100 it stops at the hundredth time.' },
       { kind: 'text', text: 'For programs for Linux, people use gdb. The steps are the same. Other debuggers for Windows, for example x64dbg, use the same keys.' },
       { kind: 'try', text: 'Notepad is harmless. Open it in the debugger, set a breakpoint at CreateFileW, press Run, and open a text file in its window.', to: [{ title: 'Open the debugger', page: 'debugger' }] },
       { kind: 'question', question: 'Why do you not start with the debugger?', answer: 'Even a small program runs millions of instructions, and malware can notice that it is watched. If you read first, you know where to stop and what you want to see there.' },

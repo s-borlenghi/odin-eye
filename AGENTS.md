@@ -72,6 +72,7 @@ A desktop app, command line tool and Rust library that show what is inside progr
 | `debugger/src/lib.rs` | What can be asked, and what is known about the running program |
 | `debugger/src/windows/` | `mod.rs` is the thread that controls the program: breakpoints, steps, errors. `process.rs` has all calls to Windows |
 | `debugger/src/frames.rs` | Finds the functions that are not finished, from the stack |
+| `debugger/src/condition.rs` | Conditions of breakpoints |
 | `debugger/src/search.rs` | Searches memory for a value, and searches again in what was found |
 | `debugger/src/lines.rs` | Writes instructions from memory, and knows where a call leads to |
 | `debugger/src/bin/target.rs` | The small invented program that the tests in `debugger/tests/` run |

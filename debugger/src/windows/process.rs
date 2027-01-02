@@ -15,7 +15,7 @@ use windows_sys::Win32::System::Memory::*;
 use windows_sys::Win32::System::Threading::*;
 
 use crate::frames::{Memory, Table};
-use crate::{Module, Registers, Start};
+use crate::{MOST_WATCHED, Module, Registers, Start, Watch};
 
 const LONGEST_PATH: usize = 32_768;
 const PAGE: u64 = 4096;
@@ -23,6 +23,9 @@ const PAGE: u64 = 4096;
 const ALL_64: u32 = 0x10_000F;
 /// The same for 32-bit ones, and the decimals of SSE.
 const ALL_32: u32 = 0x1_002F;
+/// Only the registers that watch memory, for 64-bit and 32-bit programs.
+const WATCH_64: u32 = 0x10_0010;
+const WATCH_32: u32 = 0x1_0010;
 /// Where `xmm0` is in the extended registers of 32-bit programs.
 const FIRST_XMM: usize = 160;
 
@@ -486,6 +489,71 @@ impl Target {
             c.EFlags = new.flags as u32;
             Wow64SetThreadContext(handle, &c) != 0
         }
+    }
+
+    /// Tells the processor which places a thread watches. The thread must stand still.
+    pub fn set_watches(&self, thread: u32, watches: &[Option<Watch>; MOST_WATCHED]) -> bool {
+        let Some(&handle) = self.threads.get(&thread) else {
+            return false;
+        };
+        let mut places = [0; MOST_WATCHED];
+        let mut control = 0_u64;
+        for (slot, watch) in watches.iter().enumerate() {
+            let Some(watch) = watch else {
+                continue;
+            };
+            places[slot] = watch.address;
+            let access = if watch.is_read_too { 0b11 } else { 0b01 };
+            let size = match watch.size {
+                1 => 0b00,
+                2 => 0b01,
+                4 => 0b11,
+                _ => 0b10,
+            };
+            control |= 1 << (slot * 2) | (size << 2 | access) << (16 + slot * 4);
+        }
+        // What the processor says about the last instruction stays: its report can still come.
+        // SAFETY: the handle is open, the structures are as large as Windows wants them, and zero
+        // is a good value for all of it. Only the registers that are named are changed.
+        unsafe {
+            if self.is_64_bit {
+                let mut context = Aligned(std::mem::zeroed());
+                let c = &mut context.0;
+                c.ContextFlags = WATCH_64;
+                GetThreadContext(handle, c);
+                [c.Dr0, c.Dr1, c.Dr2, c.Dr3] = places;
+                c.Dr7 = control;
+                return SetThreadContext(handle, c) != 0;
+            }
+            let mut c: WOW64_CONTEXT = std::mem::zeroed();
+            c.ContextFlags = WATCH_32;
+            Wow64GetThreadContext(handle, &mut c);
+            [c.Dr0, c.Dr1, c.Dr2, c.Dr3] = places.map(|place| place as u32);
+            c.Dr7 = control as u32;
+            Wow64SetThreadContext(handle, &c) != 0
+        }
+    }
+
+    /// One bit for each watched place that the last instruction has used.
+    pub fn used_watches(&self, thread: u32) -> u8 {
+        let Some(&handle) = self.threads.get(&thread) else {
+            return 0;
+        };
+        // SAFETY: as above.
+        let all = unsafe {
+            if self.is_64_bit {
+                let mut context = Aligned(std::mem::zeroed());
+                context.0.ContextFlags = WATCH_64;
+                GetThreadContext(handle, &mut context.0);
+                context.0.Dr6
+            } else {
+                let mut c: WOW64_CONTEXT = std::mem::zeroed();
+                c.ContextFlags = WATCH_32;
+                Wow64GetThreadContext(handle, &mut c);
+                c.Dr6.into()
+            }
+        };
+        (all & 0xF) as u8
     }
 
     /// Lets all threads but one wait, or go on again.

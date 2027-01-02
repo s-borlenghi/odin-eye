@@ -64,6 +64,8 @@ fn main() {
             commands::read_matches,
             commands::change_memory,
             commands::hold_memory,
+            commands::watch_memory,
+            commands::set_condition,
             commands::open_site,
         ])
         .run(tauri::generate_context!())
