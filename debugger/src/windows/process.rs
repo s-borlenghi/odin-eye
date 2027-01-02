@@ -512,6 +512,7 @@ impl Target {
             };
             control |= 1 << (slot * 2) | (size << 2 | access) << (16 + slot * 4);
         }
+        // What the processor says about the last instruction stays: its report can still come.
         // SAFETY: the handle is open, the structures are as large as Windows wants them, and zero
         // is a good value for all of it. Only the registers that are named are changed.
         unsafe {
@@ -519,12 +520,14 @@ impl Target {
                 let mut context = Aligned(std::mem::zeroed());
                 let c = &mut context.0;
                 c.ContextFlags = WATCH_64;
+                GetThreadContext(handle, c);
                 [c.Dr0, c.Dr1, c.Dr2, c.Dr3] = places;
                 c.Dr7 = control;
                 return SetThreadContext(handle, c) != 0;
             }
             let mut c: WOW64_CONTEXT = std::mem::zeroed();
             c.ContextFlags = WATCH_32;
+            Wow64GetThreadContext(handle, &mut c);
             [c.Dr0, c.Dr1, c.Dr2, c.Dr3] = places.map(|place| place as u32);
             c.Dr7 = control as u32;
             Wow64SetThreadContext(handle, &c) != 0
