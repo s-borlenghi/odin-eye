@@ -121,6 +121,7 @@ marker.no path { fill: var(--bad); }
 .places li .link { width: auto; height: auto; padding: 0; line-height: inherit; }
 .places li .link[aria-current="true"] { font-weight: 700; }
 .places li small { flex: none; }
+.places .condition { flex: 0 1 auto; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--soft-text); font-weight: 400; }
 .memory-search .asks { display: flex; gap: 8px; }
 .memory-search .asks > * { flex: 1 1 0; min-width: 0; }
 .memory-search .places { max-height: 300px; overflow-y: auto; }

@@ -76,6 +76,8 @@ export type MemoryRow = { address: string; bytes: string; text: string };
 export type DebugState =
   | { kind: 'running' }
   | { kind: 'paused'; why: 'start' | 'early' | 'breakpoint' | 'ownBreakpoint' | 'step' | 'asked' }
+  /** Both values are the same if it only read. */
+  | { kind: 'watched'; name: string; old: string; new: string }
   | { kind: 'error'; code: string; access: 'read' | 'write' | 'run' | null; address: string | null; isLast: boolean }
   | { kind: 'ended'; code: string };
 /** The open program while it really runs. Addresses in texts are the real ones, numbers those of the file. */
@@ -92,15 +94,17 @@ export type DebugView = {
   frames: { name: string; address: number | null }[];
   threads: number[]; thread: number;
   modules: { name: string; path: string; base: string }[];
+  /** The program stops when it uses these places in memory. */
+  watched: { address: string; name: string; size: number; isReadToo: boolean }[];
   events: { kind: 'library' | 'thread' | 'threadEnd' | 'text' | 'passed'; text: string }[];
 };
-/** Without an address it is a function of a library. */
-export type BreakpointView = { name: string; address: number | null };
+/** Without an address it is a function of a library. With a condition it stops only if that is true. */
+export type BreakpointView = { name: string; address: number | null; condition: string };
 /** A value in the memory of the running program. */
 export type MemorySort = 'u8' | 'u16' | 'u32' | 'u64' | 'f32' | 'f64' | 'text' | 'wide';
 export type MemoryQuestion = 'is' | 'any' | 'changed' | 'same' | 'grown' | 'shrunk';
 /** `old` is the value at the last search. Without `now`, the memory is gone. */
-export type MemoryMatch = { address: string; name: string | null; old: string; now: string | null; isHeld: boolean };
+export type MemoryMatch = { address: string; name: string | null; old: string; now: string | null; isHeld: boolean; size: number };
 /** Only the first places are in `rows`. Without `sort`, nothing was searched yet. */
 export type MemoryView = { sort: MemorySort | null; count: number; isCut: boolean; rows: MemoryMatch[]; held: MemoryMatch[] };
 export type DebugMove = 'step' | 'over' | 'out' | 'to' | 'run';
@@ -170,6 +174,10 @@ export const api = {
   readMatches: () => invoke<MemoryView>('read_matches'),
   changeMemory: (address: string, value: string) => invoke<MemoryView>('change_memory', { address, value }),
   holdMemory: (address: string, isHeld: boolean) => invoke<MemoryView>('hold_memory', { address, isHeld }),
+  /** Without a size, as much as fits at this address. */
+  watchMemory: (place: string, size: number | null, isReadToo: boolean, isOn: boolean) =>
+    invoke<DebugView>('watch_memory', { place, size, isReadToo, isOn }),
+  setCondition: (place: string, condition: string) => invoke<BreakpointView[]>('set_condition', { place, condition }),
   /** Opens one of two fixed web pages in the browser. */
   openSite: (site: 'project' | 'author') => invoke<void>('open_site', { site }),
 };

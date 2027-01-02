@@ -40,6 +40,7 @@ export function DebuggerPage() {
   const [hasAgreed, setHasAgreed] = useKept('debugger agreed', false);
   const [isAsking, setIsAsking] = useState(false);
   const [changed, setChanged] = useState<Cell>();
+  const [limited, setLimited] = useState<BreakpointView>();
   const [stopAt, setStopAt] = useState('');
   const [place, setPlace] = useKept('debugger memory', '');
   const [memory, setMemory] = useState<MemoryRow[]>();
@@ -84,7 +85,7 @@ export function DebuggerPage() {
     return () => { isOld = true; clearInterval(timer); };
   }, [isRunning, report, use]);
 
-  const isPaused = now?.state.kind === 'paused' || now?.state.kind === 'error';
+  const isPaused = !!now && ['paused', 'watched', 'error'].includes(now.state.kind);
   const here = isPaused ? now.address : undefined;
   const [shown, setShown] = useState(view.address ?? codeAddress);
   /** The user looks at another function while the program stands elsewhere. */
@@ -112,6 +113,13 @@ export function DebuggerPage() {
       return true;
     } catch (reason) { report(reason); return false; }
   };
+  const placeOf = ({ name, address }: BreakpointView) => (address === null ? name : `0x${full(address)}`);
+  const limit = async (point: BreakpointView, condition: string) => {
+    try {
+      setBreakpoints(await api.setCondition(placeOf(point), condition));
+      report('');
+    } catch (reason) { report(reason); }
+  };
   const mark = (address: number) => void change(`0x${full(address)}`, !marks.has(address));
 
   const line = code?.lines[selected];
@@ -133,6 +141,13 @@ export function DebuggerPage() {
       [
         isPaused && { title: t('Go on to this line'), keys: 'F4', run: () => void ask(() => api.moveDebugger('to', line.address)) },
         { title: marks.has(line.address) ? t('Remove the breakpoint') : t('Stop at this line'), keys: 'F2', run: () => mark(line.address) },
+        {
+          title: t('Stop here only if…'), run: () => {
+            const point = breakpoints.find(({ address }) => address === line.address);
+            if (point) setLimited(point);
+            else void change(`0x${full(line.address)}`, true).then((isSet) => { if (isSet) setLimited({ name: full(line.address), address: line.address, condition: '' }); });
+          },
+        },
       ],
       [{ title: t('Open in Code'), run: () => show({ page: 'code', address: line.address }) }],
       [
@@ -168,6 +183,11 @@ export function DebuggerPage() {
 
   const isOutside = isPaused && lookedFrom !== now && (here === null || (read?.of === here && next < 0));
   const caller = now?.frames.slice(1).find((frame) => frame.address !== null);
+  /** The line that used a watched place. After a jump or a call it stands elsewhere. */
+  const before = now?.state.kind === 'watched' ? code?.lines[next - 1] : undefined;
+  const text = before?.parts.map(([, text]) => text).join('') ?? '';
+  const culprit = /^(j|call|ret)/.test(text) ? '' : text;
+  const watch = (place: string, size: number | null, isReadToo: boolean, isOn = true) => void ask(() => api.watchMemory(place, size, isReadToo, isOn));
   const note = now?.call && noteOf(now.call.name);
   const isOver = !now || now.state.kind === 'ended';
   return (
@@ -187,6 +207,7 @@ export function DebuggerPage() {
         {now && (
           <div className={`state ${now.state.kind === 'error' ? 'crash' : now.state.kind === 'ended' ? 'end' : ''}`} role="status">
             {explainDebug(now.state).map((text) => <p key={text}>{text}</p>)}
+            {now.state.kind === 'watched' && <p>{culprit ? <>{t('This instruction did it:')} <code>{culprit}</code></> : t('The instruction that ran just before did it.')}</p>}
             {isPaused && now.lines[0] && <p>{t('Next:')} <code>{now.lines[0].text}</code></p>}
             {now.call && <>
               <p>{t('Calls:')} <code>{now.call.name}</code> {note && <span className="muted">{t(note)}</span>}</p>
@@ -253,10 +274,14 @@ export function DebuggerPage() {
                 <input aria-label={t('New bytes for this place')} placeholder={t('New bytes for this place')} value={newBytes} spellCheck={false}
                   onChange={(event) => setNewBytes(event.target.value)} />
               </form>
+              <div className="buttons">
+                <button onClick={() => watch(place, null, false)}>{t('Stop when the program writes here')}</button>
+                <button onClick={() => watch(place, null, true)}>{t('Stop when it reads or writes here')}</button>
+              </div>
             </>)}
           </section>
         </>}
-        {!isOver && <MemorySearch key={now.process} isRunning={isRunning} moment={now}
+        {!isOver && <MemorySearch key={now.process} isRunning={isRunning} moment={now} onWatch={watch}
           onOpen={isPaused ? (address) => { setPlace(address); void look(address).catch(report); } : undefined} />}
         <section>
           <h3>{t('Breakpoints')}</h3>
@@ -264,12 +289,20 @@ export function DebuggerPage() {
           <form onSubmit={submit(() => void change(stopAt, true).then((isSet) => { if (isSet) setStopAt(''); }))}>
             <input aria-label={t('Stop at')} placeholder="CreateFileW" value={stopAt} spellCheck={false} onChange={(event) => setStopAt(event.target.value)} />
           </form>
-          <ul className="places">{breakpoints.map(({ name, address }) => (
+          <ul className="places">{breakpoints.map((point) => { const { name, address, condition } = point; return (
             <li key={`${address} ${name}`}>
               {address === null ? <span title={name}>{name}</span> : <button className="link" title={name} onClick={() => open(address)}>{name}</button>}
-              <button className="link" aria-label={t('Remove')} title={t('Remove')} onClick={() => void change(address === null ? name : `0x${full(address)}`, false)}>×</button>
+              <button className="link condition" title={`${t('Stop here only if…')} ${condition}`} onClick={() => setLimited(point)}>{condition || t('always')}</button>
+              <button className="link" aria-label={t('Remove')} title={t('Remove')} onClick={() => void change(placeOf(point), false)}>×</button>
             </li>
-          ))}</ul>
+          ); })}</ul>
+          {!isOver && now.watched.length > 0 && <>
+            <p className="muted">{t('It also stops when these places in memory are used:')}</p>
+            <ul className="places">{now.watched.map(({ address, name, size, isReadToo }) => (
+              <li key={address}><span title={`${name} ${address}`}>{name}</span><small>{isReadToo ? t('reading, writing') : t('writing')}</small>
+                <button className="link" aria-label={t('Remove')} title={t('Remove')} onClick={() => watch(address, size, isReadToo, false)}>×</button></li>
+            ))}</ul>
+          </>}
         </section>
         {now && <>
           {!isOver && <details>
@@ -290,6 +323,9 @@ export function DebuggerPage() {
       </div>
       {isAsking && <RunDialog name={overview.name} signs={overview.signs.filter(({ level }) => level !== 'note').length}
         onClose={() => setIsAsking(false)} onRun={() => { setHasAgreed(true); start(); }} />}
+      {limited && <AskDialog title={t('Stop here only if…')} value={limited.condition}
+        hint={t('For example rcx == 5, u32[rsp+8] > 100 or hits >= 10. Connect several with "and" or "or". If it is empty, it always stops.')}
+        onClose={() => setLimited(undefined)} onSave={(value) => void limit(limited, value)} />}
       {changed && <AskDialog title={t('Change {name}', { name: changed.name })} hint={t('A number, for example 5 or 0x1f.')} value={changed.value}
         onClose={() => setChanged(undefined)} onSave={(value) => void ask(() => api.setRegister(changed.name, value))} />}
     </div>

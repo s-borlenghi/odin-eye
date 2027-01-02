@@ -1,6 +1,7 @@
-import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { type FormEvent, type MouseEvent as PageMouseEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { api, type MemoryMatch, type MemoryQuestion, type MemorySort, type MemoryView } from '../../api.ts';
 import { t } from '../../languages/index.ts';
+import { offer } from '../../lib/menu.ts';
 import { useKept } from '../../state/kept.ts';
 import { useProgram } from '../../state/workspace.ts';
 import { AskDialog } from '../shared/AskDialog.tsx';
@@ -19,11 +20,22 @@ const isText = (sort: MemorySort) => sort === 'text' || sort === 'wide';
 const PAUSE = 500;
 
 /** `moment` is another one after each step of the program. */
-type Props = { isRunning: boolean; moment: unknown; /** Shows a place in memory. */ onOpen?(address: string): void };
+type Props = {
+  isRunning: boolean; moment: unknown;
+  /** Shows a place in memory. */
+  onOpen?(address: string): void;
+  /** Stops the program when it uses this place. */
+  onWatch(address: string, size: number, isReadToo: boolean): void;
+};
+/** The button does the same as the right mouse button on its row. Pressed with a key, it has no place of the mouse. */
+const openMenu = ({ currentTarget }: PageMouseEvent) => {
+  const { left, bottom } = currentTarget.getBoundingClientRect();
+  currentTarget.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: left, clientY: bottom }));
+};
 
 /** Finds the place of a value in the memory of the program, by searching again after it changed. */
-export function MemorySearch({ isRunning, moment, onOpen }: Props) {
-  const { report } = useProgram();
+export function MemorySearch({ isRunning, moment, onOpen, onWatch }: Props) {
+  const { copy, report } = useProgram();
   const [view, setView] = useState<MemoryView>();
   const [sort, setSort] = useKept<MemorySort>('memory sort', 'u32');
   const [question, setQuestion] = useState<MemoryQuestion>('is');
@@ -82,8 +94,23 @@ export function MemorySearch({ isRunning, moment, onOpen }: Props) {
     setQuestion('is');
   };
 
+  const hold = (match: MemoryMatch) => void use(api.holdMemory(match.address, !match.isHeld));
+  const onMenu = (event: PageMouseEvent, match: MemoryMatch) => offer(event, [
+    match.now !== null && [
+      { title: t('Stop when the program writes here'), run: () => onWatch(match.address, match.size, false) },
+      { title: t('Stop when it reads or writes here'), run: () => onWatch(match.address, match.size, true) },
+    ],
+    match.now !== null && [
+      { title: t('Change the value'), run: () => setChanged(match) },
+      { title: match.isHeld ? t('Do not hold it any more') : t('Hold this value'), run: () => hold(match) },
+    ],
+    [
+      onOpen && { title: t('Show it in the memory'), run: () => onOpen(match.address) },
+      { title: t('Copy the address'), run: () => void copy(match.address) },
+    ],
+  ].map((group) => group || []));
   const row = (match: MemoryMatch) => (
-    <li key={match.address}>
+    <li key={match.address} onContextMenu={(event) => onMenu(event, match)}>
       {onOpen
         ? <button className="link" title={`${match.name ?? ''} ${match.address}`.trim()} onClick={() => onOpen(match.address)}>{match.name ?? match.address}</button>
         : <span title={`${match.name ?? ''} ${match.address}`.trim()}>{match.name ?? match.address}</span>}
@@ -91,7 +118,8 @@ export function MemorySearch({ isRunning, moment, onOpen }: Props) {
         ? <small>{t('gone')}</small>
         : <button className={`link value ${match.now !== match.old ? 'other' : ''}`} title={`${t('Before:')} ${match.old}`} onClick={() => setChanged(match)}>{match.now || '""'}</button>}
       <input type="checkbox" checked={match.isHeld} aria-label={t('Hold this value')} title={t('Hold this value')}
-        onChange={() => void use(api.holdMemory(match.address, !match.isHeld))} />
+        onChange={() => hold(match)} />
+      <button className="link" aria-label={t('More')} title={t('More')} onClick={openMenu}>⋯</button>
     </li>
   );
   const held = view?.held ?? [];

@@ -72,6 +72,8 @@ pub struct MatchView {
     /// Nothing if the memory is gone.
     now: Option<String>,
     is_held: bool,
+    /// How many bytes of it can be watched.
+    size: u8,
 }
 
 /// A new search, or one in what was found before.
@@ -132,6 +134,7 @@ pub fn view(session: &Session) -> Result<MemoryView, String> {
         old: text_of(sort, &found.old),
         now: (!found.new.is_empty()).then(|| text_of(sort, &found.new)),
         is_held: hunt.held.contains_key(&found.address),
+        size: watched_size(sort, found.address),
     };
     let rows = hunt.of.map(|(sort, _)| {
         let found = debugging.debugger.matches(SHOWN_MATCHES).into_iter();
@@ -200,6 +203,28 @@ pub fn hold(session: &Session, address: &str, is_held: bool) -> Result<MemoryVie
     }
     drop(hunt);
     view(session)
+}
+
+/// The value of a place as the user looked for it. Without a search, as a whole number.
+pub fn text_at(debugging: &Debugging, address: u64, size: u8, value: u64) -> String {
+    let hunt = hunt_of(debugging);
+    let sort = match sort_at(&hunt, address) {
+        Ok((Sort::F32, _)) if size == 4 => Sort::F32,
+        Ok((Sort::F64, _)) if size == 8 => Sort::F64,
+        _ => Sort::U64,
+    };
+    text_of(sort, &value.to_le_bytes()[..usize::from(size.min(8))])
+}
+
+/// Of a text only the first letter.
+fn watched_size(sort: Sort, address: u64) -> u8 {
+    match sort {
+        Sort::U8 | Sort::Text => 1,
+        Sort::Wide if address % 2 == 1 => 1,
+        Sort::U16 | Sort::Wide => 2,
+        Sort::U32 | Sort::F32 => 4,
+        Sort::U64 | Sort::F64 => 8,
+    }
 }
 
 const NO_TEXT: &str = "Write the text to search for.";

@@ -91,6 +91,8 @@ Windows tells only one thread what a program does: the one that started it. So `
 - **The list of calls:** 64-bit programs describe for each function how it moves the stack (`frames.rs` follows that). 32-bit ones do not, so there it is partly a guess.
 - **Finding a value:** `search.rs` reads all memory that the program may change and keeps each page with a match as it was, with one bit for each place. The next search reads only these pages again and compares. It knows nothing about Windows, so its tests use invented memory. In the app, `memory.rs` turns what the user writes into bytes and back.
 - **Holding a value:** the thread of the debugger writes the value again about 50 times a second. Between two times the program can see its own value.
+- **Stopping when a place in memory is used:** the processor does it, with four registers of each thread, so the program stays as fast as before. It reports it after the instruction, in the same way as a single step. A thread that is just beginning gets its registers from Windows and forgets ours, so all threads are told a second time a moment later (`YOUNG`).
+- **Conditions:** `condition.rs` reads and calculates them. If one is not true, the program goes on like from any breakpoint. That takes much longer than the instruction itself, so a breakpoint in a busy loop makes the program slow.
 - **Addresses:** Windows loads a program somewhere else each time. `debug.rs` translates: the page shows the addresses of the file, and values are the real ones.
 
 ## How the page works

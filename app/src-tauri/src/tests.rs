@@ -466,6 +466,18 @@ fn debugs_the_open_program() {
     assert_eq!(now["address"], 0x1020);
     assert_eq!(now["frames"][1]["address"], 0x1016);
 
+    // A condition that is not true, and a place that is read by the function of the system.
+    assert!(debug::set_condition(&mut session, "0x140001020", "rax is 5").is_err());
+    let points = debug::set_condition(&mut session, "0x140001020", "u8[0x140002000] == 0x69");
+    let points = to_value(points.unwrap()).unwrap();
+    assert_eq!(points[0]["condition"], "u8[0x140002000] == 0x69");
+    let on = |place, is_on| debug::watch(&session, place, None, true, is_on);
+    let now = to_value(on("0x140002000", true).unwrap()).unwrap();
+    assert_eq!(now["watched"][0]["size"], 4);
+    assert!(on("0x10", true).is_err());
+    let now = to_value(on("0x140002000", false).unwrap()).unwrap();
+    assert_eq!(now["watched"], json!([]));
+
     debug::set_register(&mut session, "rax", "0x40").unwrap();
     assert!(debug::set_register(&mut session, "rax", "many").is_err());
     debug::set_breakpoint(&mut session, "ExitProcess", true).unwrap();
@@ -552,6 +564,8 @@ fn debugs_a_32_bit_program() {
         let mut session = folder.open(&working_32_bit_program()).unwrap();
         debug::set_breakpoint(&mut session, "0x401020", true).unwrap();
         debug::start(&mut session, "", is_hidden, true).unwrap();
+        // The function of the system reads the text.
+        debug::watch(&session, "0x402000", Some(8), true, true).unwrap();
         use crate::memory::{Question, Sort, search};
         let found = search(&session, Sort::Text, Question::Is, "invented", true).unwrap();
         assert!(to_value(found).unwrap()["count"].as_u64().unwrap() >= 1);
@@ -569,7 +583,17 @@ fn debugs_a_32_bit_program() {
         assert_eq!(now["call"]["name"], "lstrlenA");
         assert_eq!(now["stack"][0]["note"], "\"invented\"");
         assert_eq!(now["registers"].as_array().unwrap()[0]["name"], "eax");
-        assert_eq!(go(DebugMove::Over, None)["registers"][0]["value"], "8");
+        let now = go(DebugMove::Run, None);
+        assert_eq!(now["state"]["kind"], "watched");
+        assert_eq!(now["state"]["old"], now["state"]["new"]);
+        assert_eq!(now["watched"][0]["size"], 8);
+        assert_eq!(now["address"], Value::Null);
+        // It reads the letters one after the other.
+        let mut now = go(DebugMove::To, Some(0x100B));
+        while now["state"]["kind"] == "watched" {
+            now = go(DebugMove::To, Some(0x100B));
+        }
+        assert_eq!(now["registers"][0]["value"], "8");
         let now = go(DebugMove::Run, None);
         assert_eq!(now["address"], 0x1020);
         assert_eq!(now["frames"][1]["address"], 0x1010);

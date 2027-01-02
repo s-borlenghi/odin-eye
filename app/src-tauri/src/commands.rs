@@ -500,6 +500,28 @@ pub fn write_debugger(
     state.read(|session| debug::write(session, place, bytes))
 }
 
+/// An empty condition: the breakpoint always stops.
+#[tauri::command(async)]
+pub fn set_condition(
+    state: tauri::State<State>,
+    place: &str,
+    condition: &str,
+) -> Result<Vec<BreakpointView>, String> {
+    state.change(|session| debug::set_condition(session, place, condition))
+}
+
+/// Stops the program when it writes to a place in memory, or also when it reads there.
+#[tauri::command(async)]
+pub fn watch_memory(
+    state: tauri::State<State>,
+    place: &str,
+    size: Option<u8>,
+    is_read_too: bool,
+    is_on: bool,
+) -> Result<DebugView, String> {
+    state.read(|session| debug::watch(session, place, size, is_read_too, is_on))
+}
+
 /// Searches the memory of the running program, or only in what was found before.
 #[tauri::command(async)]
 pub fn search_memory(
