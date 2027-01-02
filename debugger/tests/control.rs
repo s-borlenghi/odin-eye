@@ -221,12 +221,12 @@ fn stops_a_running_program_and_ends_it() {
         ));
     }
     debugger.stop();
-    assert!(
-        matches!(debugger.wait(LONG).state, State::Ended { .. }) || {
-            std::thread::sleep(Duration::from_millis(200));
-            matches!(debugger.look().state, State::Ended { .. })
-        }
-    );
+    // It still counts as paused until Windows reports the end.
+    let end = Instant::now() + LONG;
+    while !matches!(debugger.look().state, State::Ended { .. }) {
+        assert!(Instant::now() < end, "it has not ended in time");
+        std::thread::sleep(Duration::from_millis(10));
+    }
     // Nobody is there any more to answer.
     assert!(debugger.read(0x10000, 4).is_empty());
 }

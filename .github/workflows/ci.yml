@@ -21,7 +21,15 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy -p odin-eye -p odin-eye-debugger --all-targets -- -D warnings
       # On Windows this runs a small invented program in the debugger.
-      - run: cargo test -p odin-eye -p odin-eye-debugger
+      - run: cargo test -p odin-eye -p odin-eye-debugger 2>&1 | tee tests.txt
+        shell: bash
+      # Everybody can read this, but only people with an account can read the whole output.
+      - if: failure()
+        shell: bash
+        run: |
+          [ -f tests.txt ] || exit 0
+          grep -E -A3 "panicked at|^error" tests.txt | head -40 | tr -d '\r' \
+            | awk '{ text = text "%0A" $0 } END { if (text) print "::error title=Failed tests::" text }'
 
   # The desktop app. Its page is built first, because it becomes a part of the program.
   app:
