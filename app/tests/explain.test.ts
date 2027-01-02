@@ -103,3 +103,24 @@ test('groups of numbers and older decimal numbers', () => {
   assert.equal(first('float_1 = cpu::sin(float_1);'), 'Keeps cpu::sin(float_1) in float_1.');
   assert.equal(first('atomic_set_bit::<u32>(rcx, 3);'), 'Sets bit 3 of the number in memory at rcx to 1. No other thread can come between.');
 });
+
+test('structures, lists and types', () => {
+  assert.deepEqual(explain('struct A { field_0: u32, field_10: &mut [u16] } // rcx, rax_2'), [
+    'A structure: values that stand side by side in memory. Odin Eye found it in the way this function uses an address.',
+    '&mut [u16]: the address of a list. Bytes of each value in it: 2.',
+  ]);
+  assert.equal(first('field_18: &mut B,'), 'A field of the structure. It begins 0x18 bytes behind the start, and its type is &mut B.');
+  assert.deepEqual(explain('fn start(rcx: &mut A, edx: u32) -> u32 {').slice(0, 2), [
+    'The function starts here. It probably gets these values: rcx: &mut A, edx: u32.',
+    'It gives back a value of this type: u32.',
+  ]);
+  assert.equal(explain('fn start() {').length, 1);
+  assert.deepEqual(explain('return;'), ['The function ends here. It gives back nothing.']);
+  // What is changed can be a part of something.
+  assert.equal(first('rcx.field_8 = 5;'), 'Keeps 5 in rcx.field_8.');
+  assert.equal(first('rcx.field_8.field_10 += edx;'), 'Adds edx to rcx.field_8.field_10.');
+  assert.equal(first('rdx[r8 - 1] = 0;'), 'Keeps 0 in rdx[r8 - 1].');
+  assert.equal(first('rax[rcx + 2] |= 1;'), 'Sets those bits of rax[rcx + 2] that are set in 1.');
+  assert.equal(first('if rax[rcx & 3] == 5 {'), 'The lines inside only run if this is true: rax[rcx & 3] is equal to 5.');
+  assert.match(explain('eax = rcx.field_10;')[2]!, /^\.field_10: the value 0x10 bytes behind the address/);
+});

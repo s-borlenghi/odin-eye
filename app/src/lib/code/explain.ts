@@ -13,6 +13,13 @@ const LONGEST_LINE = 4000;
 /** Bytes that are seen as several numbers: `f32x4(xmm0)`. */
 const SEVERAL = /\b[fiu]\d+x\d+\b/;
 
+/** What a line changes: a variable, a field of a structure or an item of a list. */
+const PLACE = String.raw`(\w+(?:[.[].*?)?)`;
+const KEPT = new RegExp(`^${PLACE} = (.*);$`);
+const CHANGED = new RegExp(`^${PLACE} ([-+*/%&|^]|<<|>>)= (.*);$`);
+/** A line that only says which type a field has. */
+const FIELD = /^field_([0-9a-f]+): (.+),$/;
+
 /** What the line does, and then what the words in it mean. O(n) steps for n letters, for each of a few signs. */
 export function explain(text: string, isTable = false): string[] {
   if (text.length > LONGEST_LINE) return [];
@@ -28,10 +35,17 @@ export const hasTable = (lines: readonly { text: string }[]) => lines.some(({ te
 function action(code: string, isTable: boolean): string[] {
   let found: RegExpMatchArray | null;
   if (code.startsWith('//')) return [];
-  if ((found = code.match(/^fn .*?\((.*)\) \{$/))) {
-    return found[1]
-      ? [t('The function starts here. It probably gets these values: {values}.', { values: found[1] })]
-      : [t('The function starts here. No values that it gets were found.')];
+  if (/^struct \w+ \{/.test(code)) return [t('A structure: values that stand side by side in memory. Odin Eye found it in the way this function uses an address.')];
+  if ((found = code.match(FIELD))) {
+    return [t('A field of the structure. It begins {distance} bytes behind the start, and its type is {type}.', { distance: found[1] === '0' ? '0' : `0x${found[1]}`, type: found[2]! })];
+  }
+  if ((found = code.match(/^fn .*?\((.*)\)(?: -> (.+))? \{$/))) {
+    return [
+      found[1]
+        ? t('The function starts here. It probably gets these values: {values}.', { values: found[1] })
+        : t('The function starts here. No values that it gets were found.'),
+      ...(found[2] ? [t('It gives back a value of this type: {type}.', { type: found[2] })] : []),
+    ];
   }
   if ((found = code.match(/^if (.*) \{ return (.*); \}$/))) {
     return [t('If this is true, the function ends with the call in this line: {question}.', { question: question(found[1]!) }), ...call(found[2]!)];
@@ -79,6 +93,7 @@ function action(code: string, isTable: boolean): string[] {
       : t('This runs if the value is {values}.', { values: short(found[1]!.replaceAll(' | ', ', ').replaceAll('..=', '–')) }),
     ...(found[2] ? leave(found[2]) : [])];
   }
+  if (code === 'return;') return [t('The function ends here. It gives back nothing.')];
   if ((found = code.match(/^return (.*);$/))) return leave(found[1]!);
   if ((found = code.match(/^cpu::prefetch\((.*)\);$/))) {
     return [t('Fetches the memory at {place} early, so that it is there when the program needs it. This changes nothing.', { place: short(found[1]!) })];
@@ -88,7 +103,7 @@ function action(code: string, isTable: boolean): string[] {
   if ((found = code.match(/^float_argument\((.*)\);$/))) {
     return [t('The next call gets this decimal number: {value}.', { value: short(found[1]!) })];
   }
-  if ((found = code.match(/^(\w+) = (.*);$/)) && SEVERAL.test(found[2]!)) {
+  if ((found = code.match(KEPT)) && SEVERAL.test(found[2]!)) {
     return [t('Calculates with several numbers at once, and keeps the result in {name}.', { name: found[1]! })];
   }
   if ((found = code.match(/^write::<[uf]\d+>\((.*)\);$/))) {
@@ -109,8 +124,8 @@ function action(code: string, isTable: boolean): string[] {
   if ((found = code.match(/^(?:let )?(is_[0-9a-f]+) = (.*);$/))) {
     return [t('Keeps the answer to this question for later, in {name}: {question}.', { name: found[1]!, question: question(found[2]!) })];
   }
-  if ((found = code.match(/^(\w+) ([-+*/%&|^]|<<|>>)= (.*);$/))) return [change(found[1]!, found[2]!, short(found[3]!))];
-  if ((found = code.match(/^(\w+) = (.*);$/))) return keep(found[1]!, found[2]!);
+  if ((found = code.match(CHANGED))) return [change(found[1]!, found[2]!, short(found[3]!))];
+  if ((found = code.match(KEPT))) return keep(found[1]!, found[2]!);
   return call(code.replace(/;$/, ''));
 }
 
@@ -269,6 +284,14 @@ function words(text: string): string[] {
   const group = code.match(/\b([fiu]\d+)x(\d+)\b/);
   if (group) notes.push(t('{type}: the same bytes, seen as a group of {count} numbers of the kind {kind}. Each one is calculated on its own.', { type: group[0], count: group[2]!, kind: group[1]! }));
   for (const [word, note] of groupWords(code)) if (word.test(code)) notes.push(note);
+  const field = code.match(/(\w+|\))\.field_([0-9a-f]+)\b/);
+  if (field) notes.push(t('{name}: the value {distance} bytes behind the address on the left side of the point. The structure stands above the function.', { name: `.field_${field[2]}`, distance: field[2] === '0' ? '0' : `0x${field[2]}` }));
+  if (/[\w)]\[[^\]]/.test(code) && !SEVERAL.test(code)) notes.push(t('list[2]: one value in a list. The number says which one, and the first one is 0.'));
+  if (/&mut [A-Z]/.test(code)) notes.push(t('&mut A: the address of a structure A.'));
+  const list = code.match(/&mut \[(?:[uf](\d+)|&)/);
+  if (list) notes.push(list[1]
+    ? t('&mut [{type}]: the address of a list. Bytes of each value in it: {count}.', { type: list[0].slice(6), count: Number(list[1]) / 8 })
+    : t('&mut [&mut …]: the address of a list of addresses.'));
   const size = code.match(/\bread::<([uf](\d+))>/);
   if (size) notes.push(t('read::<{type}>(…): the number that is in memory at this address. Its size in bytes: {count}.', { type: size[1]!, count: Number(size[2]) / 8 }));
   if (/\bf(?:32|64)\b|\d\.\d/.test(code)) notes.push(t('f32, f64, 2.5: numbers that can have something behind the point. f64 is more exact.'));
@@ -319,7 +342,7 @@ function split(code: string, sign: string): string[] {
   let start = 0;
   for (let place = 0; place < code.length; place += 1) {
     const letter = code[place]!;
-    if (letter === '"' || letter === '(' || letter === '{') {
+    if (letter === '"' || letter === '(' || letter === '{' || letter === '[') {
       place = endOf(code, place);
     } else if (code.startsWith(sign, place)) {
       parts.push(code.slice(start, place));
@@ -337,9 +360,9 @@ function endOf(code: string, start: number): number {
     const letter = code[place]!;
     if (letter === '"') {
       for (place += 1; place < code.length && code[place] !== '"'; place += 1) if (code[place] === '\\') place += 1;
-    } else if (letter === '(' || letter === '{') {
+    } else if (letter === '(' || letter === '{' || letter === '[') {
       depth += 1;
-    } else if (letter === ')' || letter === '}') {
+    } else if (letter === ')' || letter === '}' || letter === ']') {
       depth -= 1;
     }
     if (depth === 0) return place;

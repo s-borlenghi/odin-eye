@@ -18,7 +18,7 @@ export function RustCode({ code, lines, selected, range, variables, word, onWord
   const instructions = new Map(code.lines.map((line) => [line.address, line]));
   return <>
     <p className="rule-hint muted" title={t('Made by fixed rules. A variable has a name from a known function that uses it (file), or from the register or place on the stack where it is (rax_2, local_18). Arguments of calls are guesses. The list shows the exact code. Choose a line to read what it does.')}>
-      {t('Made by fixed rules: names and arguments are guesses. Choose a line to read what it does.')}
+      {t('Made by fixed rules: names, types and arguments are guesses. Choose a line to read what it does.')}
     </p>
     <LongList label="Rust" count={lines.length} rowHeight={22} target={selected} again={view} resetKey={code.start}
       row={(place) => {
