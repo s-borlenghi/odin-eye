@@ -334,6 +334,56 @@ impl Target {
         true
     }
 
+    /// The areas of memory that the program itself may change: their addresses and sizes.
+    pub fn changeable(&self) -> Vec<(u64, u64)> {
+        const CAN_CHANGE: u32 =
+            PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY;
+        let mut areas = Vec::new();
+        let mut place = 0_u64;
+        loop {
+            // SAFETY: zero is a good value for the answer, and it has the size that is said.
+            let area = unsafe {
+                let mut area: MEMORY_BASIC_INFORMATION = std::mem::zeroed();
+                let size = size_of::<MEMORY_BASIC_INFORMATION>();
+                let count = VirtualQueryEx(self.process, place as *const c_void, &mut area, size);
+                (count != 0).then_some(area)
+            };
+            let Some(area) = area.filter(|area| area.RegionSize > 0) else {
+                return areas;
+            };
+            let (start, size) = (area.BaseAddress as u64, area.RegionSize as u64);
+            // Touching a guard page would change what the program sees.
+            if area.State == MEM_COMMIT
+                && area.Protect & CAN_CHANGE != 0
+                && area.Protect & PAGE_GUARD == 0
+            {
+                areas.push((start, size));
+            }
+            let Some(next) = start.checked_add(size).filter(|&next| next > place) else {
+                return areas;
+            };
+            place = next;
+        }
+    }
+
+    /// Writes only if something else stands there, and only where the program itself may.
+    pub fn hold_value(&self, address: u64, bytes: &[u8]) {
+        let mut now = vec![0; bytes.len()];
+        if !self.read(address, &mut now) || now == bytes {
+            return;
+        }
+        // SAFETY: Windows checks the address in the other program. The bytes are as many as said.
+        unsafe {
+            WriteProcessMemory(
+                self.process,
+                address as *const c_void,
+                bytes.as_ptr().cast(),
+                bytes.len(),
+                std::ptr::null_mut(),
+            )
+        };
+    }
+
     /// Puts the instruction there that calls the debugger.
     pub fn patch(&mut self, address: u64) -> bool {
         if self.patches.contains_key(&address) {

@@ -6,15 +6,17 @@
 
 mod process;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::mpsc::{Receiver, Sender, TryRecvError};
 use std::sync::{Arc, Condvar, Mutex};
+use std::time::{Duration, Instant};
 
 use iced_x86::FlowControl;
 use windows_sys::Win32::Foundation::*;
 use windows_sys::Win32::System::Diagnostics::Debug::*;
 
 use crate::frames::{Memory, find_frames, instruction_at};
+use crate::search::Search;
 use crate::{Access, Event, Move, Question, Registers, Shared, Snapshot, Start, State, Why};
 use process::{BREAK, Started, Target, close, end, go_on, next_event, path_of};
 
@@ -22,6 +24,9 @@ use process::{BREAK, Started, Target, close, end, go_on, next_event, path_of};
 const WAIT: u32 = 15;
 /// A thread that was just stopped can still be on its way to report something.
 const LAST_EVENTS: u32 = 2;
+/// How often a held value is written again.
+const HOLD: Duration = Duration::from_millis(20);
+const MOST_HELD: usize = 1000;
 const MOST_EVENTS: usize = 500;
 const LONGEST_TEXT: usize = 2000;
 const ONE_STEP: u64 = 1 << 8;
@@ -92,6 +97,10 @@ struct Work {
     is_stopping: bool,
     events: Vec<Event>,
     ended: Option<u32>,
+    search: Option<Search>,
+    /// The places that keep their value.
+    keeps: BTreeMap<u64, Vec<u8>>,
+    kept: Instant,
 }
 
 /// Starts the program and works for it until it ends. The answer is given when it is started.
@@ -121,6 +130,7 @@ pub fn work(
             registers: Registers::default(),
             frames: Vec::new(),
             breakpoints: Vec::new(),
+            held: Vec::new(),
             events: Vec::new(),
         }),
         has_changed: Condvar::new(),
@@ -145,6 +155,9 @@ pub fn work(
         is_stopping: false,
         events: Vec::new(),
         ended: None,
+        search: None,
+        keeps: BTreeMap::new(),
+        kept: Instant::now(),
     };
     work.run(&questions);
 }
@@ -167,6 +180,12 @@ impl Work {
                 && let Some(event) = next_event(WAIT)
             {
                 self.handle(&event);
+            }
+            if !self.keeps.is_empty() && self.kept.elapsed() >= HOLD && self.ended.is_none() {
+                for (&address, bytes) in &self.keeps {
+                    self.target.hold_value(address, bytes);
+                }
+                self.kept = Instant::now();
             }
         }
         // What is known stays there to be read. Questions about memory have no answer any more.
@@ -228,6 +247,42 @@ impl Work {
                 answer,
             } => {
                 let _ = answer.send(self.target.read_most(address, size));
+            }
+            Question::Search {
+                kind,
+                wanted,
+                answer,
+            } => {
+                match (kind, &mut self.search) {
+                    (Some(kind), search) => {
+                        // The old one first: both together could take too much memory.
+                        *search = None;
+                        let areas = self.target.changeable();
+                        *search = Some(Search::new(&self.target, &areas, kind, &wanted));
+                    }
+                    (None, Some(search)) => search.again(&self.target, &wanted),
+                    (None, None) => {}
+                }
+                let found = self.search.as_ref().map(Search::found);
+                let _ = answer.send(found.unwrap_or_default());
+            }
+            Question::Matches { most, answer } => {
+                let search = self.search.as_ref();
+                let found = search.map(|search| search.first(&self.target, most));
+                let _ = answer.send(found.unwrap_or_default());
+            }
+            Question::Hold { address, bytes } => {
+                match bytes {
+                    Some(bytes) if self.keeps.len() < MOST_HELD => {
+                        self.target.hold_value(address, &bytes);
+                        self.keeps.insert(address, bytes);
+                    }
+                    Some(_) => {}
+                    None => {
+                        self.keeps.remove(&address);
+                    }
+                }
+                self.show();
             }
         }
     }
@@ -695,6 +750,10 @@ impl Work {
         now.registers = registers;
         now.frames = frames;
         now.breakpoints = self.breakpoints.iter().copied().collect();
+        let keeps = self.keeps.iter();
+        now.held = keeps
+            .map(|(&place, bytes)| (place, bytes.clone()))
+            .collect();
         now.events.clone_from(&self.events);
         drop(now);
         self.shared.has_changed.notify_all();

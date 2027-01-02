@@ -6,6 +6,7 @@
 
 pub mod frames;
 pub mod lines;
+pub mod search;
 #[cfg(all(windows, target_arch = "x86_64"))]
 mod windows;
 
@@ -15,6 +16,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use frames::Frame;
+use search::{Found, Kind, Match, Wanted};
 
 /// Whether programs can be debugged on this system.
 pub const IS_SUPPORTED: bool = cfg!(all(windows, target_arch = "x86_64"));
@@ -140,6 +142,8 @@ pub struct Snapshot {
     /// The functions that are not finished, the newest first.
     pub frames: Vec<Frame>,
     pub breakpoints: Vec<u64>,
+    /// The places that always keep their value, and these values.
+    pub held: Vec<(u64, Vec<u8>)>,
     /// The newest last. Only the last ones are kept.
     pub events: Vec<Event>,
 }
@@ -167,6 +171,21 @@ enum Question {
         address: u64,
         size: usize,
         answer: Sender<Vec<u8>>,
+    },
+    /// Without a kind it searches in what was found before.
+    Search {
+        kind: Option<Kind>,
+        wanted: Wanted,
+        answer: Sender<Found>,
+    },
+    Matches {
+        most: usize,
+        answer: Sender<Vec<Match>>,
+    },
+    /// Without bytes the place is free again.
+    Hold {
+        address: u64,
+        bytes: Option<Vec<u8>>,
     },
 }
 
@@ -291,6 +310,38 @@ impl Debugger {
             answer,
         });
         answered.recv().unwrap_or_default()
+    }
+
+    /// Searches all memory that the program may change. It may run meanwhile.
+    pub fn search(&self, kind: Kind, wanted: Wanted) -> Found {
+        self.ask_search(Some(kind), wanted)
+    }
+
+    /// Keeps only those places of the last search that fit now.
+    pub fn search_again(&self, wanted: Wanted) -> Found {
+        self.ask_search(None, wanted)
+    }
+
+    fn ask_search(&self, kind: Option<Kind>, wanted: Wanted) -> Found {
+        let (answer, answered) = channel();
+        self.ask(Question::Search {
+            kind,
+            wanted,
+            answer,
+        });
+        answered.recv().unwrap_or_default()
+    }
+
+    /// The first places of the last search.
+    pub fn matches(&self, most: usize) -> Vec<Match> {
+        let (answer, answered) = channel();
+        self.ask(Question::Matches { most, answer });
+        answered.recv().unwrap_or_default()
+    }
+
+    /// Writes these bytes there again and again while the program runs. Nothing: no more.
+    pub fn hold(&self, address: u64, bytes: Option<Vec<u8>>) {
+        self.ask(Question::Hold { address, bytes });
     }
 
     /// Fails only if the program has ended, and then there is nothing to do.
