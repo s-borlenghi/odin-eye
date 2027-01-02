@@ -3,7 +3,7 @@
  * Each task says what to find, where to look, and how the app knows that it is done. How it looks
  * is decided in `PracticePanel`.
  */
-import type { CodeStyle, PageName } from '../workspace.ts';
+import type { CodeStyle, PageName } from '../state/workspace.ts';
 
 /** The app shows this instead of a folder, because the program is inside of the app. */
 export const PRACTICE = 'practice.exe';

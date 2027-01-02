@@ -1,6 +1,6 @@
 # How it works
 
-For people who want to change the code. `AGENTS.md` lists every file; this page says how they work together.
+For people who want to change the code. `AGENTS.md` lists every folder and what its files do; this page says how they work together.
 
 ## The three parts
 
@@ -8,13 +8,13 @@ For people who want to change the code. `AGENTS.md` lists every file; this page 
 flowchart LR
   file[Program file] --> pe["src/pe for Windows<br>src/elf for Linux<br>read the format"]
   pe --> analysis["src/analysis<br>finds functions, texts, signs"]
-  analysis --> cli["src/main.rs<br>command line"]
+  analysis --> cli["src/cli<br>command line"]
   analysis --> app["app/src-tauri<br>answers questions"]
   app <--> page["app/src<br>the page in the window"]
 ```
 
 - **The library** (`src/pe`, `src/elf`, `src/analysis`) does all the work. It prints nothing and knows nothing about the app.
-- **The command line tool** (`src/main.rs`) prints what the library found, as text or as JSON.
+- **The command line tool** (`src/main.rs`, `src/cli/`) prints what the library found, as text or as JSON.
 - **The desktop app** has two sides. The Rust side (`app/src-tauri`) keeps the open file in memory. The page (`app/src`) only draws, and asks for what it needs.
 
 ## What happens when a file is opened
@@ -23,9 +23,9 @@ flowchart LR
 
 1. **Header and sections.** If this fails, the file is refused with an `Error`. `other.rs` then says what it is instead, for example a web page.
 2. **Imports and exports.** Libraries that are loaded later are in a second list, and come last in `imports`. If one of these lists is damaged, it stays empty, a line goes into `problems`, and the rest goes on. Malware is often damaged on purpose.
-3. **Code.** `code.rs` starts from the function table, the start address, the exports, the addresses in data and the functions that Windows lists for its protection (`src/pe/load_config.rs`), and follows each call. Then it looks between the functions; what it finds there must look like code. A bit for each byte remembers what was read, so nothing is read twice.
+3. **Code.** `code/intel.rs` starts from the function table, the start address, the exports, the addresses in data and the functions that Windows lists for its protection (`src/pe/load_config.rs`), and follows each call. Then it looks between the functions; what it finds there must look like code. A bit for each byte remembers what was read, so nothing is read twice.
 4. **Texts.** Letters inside of machine code are left out. That is why this comes after the code.
-5. **Names**, from imports, exports and small functions that only jump to an import. `start.rs` looks for `main` in what runs first.
+5. **Names**, from imports, exports and small functions that only jump to an import. `code/start.rs` looks for `main` in what runs first.
 
 **Linux files** have two descriptions of their parts: segments, which the system uses, and sections, which may be missing or wrong. `header.rs` takes the sections only if they fit the segments. Functions come from the symbols and from the data for cleaning up after errors (`frames.rs`). Calls to libraries go through small functions; `stubs.rs` gives them the name of their target. Addresses that the loader writes are known from `dynamic.rs`, so the emulator has them too.
 
@@ -33,7 +33,7 @@ Many compilers call an import through a small function that only jumps there. `P
 
 After that every question is a binary search. The listing, the graph and the Rust view of a function are made only when somebody looks at it.
 
-**Code for ARM** has a reader of its own, `src/analysis/arm/`, which gives the same result as `code.rs`. Every instruction has 4 bytes, so an address needs two of them: first the page, then the place in it. The reader therefore remembers what each register holds. On Windows a function can have several entries in the function table; `function_table.rs` joins them.
+**Code for ARM** has a reader of its own, `src/analysis/code/arm/`, which gives the same result as `intel.rs`. Every instruction has 4 bytes, so an address needs two of them: first the page, then the place in it. The reader therefore remembers what each register holds. On Windows a function can have several entries in the function table; `function_table.rs` joins them.
 
 ## Two kinds of numbers
 
@@ -46,24 +46,24 @@ After that every question is a binary search. The listing, the graph and the Rus
 
 ## How library functions are recognised
 
-`known.rs` calculates a number from the bytes of a function and looks it up. Addresses in the code are left out, because they differ in each program. A function that only passes its arguments on looks like many others, so it needs more bytes of its own. What the file itself says (exports, imports) counts more, and a name of the user counts most.
+`recognise/known.rs` calculates a number from the bytes of a function and looks it up. Addresses in the code are left out, because they differ in each program. A function that only passes its arguments on looks like many others, so it needs more bytes of its own. What the file itself says (exports, imports) counts more, and a name of the user counts most.
 
-For another version of a library: `cargo run --release --example learn -- 64 <libraries> 32 <libraries> > src/analysis/known.txt`. Then check the names against the map of a linker (`/MAP`) and against the exports of Windows files: a wrong name is worse than none.
+For another version of a library: `cargo run --release --example learn -- 64 <libraries> 32 <libraries> > src/analysis/recognise/known.txt`. Then check the names against the map of a linker (`/MAP`) and against the exports of Windows files: a wrong name is worse than none.
 
 ## How the Rust view is made
 
 `src/analysis/pseudocode/` works in steps, by fixed rules:
 
-1. `lift.rs` turns each instruction into simple steps, such as "`eax` becomes `ecx + 4`". What it does not know stays visible as machine code. `decimals.rs` does the same for decimal numbers in `xmm0` to `xmm15`. Such a register can hold several numbers, so it first finds out which parts are still needed. `floats.rs` translates the older decimal numbers of 32-bit programs: it follows how high their pile is, so that each place keeps one name, such as `float_1`. If the height is not certain, the instructions stay as they are. `wide.rs` describes instructions for several numbers at once, such as `f32x4(xmm0) + f32x4(xmm1)`: a text with places for values, whose inside is not simplified.
+1. `lift/` turns each instruction into simple steps, such as "`eax` becomes `ecx + 4`". What it does not know stays visible as machine code. `decimals.rs` does the same for decimal numbers in `xmm0` to `xmm15`. Such a register can hold several numbers, so it first finds out which parts are still needed. `floats.rs` translates the older decimal numbers of 32-bit programs: it follows how high their pile is, so that each place keeps one name, such as `float_1`. If the height is not certain, the instructions stay as they are. `wide.rs` describes instructions for several numbers at once, such as `f32x4(xmm0) + f32x4(xmm1)`: a text with places for values, whose inside is not simplified.
    For ARM, `arm.rs` and `arm_wide.rs` do this step. All others are the same for both. In the table of registers `sp`, `x29` and `x0` have the places of `rsp`, `rbp` and `rax`.
-2. `flow.rs` puts calculations together and removes what nobody uses. `parts.rs` forgets the old value of a register that is only partly written, if nobody looks at the rest. `value.rs` does the arithmetic. In 32-bit programs `stack.rs` and `pushes.rs` follow the stack, and `arguments.rs` knows how many arguments library functions take. `rules.rs` says which registers hold arguments and which ones a call must keep: this differs between Windows and Linux.
+2. `flow/` puts calculations together and removes what nobody uses. `parts.rs` forgets the old value of a register that is only partly written, if nobody looks at the rest. `value.rs` does the arithmetic. What is about calls is in `calls/`. In 32-bit programs `stack.rs` and `pushes.rs` follow the stack, and `arguments.rs` knows how many arguments library functions take. `rules.rs` says which registers hold arguments and which ones a call must keep: this differs between Windows and Linux.
 3. `structure.rs` finds `if` and loops in the jumps.
 4. `variables.rs` finds out which values belong together: `rax` can hold a file first and a number later, and those are two variables. It names them after the Windows functions that use them (`windows.txt`, `linux.txt`), otherwise after their register. The user's own names come from the notes. A name belongs to the place where the variable gets its first value, so it survives when other names change.
 5. `write.rs` writes the text.
 
 Three tests run random code before and after step 2, for 64-bit, 32-bit and ARM programs, and check that both do the same. They also check that no value is ever read from the wrong variable. They cannot find a wrong description of an instruction, so each one needs a test with the expected text.
 
-The help beside the code comes from the page: `lib/explain.ts` reads the finished line and says what it does, and `lib/windows.ts` knows what common Windows functions do. A new kind of line in `write.rs` needs a rule there.
+The help beside the code comes from the page: `lib/code/explain.ts` reads the finished line and says what it does, and `lib/code/knownFunctions.ts` knows what common Windows functions do. A new kind of line in `write.rs` needs a rule there.
 
 ## How the emulator works
 
@@ -76,10 +76,11 @@ The help beside the code comes from the page: `lib/explain.ts` reads the finishe
 
 ## How the page works
 
-- `workspace.ts` holds what all pages share: the open file, the history, and problems.
+- `state/workspace.ts` holds what all pages share: the open file, the history, and problems.
 - `api.ts` has one function for each question to the Rust side. The answers have the same names in `commands.rs` and `views.rs`.
-- **Long lists** can have a million rows. The page gets only their numbers, and then the rows that can be seen, piece by piece (`useChunks.ts`, `lib/pieces.ts`, `LongList.tsx`).
-- `lib/` has the logic that needs no window. Put new logic there: it can be tested with `npm test`.
+- **Long lists** can have a million rows. The page gets only their numbers, and then the rows that can be seen, piece by piece (`state/useChunks.ts`, `lib/pieces.ts`, `components/shared/LongList.tsx`).
+- `components/frame/` is around each page, `components/code/` shows code, and `components/shared/` is used by several pages.
+- `lib/` has the logic that needs no window, and `lib/code/` the part about code. Put new logic there: it can be tested with `npm test`.
 
 ## The tutorial
 
@@ -93,19 +94,19 @@ The tasks are in `app/src/guide/practice.ts`: what to find, which places on the 
 
 | You want to | Do this |
 |---|---|
-| Change how functions of two versions are paired | `Matcher::run` in `src/analysis/compare.rs` has the order of the steps. Measure with files that have names: hide the names, and see how many pairs are right |
-| Add a packer | Add its section names to `SECTION_NAMES` in `src/analysis/packed.rs` |
-| Add a sign | Add a `Rule` in `src/analysis/signs.rs` (`RULES` for Windows, `LINUX_RULES` for Linux): one function of each group must be there. Add its two texts to each file in `app/src/languages/` |
+| Change how functions of two versions are paired | `Matcher::run` in `src/analysis/versions/compare.rs` has the order of the steps. Measure with files that have names: hide the names, and see how many pairs are right |
+| Add a packer | Add its section names to `SECTION_NAMES` in `src/analysis/recognise/packed.rs` |
+| Add a sign | Add a `Rule` in `src/analysis/recognise/signs.rs` (`RULES` for Windows, `LINUX_RULES` for Linux): one function of each group must be there. Add its two texts to each file in `app/src/languages/` |
 | Add a text to a page | Write `t('The English text')`, and add it to each language file. `npm test` says what is missing |
-| Explain another Windows function | Add its name to a group in `app/src/lib/windows.ts`. A new group needs a translation |
-| Add a language | Add it to `LANGUAGES` and `FILES` in `languages/index.ts`, draw its flag in `components/Flag.tsx`, and translate a copy of `it.json` |
+| Explain another Windows function | Add its name to a group in `app/src/lib/code/knownFunctions.ts`. A new group needs a translation |
+| Add a language | Add it to `LANGUAGES` and `FILES` in `languages/index.ts`, draw its flag in `components/frame/Flag.tsx`, and translate a copy of `it.json` |
 | Add a question to the Rust side | Write it in `commands.rs`, name it in `main.rs`, and add it to `api.ts` |
 | Add a lesson | Add it to `app/src/guide/lessons.ts`. Its pictures belong in `app/public/guide/` |
 | Read another file format | It becomes a module beside `src/pe`. Write the decision into `docs/decisions.md` first |
 
 ## How it is tested
 
-- `cargo test` uses small invented files from `src/pe/bytes.rs` and `src/analysis/code.rs`. Some tests damage each byte of them, one after the other: nothing may crash.
+- `cargo test` uses small invented files from the `testing.rs` files in `src/pe`, `src/elf` and `src/analysis/code`. Some tests damage each byte of them, one after the other: nothing may crash.
 - `cargo run --release --example damage -- <folder>` reads damaged copies of the programs in a folder. Use it after a change in `src/pe` or `src/analysis`. It prints the number of each copy that crashed; the same folder gives the same copies.
 - `npm test` checks the logic of the page and that each language is complete.
 - GitHub runs all tests on Windows, macOS and Linux after each push to `main`.

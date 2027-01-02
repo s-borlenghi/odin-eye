@@ -1,10 +1,10 @@
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
-import { api, type ListName, type Order, type Row } from '../api.ts';
-import { t } from '../languages/index.ts';
-import { count } from '../lib/format.ts';
-import { useKept } from '../kept.ts';
-import { useChunks } from '../useChunks.ts';
-import { useWorkspace } from '../workspace.ts';
+import { api, type ListName, type Order, type Row } from '../../api.ts';
+import { t } from '../../languages/index.ts';
+import { count } from '../../lib/format.ts';
+import { useKept } from '../../state/kept.ts';
+import { useChunks } from '../../state/useChunks.ts';
+import { useWorkspace } from '../../state/workspace.ts';
 import { LongList } from './LongList.tsx';
 
 const WAIT = 150;

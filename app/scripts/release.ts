@@ -70,7 +70,7 @@ async function release(root: string, wanted?: string) {
 }
 
 if (import.meta.main) {
-  const root = dirname(dirname(fileURLToPath(import.meta.url)));
+  const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
   await release(root, process.argv[2]).catch((error: Error) => {
     console.error(error.message);
     process.exitCode = 1;

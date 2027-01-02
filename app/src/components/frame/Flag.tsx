@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { Language } from '../languages/index.ts';
+import type { Language } from '../../languages/index.ts';
 
 /** Our own small flags: Windows shows letters instead of the flags of its emoji. */
 export function Flag({ language }: { language: Language }) {

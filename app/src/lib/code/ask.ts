@@ -5,7 +5,7 @@
  * - Texts in a program can be written to mislead an AI, and that AI may have tools. So the question
  *   begins with instructions which say that the program is only something to study.
  */
-import type { CodeLine, FunctionView, Links, Reference, Row, RustLine } from '../api.ts';
+import type { CodeLine, FunctionView, Links, Reference, Row, RustLine } from '../../api.ts';
 
 const MOST_LINES = 2000;
 const MOST_USES = 50;

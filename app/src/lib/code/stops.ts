@@ -1,6 +1,6 @@
 /** Says in words why the emulator stopped. */
-import type { CrashReason, Stop } from '../api.ts';
-import { t } from '../languages/index.ts';
+import type { CrashReason, Stop } from '../../api.ts';
+import { t } from '../../languages/index.ts';
 
 const CRASHES: Record<CrashReason, { title: string }> = {
   null: { title: 'The program would crash here. It uses the address {address}, where nothing can ever be. Probably a pointer was never set, or a function gave back 0 and nobody checked it.' },

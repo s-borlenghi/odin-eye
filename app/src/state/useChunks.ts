@@ -1,6 +1,6 @@
 /** Reads a long list piece by piece, only where the user looks. */
 import { useCallback, useRef, useState } from 'react';
-import { Pieces } from './lib/pieces.ts';
+import { Pieces } from '../lib/pieces.ts';
 
 const CHUNK = 128;
 /** More pieces than this are forgotten, so that scrolling through everything stays small. */

@@ -1,0 +1,44 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { foldSame, nextChange } from '../src/lib/code/difference.ts';
+import { colourWords, variablesIn } from '../src/lib/code/rust.ts';
+
+test('words of Rust get their colours', () => {
+  const line = 'eax = Open("a // \\" b", 0x10); // why';
+  const words = colourWords(line);
+  assert.equal(words.map(([, word]) => word).join(''), line);
+  const kinds = new Map(words.map(([kind, word]) => [word, kind]));
+  assert.equal(kinds.get('eax'), 'register');
+  assert.equal(kinds.get('Open'), 'name');
+  assert.equal(kinds.get('"a // \\" b"'), 'text');
+  assert.equal(kinds.get('0x10'), 'number');
+  assert.equal(kinds.get('// why'), 'keyword');
+});
+
+test('a variable of a line is found once, also if it is written in two widths', () => {
+  const variables = new Map([['rcx', '1@start'], ['ecx', '1@start'], ['file', '0@10'], ['text', '2@10']]);
+  assert.deepEqual(variablesIn('file = Open(ecx, rcx, "text"); // text', variables), ['file', 'ecx']);
+  assert.deepEqual(variablesIn('return 5;', variables), []);
+  assert.deepEqual(colourWords('rax_2 = 1;')[0], ['register', 'rax_2']);
+});
+
+test('only changes and the lines around them are shown', () => {
+  const line = (change: 'same' | 'removed' | 'added') => ({ change });
+  const same = (count: number) => Array.from({ length: count }, () => line('same'));
+  const lines = [...same(20), line('removed'), line('added'), ...same(9), line('added'), ...same(20)];
+  const rows = foldSame(lines, false);
+  const shown = rows.map((row) => (row.kind === 'fold' ? row.count : row.line.change[0]));
+  assert.deepEqual(shown, ['s', 15, 's', 's', 's', 's', 'r', 'a', ...Array(9).fill('s'), 'a', 's', 's', 's', 's', 16]);
+  // Nothing is lost, and without a change nothing is hidden.
+  assert.equal(rows.reduce((sum, row) => sum + (row.kind === 'fold' ? row.count : 1), 0), lines.length);
+  assert.equal(foldSame(lines, true).length, lines.length);
+  assert.equal(foldSame(same(30), false).length, 30);
+  assert.deepEqual(foldSame([], false), []);
+
+  assert.equal(nextChange(rows, -1, 1), 6);
+  assert.equal(nextChange(rows, 6, 1), 17);
+  assert.equal(nextChange(rows, 17, 1), 6);
+  assert.equal(nextChange(rows, 17, -1), 6);
+  assert.equal(nextChange(rows, 6, -1), 17);
+  assert.equal(nextChange(foldSame(same(5), false), -1, 1), undefined);
+});

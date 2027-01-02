@@ -14,8 +14,8 @@ const read = (path: string) => readFileSync(new URL(path, root), 'utf8').replace
 const quoted = (code: string) => [...code.matchAll(/'((?:[^'\\\n]|\\.)*)'/g)].map(([, text]) => text!.replaceAll("\\'", "'"));
 
 function textsOfPages(): string[] {
-  const files = globSync('app/src/{components,pages,lib}/*.{ts,tsx}', { cwd: root }).map((file) => read(file.replaceAll('\\', '/')));
-  const code = [...files, read('app/src/workspace.ts'), read('app/src/App.tsx')].join('\n').replace(/^import .*$/gm, '');
+  const files = globSync('app/src/{components,pages,lib,state}/**/*.{ts,tsx}', { cwd: root }).map((file) => read(file.replaceAll('\\', '/')));
+  const code = [...files, read('app/src/App.tsx')].join('\n').replace(/^import .*$/gm, '');
   // Given to t() directly, or as a title that is translated where it is drawn.
   const direct = [...code.matchAll(/\bt\(\s*(?:[^'()]*\? )?('(?:[^'\\\n]|\\.)*')(?: : ('[^'\n]*'))?/g)]
     .flatMap(([, first, second]) => quoted(`${first} ${second ?? ''}`));
@@ -62,7 +62,7 @@ for (const language of Object.keys(LANGUAGES).filter((name) => name !== 'en')) {
 }
 
 test('no page writes English words without translating them', () => {
-  const files = globSync('app/src/{components,pages}/*.tsx', { cwd: root });
+  const files = globSync('app/src/{components,pages}/**/*.tsx', { cwd: root });
   for (const file of files) {
     const code = read(file.replaceAll('\\', '/')).replace(/\/\*\*?.*?\*\/|\/\/ .*$/gms, '');
     assert.deepEqual(code.match(/`[A-Z][a-z]+[^a-zA-Z`][^`]*`|\?[^:?\n]*: '[A-Z][a-z]+'\}|<i>\{kind\}/g) ?? [], [], file);

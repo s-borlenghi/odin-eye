@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, type Comparison, type Difference, type DifferenceKind, type DifferentLine } from '../api.ts';
-import { Card } from '../components/Card.tsx';
-import { LongList } from '../components/LongList.tsx';
-import { useKept } from '../kept.ts';
+import { Card } from '../components/shared/Card.tsx';
+import { LongList } from '../components/shared/LongList.tsx';
+import { useKept } from '../state/kept.ts';
 import { t } from '../languages/index.ts';
-import { foldSame, nextChange } from '../lib/difference.ts';
+import { foldSame, nextChange } from '../lib/code/difference.ts';
 import { count, fullAddress } from '../lib/format.ts';
-import { colourWords } from '../lib/rust.ts';
-import { useProgram } from '../workspace.ts';
+import { colourWords } from '../lib/code/rust.ts';
+import { useProgram } from '../state/workspace.ts';
 
 const KINDS: { kind: DifferenceKind; title: string }[] = [
   { kind: 'changed', title: 'Changed' },

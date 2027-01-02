@@ -30,13 +30,13 @@ call npx tauri dev
 exit /b %errorlevel%
 
 :package
-node package.mjs
+node scripts/package.mjs
 exit /b %errorlevel%
 
 :release
 call "%~f0" test || exit /b 1
 cd /d "%~dp0app"
-node release.ts %2
+node scripts/release.ts %2
 exit /b %errorlevel%
 
 :test

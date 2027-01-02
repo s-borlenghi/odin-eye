@@ -1,7 +1,7 @@
-import { Card } from '../components/Card.tsx';
-import { PracticeCard } from '../components/PracticePanel.tsx';
+import { Card } from '../components/shared/Card.tsx';
+import { PracticeCard } from '../components/frame/PracticePanel.tsx';
 import { t } from '../languages/index.ts';
-import { useWorkspace } from '../workspace.ts';
+import { useWorkspace } from '../state/workspace.ts';
 
 export function WelcomePage() {
   const { recent, busy, chooseFile, openPath, show } = useWorkspace();

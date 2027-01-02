@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { explain, hasTable } from '../src/lib/explain.ts';
+import { explain, hasTable } from '../src/lib/code/explain.ts';
 
 /** What the line does. The words that are explained after it are left out. */
 const first = (line: string, isTable = false) => explain(line, isTable)[0];

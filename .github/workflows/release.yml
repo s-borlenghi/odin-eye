@@ -35,7 +35,7 @@ jobs:
       - run: npm test
         working-directory: app
       # On Linux with an invented screen, because the app is started once.
-      - run: ${{ runner.os == 'Linux' && 'xvfb-run' || '' }} node package.mjs ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+      - run: ${{ runner.os == 'Linux' && 'xvfb-run' || '' }} node scripts/package.mjs ${{ github.ref_type == 'tag' && github.ref_name || '' }}
         working-directory: app
       - uses: actions/upload-artifact@v4
         with:

@@ -1,8 +1,8 @@
 import { useEffect } from 'react';
-import { PracticePanel } from './components/PracticePanel.tsx';
-import { Sidebar } from './components/Sidebar.tsx';
-import { StatusBar } from './components/StatusBar.tsx';
-import { Titlebar } from './components/Titlebar.tsx';
+import { PracticePanel } from './components/frame/PracticePanel.tsx';
+import { Sidebar } from './components/frame/Sidebar.tsx';
+import { StatusBar } from './components/frame/StatusBar.tsx';
+import { Titlebar } from './components/frame/Titlebar.tsx';
 import { t, tell } from './languages/index.ts';
 import { isShortcut } from './lib/system.ts';
 import { BytesPage } from './pages/BytesPage.tsx';
@@ -14,7 +14,7 @@ import { ListPage } from './pages/ListPage.tsx';
 import { OverviewPage } from './pages/OverviewPage.tsx';
 import { SearchPage } from './pages/SearchPage.tsx';
 import { WelcomePage } from './pages/WelcomePage.tsx';
-import { useNewWorkspace, type PageName, WorkspaceProvider } from './workspace.ts';
+import { useNewWorkspace, type PageName, WorkspaceProvider } from './state/workspace.ts';
 
 export function App() {
   const workspace = useNewWorkspace();

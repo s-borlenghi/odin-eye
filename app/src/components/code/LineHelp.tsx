@@ -1,8 +1,8 @@
 import { useMemo } from 'react';
-import type { RustLine } from '../api.ts';
-import { t } from '../languages/index.ts';
-import { explain, hasTable } from '../lib/explain.ts';
-import { variablesIn } from '../lib/rust.ts';
+import type { RustLine } from '../../api.ts';
+import { t } from '../../languages/index.ts';
+import { explain, hasTable } from '../../lib/code/explain.ts';
+import { variablesIn } from '../../lib/code/rust.ts';
 
 type Props = {
   lines: RustLine[]; line: RustLine; variables: ReadonlyMap<string, string>;

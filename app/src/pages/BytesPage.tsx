@@ -1,10 +1,10 @@
 import { useCallback } from 'react';
 import { api } from '../api.ts';
-import { LongList } from '../components/LongList.tsx';
+import { LongList } from '../components/shared/LongList.tsx';
 import { t } from '../languages/index.ts';
 import { hex } from '../lib/format.ts';
-import { useChunks } from '../useChunks.ts';
-import { useProgram } from '../workspace.ts';
+import { useChunks } from '../state/useChunks.ts';
+import { useProgram } from '../state/workspace.ts';
 
 const ROW = 16;
 

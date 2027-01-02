@@ -1,9 +1,9 @@
-import type { FunctionView, RustLine } from '../api.ts';
-import { t } from '../languages/index.ts';
-import { colourWords } from '../lib/rust.ts';
-import { keepText, lineClass, type Range } from '../lib/range.ts';
-import { useWorkspace } from '../workspace.ts';
-import { LongList } from './LongList.tsx';
+import type { FunctionView, RustLine } from '../../api.ts';
+import { t } from '../../languages/index.ts';
+import { colourWords } from '../../lib/code/rust.ts';
+import { keepText, lineClass, type Range } from '../../lib/code/range.ts';
+import { useWorkspace } from '../../state/workspace.ts';
+import { LongList } from '../shared/LongList.tsx';
 
 type Props = {
   code: FunctionView; lines: RustLine[]; selected: number; range: Range;

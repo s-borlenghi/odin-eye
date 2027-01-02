@@ -10,7 +10,7 @@ Version 2.0.0 is published for Windows, macOS and Linux. Goal: see that it works
 | QA of 1.0.0: overview, guide, Rust view with decimal numbers, help beside the code | engineer | open |
 | Look at the app on a real Mac and on Linux | engineer | open |
 | Read the translations: Italian by the engineer, the others by people who speak them | engineer | open |
-| Read and understand the code: `src/pe/`, then `src/analysis/code.rs` | engineer | open |
+| Read and understand the code: `src/pe/`, then `src/analysis/code/` | engineer | open |
 
 ## Plan
 Each step ends with tests, a hunt for bugs, a merge and a version on GitHub.

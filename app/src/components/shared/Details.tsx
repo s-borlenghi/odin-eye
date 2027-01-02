@@ -1,8 +1,8 @@
 import { type ReactNode, useEffect, useState } from 'react';
-import { api, type FunctionView, type Links, type Reference } from '../api.ts';
-import { t } from '../languages/index.ts';
-import { count, kindOfUse, size } from '../lib/format.ts';
-import { useWorkspace } from '../workspace.ts';
+import { api, type FunctionView, type Links, type Reference } from '../../api.ts';
+import { t } from '../../languages/index.ts';
+import { count, kindOfUse, size } from '../../lib/format.ts';
+import { useWorkspace } from '../../state/workspace.ts';
 
 type Props = {
   code: FunctionView;

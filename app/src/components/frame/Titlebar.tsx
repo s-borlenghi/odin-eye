@@ -1,8 +1,8 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useEffect, useRef, useState } from 'react';
-import { t } from '../languages/index.ts';
-import { isShortcut, systemOf } from '../lib/system.ts';
-import { useWorkspace } from '../workspace.ts';
+import { t } from '../../languages/index.ts';
+import { isShortcut, systemOf } from '../../lib/system.ts';
+import { useWorkspace } from '../../state/workspace.ts';
 import { LanguageMenu } from './LanguageMenu.tsx';
 
 /** macOS draws its own three buttons at the left. */

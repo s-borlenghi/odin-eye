@@ -5,6 +5,7 @@ Newest first. `/design` adds a line after each decision.
 ## Decided
 | Date | Decision | Reason |
 |---|---|---|
+| 2027-01-02 | Files are sorted into folders by what they are about, in the library and in the page. `src/pe` stays one folder | The folders had grown to 20 files. In `src/pe` each file is one list of the format, and the map of the format is the best order for them |
 | 2027-01-02 | `yaxpeax-arm` and `yaxpeax-arch` in the library | Like for Intel code, reading every ARM instruction correctly is years of work. They are small, written in Rust, and their licence (0BSD) allows everything. They only give the text and the parts of an instruction; what it means is our own code |
 | 2027-01-02 | The Rust view for ARM uses the same steps as for Intel, with its own translation (`arm.rs`) | Everything after the translation stays one piece of code, and both kinds of programs look the same |
 | 2027-01-01 | Library functions are recognised by fingerprints that we make ourselves from the libraries of Microsoft's compiler (14.52) and the Windows SDK (10.0.26100). Only a number and a name for each function are in the project | Nobody else's list and licence is needed, and no code of Microsoft is given away. Other versions are only recognised where the code is the same |
@@ -38,7 +39,7 @@ Newest first. `/design` adds a line after each decision.
 | 2026-12-31 | The app also runs on macOS and Linux. It still reads only Windows programs | The engineer wants it, and the library never needed Windows. |
 | 2026-12-31 | `run release` finds the version number from the commit messages, and a person confirms it | The messages already say what kind of change it is. Not every push is worth a new version |
 | 2026-12-31 | A small decompiler of our own that writes Rust, by fixed rules | The engineer wants it without AI. It shows what it cannot translate, and a test runs random code before and after simplifying to check that both do the same |
-| 2026-12-31 | An installer (NSIS) for one user, and a zip file, from `app/package.mjs` | No administrator rights are needed, and the same script runs here and on GitHub |
+| 2026-12-31 | An installer (NSIS) for one user, and a zip file, from `app/scripts/package.mjs` | No administrator rights are needed, and the same script runs here and on GitHub |
 | 2026-12-31 | A guide inside the app, with and without AI | It should teach people, not only give answers |
 | 2026-12-31 | A reverse engineering tool with a desktop app, no longer only a first look | The engineer wants a tool to study programs and malware. The library stays usable without the app |
 | 2026-12-31 | Static only: files are never run, debugged or changed. Since 2027-01-01 the emulator can calculate their code, on an invented processor | Malware must not run on the user's computer. It also keeps the tool simple |

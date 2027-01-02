@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { CodeLine, FunctionView } from '../src/api.ts';
-import { compose, functionFacts, lineText, partFacts, rowFacts, rustTexts } from '../src/lib/ask.ts';
-import { lineClass, rangeOf } from '../src/lib/range.ts';
+import { compose, functionFacts, lineText, partFacts, rowFacts, rustTexts } from '../src/lib/code/ask.ts';
+import { lineClass, rangeOf } from '../src/lib/code/range.ts';
 
 const full = (address: number) => (0x1000 + address).toString(16);
 const line = (address: number, text: string, note: string | null = null): CodeLine => (

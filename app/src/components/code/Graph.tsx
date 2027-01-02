@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { CodeLine, FunctionView } from '../api.ts';
-import { t } from '../languages/index.ts';
-import { layOut, toPath } from '../lib/graph.ts';
-import { keepText, lineClass, type Range } from '../lib/range.ts';
-import { useWorkspace } from '../workspace.ts';
+import type { CodeLine, FunctionView } from '../../api.ts';
+import { t } from '../../languages/index.ts';
+import { layOut, toPath } from '../../lib/code/graph.ts';
+import { keepText, lineClass, type Range } from '../../lib/code/range.ts';
+import { useWorkspace } from '../../state/workspace.ts';
 import { CodeText } from './CodeText.tsx';
 
 const LINE_HEIGHT = 20;

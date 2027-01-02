@@ -1,10 +1,10 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react';
-import { api } from '../api.ts';
+import { api } from '../../api.ts';
 import {
   isDone, isRightAnswer, PLACES, PRACTICE, type Situation, type Task, TASKS, whereToLook,
-} from '../guide/practice.ts';
-import { t } from '../languages/index.ts';
-import { useWorkspace } from '../workspace.ts';
+} from '../../guide/practice.ts';
+import { t } from '../../languages/index.ts';
+import { useWorkspace } from '../../state/workspace.ts';
 
 const LOOK_AGAIN = 300;
 

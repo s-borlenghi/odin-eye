@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import type { CodeLine } from '../api.ts';
+import type { CodeLine } from '../../api.ts';
 
 /** One instruction in colours, with the name or text that it refers to. */
 export const CodeText = memo(function CodeText({ line, onFollow }: {

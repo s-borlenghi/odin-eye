@@ -1,9 +1,9 @@
 import { useMemo } from 'react';
-import type { FunctionView } from '../api.ts';
-import { keepText, lineClass, type Range } from '../lib/range.ts';
-import { useWorkspace } from '../workspace.ts';
+import type { FunctionView } from '../../api.ts';
+import { keepText, lineClass, type Range } from '../../lib/code/range.ts';
+import { useWorkspace } from '../../state/workspace.ts';
 import { CodeText } from './CodeText.tsx';
-import { LongList } from './LongList.tsx';
+import { LongList } from '../shared/LongList.tsx';
 
 type Props = { code: FunctionView; selected: number; range: Range; /** The line that the emulator calculates next. */ now?: number; onSelect(line: number, more: boolean): void; onFollow(address: number): void };
 

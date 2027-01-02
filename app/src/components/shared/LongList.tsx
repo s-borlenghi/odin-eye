@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { keep, readKept } from '../kept.ts';
-import { scrollTo, seenRows } from '../lib/window.ts';
+import { keep, readKept } from '../../state/kept.ts';
+import { scrollTo, seenRows } from '../../lib/visibleRows.ts';
 
 type Props = {
   label: string;

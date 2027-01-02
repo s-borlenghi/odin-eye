@@ -1,4 +1,4 @@
-import type { Cell } from '../api.ts';
+import type { Cell } from '../../api.ts';
 
 /** Names with their values, and what a value could mean. */
 export function Values({ cells }: { cells: Cell[] }) {

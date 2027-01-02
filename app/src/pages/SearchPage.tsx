@@ -1,9 +1,9 @@
 import { type FormEvent, useState } from 'react';
 import { api, type Hit, type SearchKind } from '../api.ts';
-import { LongList } from '../components/LongList.tsx';
+import { LongList } from '../components/shared/LongList.tsx';
 import { t } from '../languages/index.ts';
 import { count, hex } from '../lib/format.ts';
-import { useProgram } from '../workspace.ts';
+import { useProgram } from '../state/workspace.ts';
 
 const KINDS: Record<SearchKind, { title: string; example: string }> = {
   bytes: { title: 'Bytes', example: '48 8B ?? 0?' },

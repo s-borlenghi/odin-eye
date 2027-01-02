@@ -2,12 +2,12 @@
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { api, type AddedNotes, type Overview } from './api.ts';
+import { api, type AddedNotes, type Overview } from '../api.ts';
 import { forgetKept } from './kept.ts';
-import { currentLanguage, type Language, loadLanguage, storeLanguage, t } from './languages/index.ts';
-import { fullAddress } from './lib/format.ts';
-import { back, forward, type History, start, visit } from './lib/history.ts';
-import { type PracticeProgress, readPractice, storePractice } from './guide/practice.ts';
+import { currentLanguage, type Language, loadLanguage, storeLanguage, t } from '../languages/index.ts';
+import { fullAddress } from '../lib/format.ts';
+import { back, forward, type History, start, visit } from '../lib/history.ts';
+import { type PracticeProgress, readPractice, storePractice } from '../guide/practice.ts';
 import { readRecent, rememberRecent } from './recent.ts';
 
 export type PageName =

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { currentLanguage, LANGUAGES, t } from '../languages/index.ts';
-import { compose, type Question } from '../lib/ask.ts';
-import { count } from '../lib/format.ts';
-import { copyText } from '../lib/system.ts';
-import { useWorkspace } from '../workspace.ts';
+import { currentLanguage, LANGUAGES, t } from '../../languages/index.ts';
+import { compose, type Question } from '../../lib/code/ask.ts';
+import { count } from '../../lib/format.ts';
+import { copyText } from '../../lib/system.ts';
+import { useWorkspace } from '../../state/workspace.ts';
 
 type Props = {
   /** What can be copied. The first one is chosen. */

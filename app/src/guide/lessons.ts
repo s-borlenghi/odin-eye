@@ -1,5 +1,5 @@
 /** The lessons of the guide. Only text and data: how they look is decided in `GuidePage`. */
-import type { CodeStyle, PageName } from '../workspace.ts';
+import type { CodeStyle, PageName } from '../state/workspace.ts';
 
 /** A button that brings the reader to the place that a lesson is about. */
 export type Try = { title: string; page: Exclude<PageName, 'guide'>; style?: CodeStyle; go?: 'start' };

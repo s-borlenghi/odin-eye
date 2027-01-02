@@ -1,13 +1,13 @@
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { api, type FunctionView, type MachineView, type MemoryRow, type Move } from '../api.ts';
-import { Listing } from '../components/Listing.tsx';
-import { Values } from '../components/Values.tsx';
-import { useKept } from '../kept.ts';
+import { Listing } from '../components/code/Listing.tsx';
+import { Values } from '../components/code/Values.tsx';
+import { useKept } from '../state/kept.ts';
 import { t } from '../languages/index.ts';
 import { count } from '../lib/format.ts';
-import { explainStop } from '../lib/stops.ts';
-import { noteOf } from '../lib/windows.ts';
-import { useProgram } from '../workspace.ts';
+import { explainStop } from '../lib/code/stops.ts';
+import { noteOf } from '../lib/code/knownFunctions.ts';
+import { useProgram } from '../state/workspace.ts';
 
 const MOVES: { how: Move; title: string; hint: string; keys: string }[] = [
   { how: 'back', title: 'Back', hint: 'Takes the last step back.', keys: 'F6' },

@@ -18,7 +18,7 @@ A desktop app, command line tool and Rust library that show what is inside progr
 - No file may crash the tool. Read bytes only through `src/pe/bytes.rs`, and return an `Error` instead of `unwrap` or `bytes[..]`. Tests may use both.
 - Limit everything whose size comes from the file.
 - Text from a file is escaped before it is printed: it could send commands to the terminal.
-- The library in `src/` prints nothing and knows nothing about the app. Only `src/main.rs` and `src/report.rs` print.
+- The library in `src/` prints nothing and knows nothing about the app. Only `src/main.rs` prints, and `src/cli/` makes the text.
 - Work on a whole file takes O(n) or O(n log n) steps, and a question about one address O(log n). Say it in a comment where it is not obvious.
 - The page in `app/src` shows text from a file only as text, never as HTML.
 - The app sends nothing to the internet. A question for an AI is only shown and copied, without file names or folders in it.
@@ -37,7 +37,7 @@ A desktop app, command line tool and Rust library that show what is inside progr
 ## Modules
 | Place | Purpose |
 |---|---|
-| `src/pe/bytes.rs` | Reads numbers from bytes; also the small invented file for the tests |
+| `src/pe/bytes.rs` | Reads numbers from bytes |
 | `src/pe/headers.rs` | What the file is and which machine it is for |
 | `src/pe/sections.rs` | The section table |
 | `src/pe/layout.rs` | Turns a memory address into a file position and back |
@@ -52,30 +52,32 @@ A desktop app, command line tool and Rust library that show what is inside progr
 | `src/pe/contents.rs` | What the lists of a file say, in one form for both systems |
 | `src/pe/other.rs` | Says what a file is that is no program |
 | `src/pe/error.rs` | What can be wrong with a file |
+| `src/pe/testing.rs` | The small invented file for the tests |
 | `src/elf/` | The same for Linux: `header.rs` reads the parts, `dynamic.rs` what the loader needs, `symbols.rs` the symbols, `frames.rs` where functions start and end, `stubs.rs` the calls to libraries, `names.rs` makes names of C++ and Rust readable, `testing.rs` has the small invented file |
 | `src/analysis/program.rs` | Everything that is known about one file, and its names |
-| `src/analysis/code.rs` | Finds functions, and who refers to what |
-| `src/analysis/arm/` | The same for ARM: `code.rs` finds functions, `text.rs` writes an instruction, `mod.rs` knows where it leads |
-| `src/analysis/start.rs` | Finds `main` |
-| `src/analysis/listing.rs` | The lines of one function, and the ways through it |
-| `src/analysis/pseudocode/` | Writes a function as Rust: `lift.rs` translates instructions, `decimals.rs` those for decimal numbers, `floats.rs` the older ones of 32-bit programs, `wide.rs` describes those for several numbers at once, `arm.rs` and `arm_wide.rs` do all this for ARM, `value.rs` calculates, `flow.rs` simplifies, `parts.rs` knows which bytes of a register are needed, `stack.rs`, `pushes.rs` and `arguments.rs` follow the stack and the arguments, `structure.rs` finds `if` and loops, `variables.rs` separates and names the variables, `windows.rs`, `windows.txt` and `linux.txt` know the arguments of library functions, `rules.rs` the rules for calls, `write.rs` makes the text |
-| `src/analysis/compare.rs`, `difference.rs` | Finds the same functions in two versions of a program, and shows line by line what changed in one |
 | `src/analysis/texts.rs` | Finds readable texts |
-| `src/analysis/known.rs`, `known.txt` | Recognises functions of the C and C++ libraries that are built into a program |
 | `src/analysis/search.rs` | Searches for bytes, texts and numbers |
-| `src/analysis/signs.rs` | What is unusual, and why it matters |
-| `src/analysis/packed.rs` | Recognises packed programs, and data behind the end of a program |
+| `src/analysis/code/` | Finds functions, and who refers to what: `mod.rs` has what all processors share, `intel.rs` reads Intel and AMD code, `ends.rs` finds where functions end, `start.rs` finds `main`, `listing.rs` makes the lines of one function and the ways through it, `testing.rs` has small invented files with code |
+| `src/analysis/code/arm/` | The same for ARM: `reader.rs` finds functions, `text.rs` writes an instruction, `mod.rs` knows where it leads |
+| `src/analysis/recognise/` | `known.rs` and `known.txt` recognise functions of the C and C++ libraries that are built into a program, `packed.rs` packed programs and data behind the end of a program, `signs.rs` what is unusual, and why it matters |
+| `src/analysis/versions/` | `compare.rs` finds the same functions in two versions of a program, `difference.rs` shows line by line what changed in one |
+| `src/analysis/pseudocode/` | Writes a function as Rust: `value.rs` calculates, `structure.rs` finds `if` and loops, `variables.rs` separates and names the variables, `write.rs` makes the text, `tests/` has fixed examples and random programs |
+| `src/analysis/pseudocode/lift/` | Translates instructions: `mod.rs` the common ones, `decimals.rs` those for decimal numbers, `floats.rs` the older ones of 32-bit programs, `wide.rs` describes those for several numbers at once, `arm.rs` and `arm_wide.rs` do all this for ARM |
+| `src/analysis/pseudocode/flow/` | `mod.rs` simplifies, `parts.rs` knows which bytes of a register are needed |
+| `src/analysis/pseudocode/calls/` | `rules.rs` has the rules for calls, `stack.rs`, `pushes.rs` and `arguments.rs` follow the stack and the arguments, `names.rs`, `windows.txt` and `linux.txt` know the arguments of library functions |
 | `src/emulator/` | Calculates code on an invented processor: `mod.rs` takes steps forwards and back, `memory.rs` knows who owns each address, `integers.rs` and `decimals.rs` have the instructions, `windows.rs` what a few harmless library functions do |
-| `src/options.rs` | Reads the command line |
-| `src/report.rs` | Turns the result into text |
-| `src/json.rs` | Turns the result into JSON, for other programs |
-| `src/main.rs` | Connects them and sets the exit code |
+| `src/cli/` | The command line: `options.rs` reads it, `report.rs` turns the result into text, `json.rs` into JSON for other programs |
+| `src/main.rs` | Connects them, prints, and sets the exit code |
 | `tests/program.rs` | Runs the finished program |
 | `examples/learn.rs` | Makes `known.txt` from the libraries of a compiler |
 | `examples/damage.rs` | Reads damaged copies of real files, to find crashes |
 | `app/src-tauri/src/` | The app behind the window: `commands.rs` answers the page, `lists.rs` the long lists, `machine.rs` moves the emulator, `notes.rs` stores names and comments, `versions.rs` compares with an older file, `folders.rs` brings notes of old versions to their new folder. `installer.nsh` adds to the installer for Windows |
 | `app/practice/` | The small program that the tutorial is about, and its source |
-| `app/src/` | The page: `workspace.ts` is what all parts share, `api.ts` all questions to the app, `kept.ts` what a page remembers, `lib/` logic without a window, `guide/` the lessons and the tasks of the tutorial, `languages/` the translations (a new text needs one in each file; a test finds missing ones), then `components/`, `pages/` and `styles/` |
+| `app/src/` | The page: `api.ts` has all questions to the app, `pages/` one file for each page, `guide/` the lessons and the tasks of the tutorial, `languages/` the translations (a new text needs one in each file; a test finds missing ones), `styles/` the looks |
+| `app/src/state/` | `workspace.ts` is what all parts share, `kept.ts` what a page remembers, `recent.ts` the last files, `useChunks.ts` reads long lists piece by piece |
+| `app/src/components/` | `frame/` is around each page, `code/` shows code, `shared/` is used by several pages |
+| `app/src/lib/` | Logic without a window. What is about code is in `lib/code/` |
+| `app/scripts/` | `package.mjs` makes the files that people download, `release.ts` publishes a version |
 
 ## Commands
 ```

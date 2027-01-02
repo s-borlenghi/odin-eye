@@ -1,5 +1,5 @@
-import { t } from '../languages/index.ts';
-import { noteOf } from './windows.ts';
+import { t } from '../../languages/index.ts';
+import { noteOf } from './knownFunctions.ts';
 
 /**
  * Says in simple words what a line of the Rust view does. Only fixed rules for the lines that

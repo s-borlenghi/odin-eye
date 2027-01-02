@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { t } from '../languages/index.ts';
-import { count } from '../lib/format.ts';
-import { type PageName, useWorkspace } from '../workspace.ts';
+import { t } from '../../languages/index.ts';
+import { count } from '../../lib/format.ts';
+import { type PageName, useWorkspace } from '../../state/workspace.ts';
 import { AboutDialog } from './AboutDialog.tsx';
 
 type Entry = [PageName, string, number?];

@@ -1,9 +1,9 @@
 import type { Overview, Section } from '../api.ts';
-import { Card } from '../components/Card.tsx';
+import { Card } from '../components/shared/Card.tsx';
 import { chooseLesson } from '../guide/progress.ts';
 import { t, tell } from '../languages/index.ts';
 import { buildDate, count, hex, size } from '../lib/format.ts';
-import { useProgram } from '../workspace.ts';
+import { useProgram } from '../state/workspace.ts';
 
 const LEVELS = { warning: 'Warning', look: 'Look closer', note: 'Good to know' };
 

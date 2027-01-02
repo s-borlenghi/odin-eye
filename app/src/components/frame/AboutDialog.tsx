@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react';
-import { version } from '../../package.json';
-import { api } from '../api.ts';
-import { t } from '../languages/index.ts';
-import { useWorkspace } from '../workspace.ts';
+import { version } from '../../../package.json';
+import { api } from '../../api.ts';
+import { t } from '../../languages/index.ts';
+import { useWorkspace } from '../../state/workspace.ts';
 
 /** Who made the app, and under which licence. */
 export function AboutDialog({ onClose }: { onClose(): void }) {

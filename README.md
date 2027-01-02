@@ -132,7 +132,7 @@ You need [Rust](https://rustup.rs), [Node.js](https://nodejs.org) 24 and what [T
 | `run release` | Runs all tests, then publishes the next version. For maintainers |
 | `cargo build --release` | Builds only the command line tool. This needs only Rust |
 
-In PowerShell, write `.\run` instead of `run`. On macOS and Linux, use these commands in `app/`: `npm ci`, then `npx tauri dev` to try the app or `node package.mjs` to make the files for your system.
+In PowerShell, write `.\run` instead of `run`. On macOS and Linux, use these commands in `app/`: `npm ci`, then `npx tauri dev` to try the app or `node scripts/package.mjs` to make the files for your system.
 
 ### Rust library
 

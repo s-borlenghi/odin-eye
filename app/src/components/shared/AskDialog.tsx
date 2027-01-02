@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { t } from '../languages/index.ts';
+import { t } from '../../languages/index.ts';
 
 type Props = {
   title: string; hint: string; value: string;

@@ -1,6 +1,6 @@
 /** Everything the page can ask the program behind it. Addresses are counted from the image base. */
 import { invoke } from '@tauri-apps/api/core';
-import type { WayKind } from './lib/graph.ts';
+import type { WayKind } from './lib/code/graph.ts';
 
 export type Section = {
   name: string; address: number; memorySize: number; filePosition: number; fileSize: number;

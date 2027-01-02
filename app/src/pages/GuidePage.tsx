@@ -1,12 +1,12 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { Card } from '../components/Card.tsx';
-import { PracticeCard } from '../components/PracticePanel.tsx';
+import { Card } from '../components/shared/Card.tsx';
+import { PracticeCard } from '../components/frame/PracticePanel.tsx';
 import { EXAMPLE, LESSONS, type Part, type Try, WORDS } from '../guide/lessons.ts';
 import { TASKS } from '../guide/practice.ts';
 import { type Progress, readProgress, storeProgress } from '../guide/progress.ts';
 import { t } from '../languages/index.ts';
 import { systemOf } from '../lib/system.ts';
-import { useWorkspace } from '../workspace.ts';
+import { useWorkspace } from '../state/workspace.ts';
 
 /** Stands before the lessons, and is what new users see first. */
 const PRACTICE_LESSON = 'practice';

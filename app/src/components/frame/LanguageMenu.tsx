@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { type Language, LANGUAGES, t } from '../languages/index.ts';
-import { useWorkspace } from '../workspace.ts';
+import { type Language, LANGUAGES, t } from '../../languages/index.ts';
+import { useWorkspace } from '../../state/workspace.ts';
 import { Flag } from './Flag.tsx';
 
 const ALL = Object.keys(LANGUAGES) as Language[];

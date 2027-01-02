@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
 import { api, type Reference, type Row } from '../api.ts';
-import { CopyDialog } from '../components/CopyDialog.tsx';
-import { CutNote } from '../components/Details.tsx';
-import { RowList } from '../components/RowList.tsx';
-import { useKept } from '../kept.ts';
+import { CopyDialog } from '../components/shared/CopyDialog.tsx';
+import { CutNote } from '../components/shared/Details.tsx';
+import { RowList } from '../components/shared/RowList.tsx';
+import { useKept } from '../state/kept.ts';
 import { t } from '../languages/index.ts';
-import { rowFacts, SHOWN_USES, type Use } from '../lib/ask.ts';
+import { rowFacts, SHOWN_USES, type Use } from '../lib/code/ask.ts';
 import { count, kindOfUse } from '../lib/format.ts';
-import { useProgram } from '../workspace.ts';
+import { useProgram } from '../state/workspace.ts';
 
 type Props = { list: 'texts' | 'imports' | 'exports' };
 

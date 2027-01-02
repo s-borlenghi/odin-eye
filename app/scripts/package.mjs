@@ -5,7 +5,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync,
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const app = dirname(fileURLToPath(import.meta.url));
+const app = dirname(dirname(fileURLToPath(import.meta.url)));
 const root = dirname(app);
 const target = resolve(root, process.env.CARGO_TARGET_DIR || 'target');
 const out = join(target, 'package');

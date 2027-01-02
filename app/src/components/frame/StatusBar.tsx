@@ -1,5 +1,5 @@
-import { t } from '../languages/index.ts';
-import { useWorkspace } from '../workspace.ts';
+import { t } from '../../languages/index.ts';
+import { useWorkspace } from '../../state/workspace.ts';
 
 const HELP: Partial<Record<string, string>> = {
   code: 'Enter follow · Space next view · N name · ; comment · Shift choose more · Ctrl+C copy',

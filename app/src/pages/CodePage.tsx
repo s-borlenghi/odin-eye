@@ -1,20 +1,20 @@
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { api, type FunctionView, type RustLine } from '../api.ts';
-import { AskDialog } from '../components/AskDialog.tsx';
-import { CopyDialog } from '../components/CopyDialog.tsx';
-import { Details } from '../components/Details.tsx';
-import { Graph } from '../components/Graph.tsx';
-import { LineHelp } from '../components/LineHelp.tsx';
-import { Listing } from '../components/Listing.tsx';
-import { RowList } from '../components/RowList.tsx';
-import { RustCode } from '../components/RustCode.tsx';
+import { AskDialog } from '../components/shared/AskDialog.tsx';
+import { CopyDialog } from '../components/shared/CopyDialog.tsx';
+import { Details } from '../components/shared/Details.tsx';
+import { Graph } from '../components/code/Graph.tsx';
+import { LineHelp } from '../components/code/LineHelp.tsx';
+import { Listing } from '../components/code/Listing.tsx';
+import { RowList } from '../components/shared/RowList.tsx';
+import { RustCode } from '../components/code/RustCode.tsx';
 import { t } from '../languages/index.ts';
-import { functionFacts, lineText, partFacts, type Question, rustTexts } from '../lib/ask.ts';
+import { functionFacts, lineText, partFacts, type Question, rustTexts } from '../lib/code/ask.ts';
 import { count, hex } from '../lib/format.ts';
-import { rangeOf } from '../lib/range.ts';
-import { variablesIn } from '../lib/rust.ts';
+import { rangeOf } from '../lib/code/range.ts';
+import { variablesIn } from '../lib/code/rust.ts';
 import { copyText, isShortcut } from '../lib/system.ts';
-import { type CodeStyle, useProgram } from '../workspace.ts';
+import { type CodeStyle, useProgram } from '../state/workspace.ts';
 
 type Editing = { what: 'name' | 'comment' | 'variable'; address: number; value: string };
 
