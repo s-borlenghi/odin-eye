@@ -73,6 +73,7 @@ export const LESSONS: Lesson[] = [
       ] },
       { kind: 'text', text: 'In a list, type in the filter to see fewer rows, and press the title of a column to sort. Press a row to see who uses it. In the code, a double click on a call opens the function that is called.' },
       { kind: 'text', text: 'Grey names belong to the C and C++ libraries that the compiler adds. The box above the list hides them, so that only the code of the author is left.' },
+      { kind: 'text', text: 'A right click on a line or a row shows what can be done with it: give a name, copy, or open it in the emulator. Pull the gap between two panels to make one of them wider. F1 shows all keys.' },
       { kind: 'table', rows: [
         ['Ctrl+O', 'Open a file'],
         ['Ctrl+G', 'Go to an address or name'],

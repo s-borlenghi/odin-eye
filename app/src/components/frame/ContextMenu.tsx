@@ -81,7 +81,7 @@ export function ContextMenu() {
         <div key={number} role="group">
           {group.map(({ title, keys, run }) => (
             <button key={title} role="menuitem" tabIndex={-1} onPointerMove={({ currentTarget }) => currentTarget.focus()}
-              onClick={() => { close(); run(); }}><span>{title}</span>{keys && <small>{keys}</small>}</button>
+              onClick={() => { close(); run(); }}><span>{title}</span>{keys && <small>{t(keys)}</small>}</button>
           ))}
         </div>
       ))}

@@ -80,6 +80,8 @@ To check your download first, compare its SHA-256 fingerprint with `SHA256SUMS.t
 
 | Key | What it does |
 |---|---|
+| F1 | Show all keys |
+| Right click | What can be done with this line or row |
 | Ctrl+O | Open a file. You can also drop it on the window |
 | Ctrl+G | Go to an address or name |
 | Enter, or a double click | Follow |

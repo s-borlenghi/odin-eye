@@ -3,7 +3,7 @@
 At most one page. `/check` keeps it up to date.
 
 ## Now
-Goal: a complete tool. A Rust view that reads like written code came in 2.1.0, a debugger that the user has to choose in 3.0.0, and an easier tutorial and a calmer window in 3.1.0. Next are types in the Rust view.
+Goal: a complete tool. A Rust view that reads like written code came in 2.1.0, a debugger that the user has to choose in 3.0.0, an easier tutorial and a calmer window in 3.1.0, and a right-click menu, wider panels and a list of all keys in 3.2.0. Next are types in the Rust view.
 
 | Step | Who | State |
 |---|---|---|
@@ -33,6 +33,7 @@ Each step ends with tests, a hunt for bugs, a merge and a version on GitHub.
 | 14 | Rust view: types, such as structures and lists | next |
 | 15 | Debugger for Linux | open |
 | 16 | Easier tutorial, a calmer window with a menu that can be folded, and an installer that updates | done |
+| 17 | Window: right-click menu, panels that can be made wider, a list of all keys, only the texts that code uses | done |
 
 ## Checked
 On this computer with Windows, in six languages and a small window. Older numbers are in the history of this file.
@@ -41,6 +42,7 @@ On this computer with Windows, in six languages and a small window. Older number
 - **Rust view:** millions of random programs did the same before and after simplifying, with the rules of both systems. Lines that are still machine code: 0.14% in 64-bit Windows files, 0.26% in 32-bit ones, 0.3% or less in most Linux ones, 2.3% in one with much AVX-512.
 - **Rust view, 2.1.0:** 400,000 random programs did the same before and after. 61,000 functions of 560 real files: no crash, 0.17 s at most. In the same 10,000 functions there are 18% fewer lines with a label, and 61 instead of 165 functions are a `match` over addresses.
 - **ARM:** the Rust compiler made ARM code from 7,400 random functions, with five settings. The Rust view translated it, and the calculated results were those of the original in all 57,432 comparisons, before and after simplifying. Functions with calls or some instructions for several numbers were skipped. 96,000 random programs did the same before and after simplifying. Eleven real files for Windows and Linux (C++, Rust, Go, up to 60 MB): 1.5 s at most, and 0.03% of the lines or less are still machine code. 19,000 damaged copies: no crash.
+- **Window, 3.2.0:** 1,700 random clicks, keys, right clicks and texts in the real window, with files for Windows and Linux: no error and no empty page.
 - **Emulator:** random instructions of 275 kinds gave the same as the processor of this computer, for 64-bit code. 32-bit code has only fixed tests.
 - **Debugger:** all its tests 300 times in a row, each with 120 stops of a program with four busy threads. Eleven tools of Windows, with 64 and 32 bits, hidden or not: each ended with the same number as without the debugger, three of them also after 3,000 single steps. Notepad in the real window.
 - **Tutorial:** played from the first to the last task in the real app by pressing only what the pointer shows, in English, Italian, German and Chinese, and in a small window.

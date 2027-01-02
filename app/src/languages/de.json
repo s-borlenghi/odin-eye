@@ -1120,5 +1120,11 @@
   "Shift+click": "Umschalt+Klick",
   "Ctrl+wheel": "Strg+Mausrad",
   "What can be done with this line or row": "Was mit dieser Zeile möglich ist",
-  "Make the graph bigger or smaller": "Den Graph vergrößern oder verkleinern"
+  "Make the graph bigger or smaller": "Den Graph vergrößern oder verkleinern",
+  "A right click on a line or a row shows what can be done with it: give a name, copy, or open it in the emulator. Pull the gap between two panels to make one of them wider. F1 shows all keys.": "Ein Rechtsklick auf eine Zeile zeigt, was mit ihr möglich ist: benennen, kopieren oder im Emulator öffnen. Ziehe an der Lücke zwischen zwei Leisten, um eine breiter zu machen. F1 zeigt alle Tasten.",
+  "Ctrl+F": "Strg+F",
+  "Ctrl+C": "Strg+C",
+  "Alt+← →": "Alt+← →",
+  "Shift+↑ ↓": "Umschalt+↑ ↓",
+  "Enter": "Eingabe"
 }
