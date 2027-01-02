@@ -16,6 +16,7 @@ mod decimals;
 mod floats;
 mod flow;
 mod lift;
+mod parts;
 mod pushes;
 mod rules;
 mod stack;

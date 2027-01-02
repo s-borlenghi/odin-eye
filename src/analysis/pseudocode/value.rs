@@ -219,7 +219,7 @@ impl Operation {
     }
 
     /// The lowest bytes of the result only need the lowest bytes of both sides.
-    fn works_on_parts(self) -> bool {
+    pub fn works_on_parts(self) -> bool {
         matches!(
             self,
             Op::Add | Op::Subtract | Op::Multiply | Op::And | Op::Or | Op::Xor

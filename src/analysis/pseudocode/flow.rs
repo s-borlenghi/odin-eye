@@ -67,6 +67,7 @@ impl Flow<'_> {
         self.resolve_stack();
         // What the first round makes simpler is a chance for the second one.
         for _ in 0..2 {
+            self.forget_old_parts();
             let known = self.find_known();
             self.move_values(&before, known);
             self.remove_unused();

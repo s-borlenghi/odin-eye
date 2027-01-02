@@ -1784,3 +1784,29 @@ fn writes_programs_for_linux() {
     );
     assert_eq!(rust(0x1020), ["fn main() {", "return inner();", "}"]);
 }
+
+/// Only the lowest byte of `r8` is written. The rest is never looked at, so the function does not
+/// get `r8` from its caller.
+#[test]
+fn a_register_that_is_partly_written_is_no_argument() {
+    let code = [
+        0x31, 0xC0, // xor eax, eax
+        0x44, 0x8A, 0x04, 0x01, // mov r8b, [rcx+rax]
+        0x41, 0x80, 0xF0, 0xA5, // xor r8b, a5
+        0x44, 0x88, 0x04, 0x02, // mov [rdx+rax], r8b
+        0x48, 0xFF, 0xC0, // inc rax
+        0x48, 0x83, 0xF8, 0x19, // cmp rax, 19
+        0x75, 0xEB, // jne to the mov
+        0xC3,
+    ];
+    let text = rust(Kind::Bits64, &code);
+    assert_eq!(text[0], "fn start(rcx, rdx) {");
+    assert_eq!(
+        text[3],
+        "    write::<u8>(rdx + rax, read::<u8>(rcx + rax) ^ 0xa5);"
+    );
+    // Here the whole register is given back, so its old value counts.
+    let code = [0x8A, 0x01, 0xC3]; // mov al, [rcx]; ret
+    let text = rust(Kind::Bits64, &code);
+    assert_eq!(text[1], "  return rax & !0xff | read::<u8>(rcx);");
+}
