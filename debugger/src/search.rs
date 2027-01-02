@@ -15,7 +15,7 @@ const MOST_KEPT: usize = 1 << 30;
 /// What stands in memory.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Kind {
-    /// A whole number of 1, 2, 4 or 8 bytes. It can be below zero.
+    /// A whole number of 1, 2, 4 or 8 bytes. All but the one of 1 byte can be below zero.
     Whole(u8),
     /// An `f32` or `f64`, by its bytes.
     Decimal(u8),
@@ -48,8 +48,11 @@ impl Kind {
     }
 }
 
-/// The whole number in these bytes, at most 8 of them.
+/// The whole number in these bytes, at most 8 of them. A single byte is hardly ever below zero.
 pub fn whole(bytes: &[u8]) -> i64 {
+    if let [byte] = bytes {
+        return i64::from(*byte);
+    }
     let size = bytes.len().clamp(1, 8);
     let bytes = bytes.iter().take(8).rev();
     let number = bytes.fold(0_u64, |sum, &byte| sum << 8 | u64::from(byte));

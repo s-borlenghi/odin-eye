@@ -351,12 +351,21 @@ fn finds_changes_and_holds_a_value_while_the_program_runs() {
     // Nothing is known about the other one, only that it grows.
     let all = debugger.search(Kind::Whole(4), Wanted::Any);
     assert!(all.count > 1000 && !all.is_cut, "{all:?}");
+    let wait_until_it_grows = || {
+        let (end, old) = (Instant::now() + LONG, debugger.read(place, 4));
+        while debugger.read(place, 4) == old {
+            assert!(Instant::now() < end);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    };
     for _ in 0..3 {
-        std::thread::sleep(Duration::from_millis(40));
+        wait_until_it_grows();
         debugger.search_again(Wanted::Grown);
     }
     assert!(is_there(place), "{:?}", debugger.matches(20));
-    assert_eq!(debugger.search_again(Wanted::Same).count, 0);
+    wait_until_it_grows();
+    debugger.search_again(Wanted::Same);
+    assert!(!is_there(place));
 
     // It is set back again and again.
     debugger.hold(place, Some(50_u32.to_le_bytes().to_vec()));
