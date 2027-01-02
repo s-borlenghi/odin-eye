@@ -124,6 +124,18 @@ fn main() {
             }
             6
         }
+        // It counts in a file, so that others see whether it still runs.
+        "count_outside" => {
+            let path = std::env::args().nth(2).unwrap_or_default();
+            for number in 1_u32.. {
+                let text = double_it(number).to_string();
+                if std::fs::write(&path, text).is_err() {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+            7
+        }
         "wait" => loop {
             std::thread::sleep(std::time::Duration::from_millis(5));
         },

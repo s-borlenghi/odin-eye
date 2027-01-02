@@ -96,6 +96,7 @@ dialog form { display: grid; gap: 12px; }
 dialog .buttons { align-items: center; justify-content: flex-end; }
 dialog .buttons small { margin-right: auto; }
 dialog.wide { width: min(780px, calc(100vw - 40px)); max-height: calc(100vh - 40px); }
+.running { max-height: min(420px, 50vh); overflow-y: auto; }
 dialog .switcher { flex-wrap: wrap; justify-self: start; }
 
 /* The tutorial: the task below the page, and the frame that shows where to look. */

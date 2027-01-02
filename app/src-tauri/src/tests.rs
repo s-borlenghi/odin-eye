@@ -605,6 +605,55 @@ fn debugs_a_32_bit_program() {
     }
 }
 
+/// Ends its program, also if the test fails: otherwise it would run for ever.
+#[cfg(all(windows, target_arch = "x86_64"))]
+struct Alone(std::process::Child);
+
+#[cfg(all(windows, target_arch = "x86_64"))]
+impl Drop for Alone {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[test]
+fn joins_a_running_copy_of_the_open_file() {
+    let folder = Folder::new("join");
+    let mut bytes = working_program();
+    // sub rsp, 28; then always the same: lea rcx, [2000]; call lstrlenA; jmp back
+    bytes[0x211..0x213].copy_from_slice(&[0xEB, 0xF1]);
+    let mut session = folder.open(&bytes).unwrap();
+    assert!(debug::copies(&session).is_empty());
+    let mut command = std::process::Command::new(&session.path);
+    let mut alone = Alone(command.stdout(std::process::Stdio::null()).spawn().unwrap());
+    let copies = to_value(debug::copies(&session)).unwrap();
+    assert_eq!(copies[0]["id"], alone.0.id());
+    assert!(debug::join(&mut session, std::process::id(), false).is_err());
+
+    let now = to_value(debug::join(&mut session, alone.0.id(), false).unwrap()).unwrap();
+    assert_eq!(now["state"], json!({"kind": "paused", "why": "joined"}));
+    assert_eq!(now["isJoined"], true);
+    debug::set_breakpoint(&mut session, "0x14000100b", true).unwrap();
+    let mut now = to_value(debug::go(&mut session, DebugMove::Run, None).unwrap()).unwrap();
+    while now["state"]["kind"] == "running" {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        now = to_value(debug::view(&session).unwrap()).unwrap();
+    }
+    assert_eq!(now["address"], 0x100B);
+    assert_eq!(now["call"]["name"], "lstrlenA");
+    let now = to_value(debug::leave(&mut session).unwrap()).unwrap();
+    assert_eq!(now["state"]["kind"], "left");
+    assert!(crate::memory::view(&session).is_err());
+    // It still runs, and can be joined again.
+    assert!(alone.0.try_wait().unwrap().is_none());
+    debug::join(&mut session, alone.0.id(), true).unwrap();
+    session.debugging = None;
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    assert!(alone.0.try_wait().unwrap().is_none());
+}
+
 #[test]
 fn says_which_files_cannot_be_debugged() {
     let folder = Folder::new("no-debugger");

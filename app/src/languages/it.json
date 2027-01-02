@@ -1204,5 +1204,21 @@
   "This is no condition, for example rcx == 5 or u32[rsp+8] > 100.": "Questa non è una condizione, per esempio rcx == 5 oppure u32[rsp+8] > 100.",
   "always": "sempre",
   "reading, writing": "lettura, scrittura",
-  "writing": "scrittura"
+  "writing": "scrittura",
+  "Choose a running program": "Scegli un programma in esecuzione",
+  "Do not join": "Non collegarti",
+  "Join {name}?": "Collegarti a {name}?",
+  "Join": "Collegati",
+  "Leave": "Scollegati",
+  "Odin Eye opens the file of the program. On the page Debugger you can then join the program itself.": "Odin Eye apre il file del programma. Nella pagina Debugger puoi poi collegarti al programma stesso.",
+  "Running programs": "Programmi in esecuzione",
+  "Save your work in this program first: a wrong change can make it crash. Online games often forbid debuggers and can lock your account.": "Salva prima il tuo lavoro in questo programma: una modifica sbagliata può farlo andare in crash. I giochi online spesso vietano i debugger e possono bloccare il tuo account.",
+  "The debugger has joined, and the whole program stands still. Look at the calls at the right to see what it was doing. Then set breakpoints, or let it run.": "Il debugger si è collegato e tutto il programma è fermo. Guarda le chiamate a destra per vedere che cosa stava facendo. Poi imposta punti di arresto o lascialo andare avanti.",
+  "The debugger has left the program. It runs on without it.": "Il debugger si è scollegato dal programma, che continua senza di lui.",
+  "The program runs already. The debugger stops it, and can then change it and let it run on. When you leave it or close Odin Eye, it runs on alone.": "Il programma è già in esecuzione. Il debugger lo ferma, e poi può modificarlo e farlo andare avanti. Quando ti scolleghi o chiudi Odin Eye, continua da solo.",
+  "The program runs on without the debugger.": "Il programma continua senza il debugger.",
+  "This program does not run any more.": "Questo programma non è più in esecuzione.",
+  "This program runs already. The debugger can join it:": "Questo programma è già in esecuzione. Il debugger può collegarsi:",
+  "The program cannot be joined: {reason}": "Impossibile collegarsi al programma: {reason}",
+  "The program runs already? Open its file, or choose it on the start page under \"Choose a running program\". On this page press \"Join\". With \"Leave\" it runs on as if nothing had happened.": "Il programma è già in esecuzione? Apri il suo file, oppure sceglilo nella pagina iniziale con \"Scegli un programma in esecuzione\". In questa pagina premi \"Collegati\". Con \"Scollegati\" continua come se niente fosse."
 }

@@ -10,12 +10,13 @@ use std::ptr::null;
 use windows_sys::Win32::Foundation::*;
 use windows_sys::Win32::Storage::FileSystem::GetFinalPathNameByHandleW;
 use windows_sys::Win32::System::Diagnostics::Debug::*;
+use windows_sys::Win32::System::Diagnostics::ToolHelp::*;
 use windows_sys::Win32::System::JobObjects::*;
 use windows_sys::Win32::System::Memory::*;
 use windows_sys::Win32::System::Threading::*;
 
 use crate::frames::{Memory, Table};
-use crate::{MOST_WATCHED, Module, Registers, Start, Watch};
+use crate::{MOST_WATCHED, Module, Process, Registers, Start, Watch};
 
 const LONGEST_PATH: usize = 32_768;
 const PAGE: u64 = 4096;
@@ -45,12 +46,12 @@ impl Drop for Handle {
 #[repr(C, align(16))]
 struct Aligned(CONTEXT);
 
-/// A program that was started, before its first instruction.
+/// A program that was started, before its first instruction, or one that was joined.
 pub struct Started {
     pub process: Handle,
     pub id: u32,
-    /// Closing it ends the program and everything that it has started.
-    _job: Handle,
+    /// Closing it ends the program and everything that it has started. One that was joined has none.
+    _job: Option<Handle>,
 }
 
 fn wide(text: &std::ffi::OsStr) -> Vec<u16> {
@@ -129,9 +130,64 @@ pub fn start(start: &Start) -> Result<Started, String> {
         Ok(Started {
             process,
             id: made.dwProcessId,
-            _job: job,
+            _job: Some(job),
         })
     }
+}
+
+/// Becomes the debugger of a program that runs already.
+pub fn join(id: u32) -> Result<Started, String> {
+    // SAFETY: Windows checks the number. The handle is closed by its owner.
+    unsafe {
+        let process = Handle(OpenProcess(PROCESS_ALL_ACCESS, 0, id));
+        if process.0.is_null() || DebugActiveProcess(id) == 0 {
+            return Err(last_error("The program cannot be joined: "));
+        }
+        // It was there before the debugger, and it stays when the debugger is gone.
+        DebugSetProcessKillOnExit(0);
+        Ok(Started {
+            process,
+            id,
+            _job: None,
+        })
+    }
+}
+
+/// Stops being the debugger of a program. It goes on.
+pub fn leave(id: u32) {
+    // SAFETY: a wrong number is only refused.
+    unsafe { DebugActiveProcessStop(id) };
+}
+
+/// Programs that do not want to be opened are left out.
+pub fn processes() -> Vec<Process> {
+    let mut all = Vec::new();
+    // SAFETY: the structures have the size that they say, texts are as long as they say, and the
+    // handles close themselves.
+    unsafe {
+        let list = Handle(CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0));
+        let mut entry: PROCESSENTRY32W = std::mem::zeroed();
+        entry.dwSize = size_of_val(&entry) as u32;
+        let mut is_there = Process32FirstW(list.0, &mut entry) != 0;
+        while is_there {
+            let id = entry.th32ProcessID;
+            let process = Handle(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, id));
+            let mut text = vec![0; LONGEST_PATH];
+            let mut length = LONGEST_PATH as u32;
+            if id != std::process::id()
+                && !process.0.is_null()
+                && QueryFullProcessImageNameW(process.0, 0, text.as_mut_ptr(), &mut length) != 0
+            {
+                let path = OsString::from_wide(text.get(..length as usize).unwrap_or_default());
+                all.push(Process {
+                    id,
+                    path: path.into(),
+                });
+            }
+            is_there = Process32NextW(list.0, &mut entry) != 0;
+        }
+    }
+    all
 }
 
 /// The path of an open file, without the `\\?\` in front of it.

@@ -48,6 +48,8 @@ type Names = Vec<(u32, String)>;
 pub struct Debugging {
     pub debugger: Debugger,
     arguments: String,
+    /// It ran before the debugger came, and goes on when it is gone.
+    is_joined: bool,
     /// The values before the last command, to show what has changed.
     before: Registers,
     /// How many libraries there were when the breakpoints were set.
@@ -81,6 +83,7 @@ pub enum DebugMove {
 pub struct DebugView {
     state: StateView,
     arguments: String,
+    is_joined: bool,
     process: u32,
     /// Where the program is in memory.
     base: String,
@@ -120,6 +123,7 @@ struct WatchView {
 )]
 enum StateView {
     Running,
+    Left,
     Paused {
         why: &'static str,
     },
@@ -175,6 +179,14 @@ pub struct BreakpointView {
     condition: String,
 }
 
+/// A program that runs now.
+#[derive(Serialize)]
+pub struct ProcessView {
+    id: u32,
+    name: String,
+    path: String,
+}
+
 #[derive(Serialize)]
 struct EventView {
     kind: &'static str,
@@ -199,16 +211,24 @@ pub fn start(
     if !is_same_file(session)? {
         return Err("The file has changed on the disk. Open it again first.".to_string());
     }
-    let debugger = Debugger::start(Start {
+    let start = Start {
         path: session.path.clone(),
         arguments: arguments.to_string(),
         is_hidden,
         has_no_window,
-    })?;
+        joined: None,
+    };
+    begin(session, start)
+}
+
+fn begin(session: &mut Session, start: Start) -> Result<DebugView, String> {
+    let (arguments, is_joined) = (start.arguments.clone(), start.joined.is_some());
+    let debugger = Debugger::start(start)?;
     let now = debugger.wait(LONGEST_START);
     let debugging = Debugging {
         debugger,
-        arguments: arguments.to_string(),
+        arguments,
+        is_joined,
         before: now.registers.clone(),
         libraries: now.modules.len(),
         names: Mutex::default(),
@@ -220,6 +240,66 @@ pub fn start(
         let _ = switch(session, breakpoint, true);
     }
     view(session).ok_or_else(not_started)
+}
+
+/// Becomes the debugger of a program that runs already. It must come from the open file.
+pub fn join(session: &mut Session, id: u32, is_hidden: bool) -> Result<DebugView, String> {
+    if let Some(problem) = why_not(session) {
+        return Err(problem.to_string());
+    }
+    // The number can belong to another program by now.
+    if !copies(session).iter().any(|copy| copy.id == id) {
+        return Err("This program does not run any more.".to_string());
+    }
+    session.debugging = None;
+    if !is_same_file(session)? {
+        return Err("The file has changed on the disk. Open it again first.".to_string());
+    }
+    let start = Start {
+        path: session.path.clone(),
+        is_hidden,
+        joined: Some(id),
+        ..Start::default()
+    };
+    begin(session, start)
+}
+
+/// Lets a program that was joined go on alone.
+pub fn leave(session: &mut Session) -> Result<DebugView, String> {
+    let debugging = debugging(session)?;
+    debugging.debugger.leave();
+    debugging.debugger.settle();
+    view(session).ok_or_else(not_started)
+}
+
+/// The programs that run now, in the order of their names.
+pub fn processes() -> Vec<ProcessView> {
+    let all = odin_eye_debugger::processes().into_iter();
+    let mut all: Vec<_> = all
+        .map(|process| ProcessView {
+            id: process.id,
+            name: file_name(&process.path),
+            path: process.path.display().to_string(),
+        })
+        .collect();
+    all.sort_by_cached_key(|process| (process.name.to_lowercase(), process.id));
+    all
+}
+
+/// Those that were started from the open file.
+pub fn copies(session: &Session) -> Vec<ProcessView> {
+    // One file can be written in several ways, for example with a short name.
+    let real = |path: &std::path::Path| std::fs::canonicalize(path).ok();
+    let open = real(&session.path);
+    let mut all = processes();
+    all.retain(|process| {
+        session.path.file_name().is_some_and(|name| {
+            let name = name.to_string_lossy().to_lowercase();
+            name == process.name.to_lowercase()
+        }) && open.is_some()
+            && real(process.path.as_ref()) == open
+    });
+    all
 }
 
 /// Why this file cannot be debugged here.
@@ -492,7 +572,7 @@ fn switch(session: &Session, breakpoint: &Breakpoint, is_on: bool) -> Result<(),
     debugging.debugger.settle();
     let now = debugging.debugger.look();
     let is_missing = places.iter().any(|place| !now.breakpoints.contains(place));
-    match is_on && is_missing && !matches!(now.state, State::Ended { .. }) {
+    match is_on && is_missing && !matches!(now.state, State::Ended { .. } | State::Left) {
         true => Err("No breakpoint can be set here.".to_string()),
         false => Ok(()),
     }
@@ -652,6 +732,7 @@ pub fn view(session: &Session) -> Option<DebugView> {
     Some(DebugView {
         state: look.state(),
         arguments: debugging.arguments.clone(),
+        is_joined: debugging.is_joined,
         process: now.process,
         base: number_text(now.base),
         address: is_paused.then(|| look.place_in_file(next)).flatten(),
@@ -700,6 +781,7 @@ pub fn view(session: &Session) -> Option<DebugView> {
 fn state_view(state: State) -> StateView {
     let why = match state {
         State::Running => return StateView::Running,
+        State::Left => return StateView::Left,
         State::Ended { code } => {
             return StateView::Ended {
                 code: number_text(code.into()),
@@ -709,6 +791,7 @@ fn state_view(state: State) -> StateView {
     };
     let why = match why {
         Why::Start => "start",
+        Why::Joined => "joined",
         Why::Early => "early",
         Why::Breakpoint => "breakpoint",
         Why::OwnBreakpoint => "ownBreakpoint",

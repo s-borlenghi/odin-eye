@@ -60,7 +60,7 @@ To check your download first, compare its SHA-256 fingerprint with `SHA256SUMS.t
 - **Windows and Linux:** the same views and signs for both, with code for Intel, AMD and 64-bit ARM processors. Names of C++ and Rust functions are shown in a readable form.
 - **Three views of each function:** machine code as a list, a graph, or simple Rust code. The Rust view follows fixed rules, names variables after the Windows and C library functions that use them, and lets you rename them. It finds structures and lists, so a line says `rcx.field_10` instead of an address.
 - **Emulator:** calculates a function step by step on an invented processor, with values that you choose, and can go back. It says why the program would crash, for example because memory is used that was given back. Nothing in it reaches your files or the internet.
-- **Debugger (on Windows, for Windows programs):** runs a program for real, 64-bit or 32-bit, and stops it where you want: at a line, at a Windows function such as `CreateFileW`, or at an error. It shows registers, the stack, memory, the list of calls and the arguments of the next one, and you can change values. It finds the place of a value in memory: search, let the program change it, search again. Then you can change or hold it, or let the program stop at the instruction that changes it. Breakpoints can have a condition. It asks you before it runs anything.
+- **Debugger (on Windows, for Windows programs):** runs a program for real, 64-bit or 32-bit, and stops it where you want: at a line, at a Windows function such as `CreateFileW`, or at an error. It shows registers, the stack, memory, the list of calls and the arguments of the next one, and you can change values. It finds the place of a value in memory: search, let the program change it, search again. Then you can change or hold it, or let the program stop at the instruction that changes it. Breakpoints can have a condition. It can also join a program that runs already, and leave it again. It asks you before it runs anything.
 - **Known functions:** recognises functions of Microsoft's C and C++ libraries inside a program and can hide them, so that the code of the author is left.
 - **Two versions:** shows which functions an update changed, added or removed, line by line, and brings your names and comments to the new version.
 - **Help beside the code:** choose a line of Rust to read in simple words what it does, and what the system function in it is for.
@@ -172,7 +172,7 @@ A file is analysed once, in O(n) steps for n bytes plus sorting. After that, eac
 
 ## Limits
 
-- **The debugger works only on Windows,** for programs for Windows with code for Intel and AMD. It starts a program, but cannot join one that runs already, and a library needs the program that uses it. A program can find out that it is debugged, also if this is hidden.
+- **The debugger works only on Windows,** for programs for Windows with code for Intel and AMD. A library needs the program that uses it. A program can find out that it is debugged, also if this is hidden.
 - **No unpacking or decrypting.** For a packed program you see only what the packer left visible. The signs name the packer if it is a common one.
 - **Code for Intel, AMD and 64-bit ARM only,** not for 32-bit ARM or .NET. For ARM programs there is no emulator yet, and functions of Microsoft's libraries are not recognised.
 - **Programs for Linux:** those in Go have no names, and `main` is not found in every one. In 32-bit ones, texts are often not connected to the code that uses them.

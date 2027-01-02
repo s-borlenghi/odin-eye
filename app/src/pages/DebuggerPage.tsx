@@ -1,5 +1,5 @@
 import { type FormEvent, type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { api, type BreakpointView, type Cell, type DebugMove, type DebugView, type FunctionView, type MemoryRow } from '../api.ts';
+import { api, type BreakpointView, type Cell, type DebugMove, type DebugView, type FunctionView, type MemoryRow, type Process } from '../api.ts';
 import { Listing } from '../components/code/Listing.tsx';
 import { MemorySearch } from '../components/code/MemorySearch.tsx';
 import { Values } from '../components/code/Values.tsx';
@@ -38,7 +38,9 @@ export function DebuggerPage() {
   const [given, setGiven] = useKept('debugger arguments', '');
   const [isHidden, setIsHidden] = useKept('debugger hidden', false);
   const [hasAgreed, setHasAgreed] = useKept('debugger agreed', false);
-  const [isAsking, setIsAsking] = useState(false);
+  /** What the user must agree to first: to start the program, or to join this one. */
+  const [asking, setAsking] = useState<'start' | Process>();
+  const [copies, setCopies] = useState<Process[]>([]);
   const [changed, setChanged] = useState<Cell>();
   const [limited, setLimited] = useState<BreakpointView>();
   const [stopAt, setStopAt] = useState('');
@@ -52,7 +54,7 @@ export function DebuggerPage() {
   }, []);
   const use = useCallback((next: DebugView | null) => {
     setNow(next);
-    setIsDebugging(!!next && next.state.kind !== 'ended');
+    setIsDebugging(!!next && !['ended', 'left'].includes(next.state.kind));
   }, [setIsDebugging]);
   /** One question after the other: each answer belongs to the state before it. */
   const ask = async (work: () => Promise<DebugView | null>) => {
@@ -62,7 +64,7 @@ export function DebuggerPage() {
       const next = await work();
       report('');
       use(next);
-      if (next && place && !['running', 'ended'].includes(next.state.kind)) await look(place);
+      if (next && place && !['running', 'ended', 'left'].includes(next.state.kind)) await look(place);
     } catch (reason) { report(reason); } finally {
       isBusy.current = false;
     }
@@ -124,13 +126,25 @@ export function DebuggerPage() {
 
   const line = code?.lines[selected];
   const start = () => void ask(() => api.startDebugger(given, isHidden));
-  const begin = () => { if (hasAgreed) start(); else setIsAsking(true); };
+  const begin = () => { if (hasAgreed) start(); else setAsking('start'); };
   const canMove = (how: DebugMove) => isPaused && (how !== 'to' || !!line);
   const go = (how: DebugMove) => {
     if (canMove(how)) void ask(() => api.moveDebugger(how, how === 'to' ? line!.address : null));
   };
   const pause = () => { if (isRunning) void ask(api.pauseDebugger); };
   const stop = () => void ask(async () => { await api.stopDebugger(); return null; });
+
+  const leave = () => void ask(api.leaveDebugger);
+  const isOver = !now || ['ended', 'left'].includes(now.state.kind);
+  // Programs come and go while the page is open.
+  useEffect(() => {
+    if (!isOver) return undefined;
+    let isOld = false;
+    const look = () => api.readCopies().then((found) => { if (!isOld) setCopies(found); }, () => {});
+    void look();
+    const timer = setInterval(() => void look(), 2000);
+    return () => { isOld = true; clearInterval(timer); };
+  }, [isOver, version]);
 
   const onMenu = (event: MouseEvent) => {
     const pressed = pressedLine(event);
@@ -189,7 +203,6 @@ export function DebuggerPage() {
   const culprit = /^(j|call|ret)/.test(text) ? '' : text;
   const watch = (place: string, size: number | null, isReadToo: boolean, isOn = true) => void ask(() => api.watchMemory(place, size, isReadToo, isOn));
   const note = now?.call && noteOf(now.call.name);
-  const isOver = !now || now.state.kind === 'ended';
   return (
     <div className="emulator debugger">
       <div className="code-area" onContextMenu={onMenu}>
@@ -201,11 +214,12 @@ export function DebuggerPage() {
                 onClick={() => go(how)}>{t(title)}</button>
             ))}
             <button data-move="pause" disabled={!isRunning} title={`${t('Stops the program where it is now.')} (F12)`} onClick={pause}>{t('Pause')}</button>
+            {now.isJoined && <button data-move="leave" title={t('The program runs on without the debugger.')} onClick={leave}>{t('Leave')}</button>}
             <button data-move="stop" title={t('Ends the program and everything that it has started.')} onClick={stop}>{t('End')}</button>
           </div>}
         </div>
         {now && (
-          <div className={`state ${now.state.kind === 'error' ? 'crash' : now.state.kind === 'ended' ? 'end' : ''}`} role="status">
+          <div className={`state ${now.state.kind === 'error' ? 'crash' : isOver ? 'end' : ''}`} role="status">
             {explainDebug(now.state).map((text) => <p key={text}>{text}</p>)}
             {now.state.kind === 'watched' && <p>{culprit ? <>{t('This instruction did it:')} <code>{culprit}</code></> : t('The instruction that ran just before did it.')}</p>}
             {isPaused && now.lines[0] && <p>{t('Next:')} <code>{now.lines[0].text}</code></p>}
@@ -245,6 +259,12 @@ export function DebuggerPage() {
               {(here ?? shown) !== undefined && <button type="button" onClick={() => show({ page: 'code', address: here ?? shown })}>{t('Open in Code')}</button>}
             </div>
           </form>
+          {isOver && copies.length > 0 && <>
+            <p>{t('This program runs already. The debugger can join it:')}</p>
+            <ul className="places">{copies.map((copy) => (
+              <li key={copy.id}><span title={copy.path}>{copy.name} · {copy.id}</span><button className="link" data-join={copy.id} onClick={() => setAsking(copy)}>{t('Join')}</button></li>
+            ))}</ul>
+          </>}
           {!isOver && <p className="muted">{t('The program stands at {address} in memory. The code here shows the addresses of the file.', { address: now.base })}</p>}
         </section>
         {isPaused && <>
@@ -321,8 +341,12 @@ export function DebuggerPage() {
           </details>
         </>}
       </div>
-      {isAsking && <RunDialog name={overview.name} signs={overview.signs.filter(({ level }) => level !== 'note').length}
-        onClose={() => setIsAsking(false)} onRun={() => { setHasAgreed(true); start(); }} />}
+      {asking && <RunDialog name={overview.name} signs={overview.signs.filter(({ level }) => level !== 'note').length} isJoining={asking !== 'start'}
+        onClose={() => setAsking(undefined)} onRun={() => {
+          if (asking !== 'start') { void ask(() => api.joinDebugger(asking.id, isHidden)); return; }
+          setHasAgreed(true);
+          start();
+        }} />}
       {limited && <AskDialog title={t('Stop here only if…')} value={limited.condition}
         hint={t('For example rcx == 5, u32[rsp+8] > 100 or hits >= 10. Connect several with "and" or "or". If it is empty, it always stops.')}
         onClose={() => setLimited(undefined)} onSave={(value) => void limit(limited, value)} />}

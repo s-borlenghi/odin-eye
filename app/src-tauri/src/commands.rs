@@ -6,7 +6,7 @@ use odin_eye::analysis::{Function, Pattern, ReferenceKind};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
-use crate::debug::{self, BreakpointView, DebugMove, DebugView};
+use crate::debug::{self, BreakpointView, DebugMove, DebugView, ProcessView};
 use crate::lists::{self, List, Order, Row};
 use crate::machine::{self, MachineView, Move};
 use crate::memory::{self, MemoryView};
@@ -455,6 +455,34 @@ pub fn stop_debugger(state: tauri::State<State>) -> Result<(), String> {
         session.debugging = None;
         Ok(())
     })
+}
+
+/// The programs that run now.
+#[tauri::command(async)]
+pub fn list_processes() -> Vec<ProcessView> {
+    debug::processes()
+}
+
+/// The programs that run now and were started from the open file.
+#[tauri::command(async)]
+pub fn read_copies(state: tauri::State<State>) -> Result<Vec<ProcessView>, String> {
+    state.read(|session| Ok(debug::copies(session)))
+}
+
+/// Becomes the debugger of a running program. The page asks the user before.
+#[tauri::command(async)]
+pub fn join_debugger(
+    state: tauri::State<State>,
+    id: u32,
+    is_hidden: bool,
+) -> Result<DebugView, String> {
+    state.change(|session| debug::join(session, id, is_hidden))
+}
+
+/// A program that was joined goes on without the debugger.
+#[tauri::command(async)]
+pub fn leave_debugger(state: tauri::State<State>) -> Result<DebugView, String> {
+    state.change(debug::leave)
 }
 
 /// `place`: an address of the file, or the name of a function of a library.

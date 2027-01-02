@@ -1204,5 +1204,21 @@
   "This is no condition, for example rcx == 5 or u32[rsp+8] > 100.": "조건이 아닙니다. 예: rcx == 5 또는 u32[rsp+8] > 100",
   "always": "항상",
   "reading, writing": "읽기, 쓰기",
-  "writing": "쓰기"
+  "writing": "쓰기",
+  "Choose a running program": "실행 중인 프로그램 선택",
+  "Do not join": "연결하지 않기",
+  "Join {name}?": "{name}에 연결할까요?",
+  "Join": "연결",
+  "Leave": "연결 끊기",
+  "Odin Eye opens the file of the program. On the page Debugger you can then join the program itself.": "Odin Eye가 프로그램의 파일을 엽니다. 그런 다음 디버거 페이지에서 프로그램 자체에 연결할 수 있습니다.",
+  "Running programs": "실행 중인 프로그램",
+  "Save your work in this program first: a wrong change can make it crash. Online games often forbid debuggers and can lock your account.": "먼저 이 프로그램에서 작업을 저장하세요. 잘못 바꾸면 충돌할 수 있습니다. 온라인 게임은 디버거를 금지하는 경우가 많고 계정을 잠글 수 있습니다.",
+  "The debugger has joined, and the whole program stands still. Look at the calls at the right to see what it was doing. Then set breakpoints, or let it run.": "디버거가 연결되었고 프로그램 전체가 멈춰 있습니다. 오른쪽의 호출을 보면 무엇을 하고 있었는지 알 수 있습니다. 그런 다음 중단점을 설정하거나 계속 실행하세요.",
+  "The debugger has left the program. It runs on without it.": "디버거가 프로그램에서 떠났습니다. 프로그램은 디버거 없이 계속 실행됩니다.",
+  "The program runs already. The debugger stops it, and can then change it and let it run on. When you leave it or close Odin Eye, it runs on alone.": "프로그램이 이미 실행 중입니다. 디버거가 멈춘 다음, 바꾸거나 계속 실행하게 할 수 있습니다. 연결을 끊거나 Odin Eye를 닫으면 혼자 계속 실행됩니다.",
+  "The program runs on without the debugger.": "프로그램은 디버거 없이 계속 실행됩니다.",
+  "This program does not run any more.": "이 프로그램은 더 이상 실행되지 않습니다.",
+  "This program runs already. The debugger can join it:": "이 프로그램은 이미 실행 중입니다. 디버거를 연결할 수 있습니다:",
+  "The program cannot be joined: {reason}": "프로그램에 연결할 수 없습니다: {reason}",
+  "The program runs already? Open its file, or choose it on the start page under \"Choose a running program\". On this page press \"Join\". With \"Leave\" it runs on as if nothing had happened.": "프로그램이 이미 실행 중인가요? 그 파일을 열거나 시작 페이지의 \"실행 중인 프로그램 선택\"에서 고르세요. 이 페이지에서 \"연결\"을 누르세요. \"연결 끊기\"를 누르면 아무 일도 없었던 것처럼 계속 실행됩니다."
 }
