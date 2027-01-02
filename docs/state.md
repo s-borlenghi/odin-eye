@@ -3,7 +3,7 @@
 At most one page. `/check` keeps it up to date.
 
 ## Now
-Goal: a complete tool. A Rust view that reads like written code came in 2.1.0, a debugger that the user has to choose in 3.0.0, an easier tutorial and a calmer window in 3.1.0, and a right-click menu, wider panels and a list of all keys in 3.2.0. Next are types in the Rust view.
+Goal: a complete tool. A Rust view that reads like written code came in 2.1.0, a debugger that the user has to choose in 3.0.0, an easier tutorial and a calmer window in 3.1.0, a right-click menu, wider panels and a list of all keys in 3.2.0, and structures, lists and types in the Rust view in 3.3.0.
 
 | Step | Who | State |
 |---|---|---|
@@ -30,7 +30,7 @@ Each step ends with tests, a hunt for bugs, a merge and a version on GitHub.
 | 11 | Code for 64-bit ARM processors: list, graph, Rust view, comparing | done |
 | 12 | Rust view: functions in one piece, results where they are decided, fewer labels, divisions, no copies | done |
 | 13 | Debugger for Windows: breakpoints, steps, registers, memory, calls, threads. Only after a question | done |
-| 14 | Rust view: types, such as structures and lists | next |
+| 14 | Rust view: types, such as structures and lists | done |
 | 15 | Debugger for Linux | open |
 | 16 | Easier tutorial, a calmer window with a menu that can be folded, and an installer that updates | done |
 | 17 | Window: right-click menu, panels that can be made wider, a list of all keys, only the texts that code uses | done |
@@ -41,6 +41,7 @@ On this computer with Windows, in eight languages and a small window. Older numb
 - **Reading:** Windows files with no crash, and no change by the last version in 307 of them. Nine real Linux files (C, C++, Rust, Go, 32 and 64 bits), 0.4 s at most. More than 200,000 damaged copies of Windows files and 10,625 of Linux files: no crash.
 - **Rust view:** millions of random programs did the same before and after simplifying, with the rules of both systems. Lines that are still machine code: 0.14% in 64-bit Windows files, 0.26% in 32-bit ones, 0.3% or less in most Linux ones, 2.3% in one with much AVX-512.
 - **Rust view, 2.1.0:** 400,000 random programs did the same before and after. 61,000 functions of 560 real files: no crash, 0.17 s at most. In the same 10,000 functions there are 18% fewer lines with a label, and 61 instead of 165 functions are a `match` over addresses.
+- **Rust view, 3.3.0:** 237,472 functions of 143 real files, for Windows and for Linux on ARM: no crash, 0.3 s at most. 839,890 places in memory are fields now, and 784,833 are still `read` or `write`. In random programs each field was exactly the address that it replaces.
 - **ARM:** the Rust compiler made ARM code from 7,400 random functions, with five settings. The Rust view translated it, and the calculated results were those of the original in all 57,432 comparisons, before and after simplifying. Functions with calls or some instructions for several numbers were skipped. 96,000 random programs did the same before and after simplifying. Eleven real files for Windows and Linux (C++, Rust, Go, up to 60 MB): 1.5 s at most, and 0.03% of the lines or less are still machine code. 19,000 damaged copies: no crash.
 - **Window, 3.2.0:** 1,700 random clicks, keys, right clicks and texts in the real window, with files for Windows and Linux: no error and no empty page.
 - **Emulator:** random instructions of 275 kinds gave the same as the processor of this computer, for 64-bit code. 32-bit code has only fixed tests.
@@ -70,7 +71,7 @@ On this computer with Windows, in eight languages and a small window. Older numb
 - Rust view: decimal arguments and results of calls are not shown at the call.
 - Rust view: arguments of calls to functions of the program itself are guesses. In 32-bit programs, those in registers are missing at the call.
 - Rust view: the name of a variable belongs to an address. If a later version of the app reads a function differently, a name can be lost.
-- Rust view: a function that gives back nothing still ends with `return rax;`.
+- Rust view: structures are found in each function alone, so the same one has another name elsewhere, and fields cannot be renamed. On ARM, a function that gives back nothing still ends with `return x0;`, and so does one for Intel if each way writes `rax` for something else.
 - Rust view: saved registers are hidden. If a calculated address could lead to them, a note says so, but not if the address was changed in another way than adding or subtracting.
 - 32-bit programs: functions that are only reached in unusual ways can be missing.
 - Packed programs: recognised by the names and marks that packers are known to leave. Tried with invented files and with one old packed library, not with a file straight from UPX or another packer. Nothing is unpacked.
