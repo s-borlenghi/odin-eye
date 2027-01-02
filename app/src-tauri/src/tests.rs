@@ -107,6 +107,17 @@ fn the_overview_has_what_the_page_shows() {
 }
 
 #[test]
+fn a_file_that_cannot_be_read_is_explained() {
+    let folder = Folder::new("unreadable");
+    let open = |name: &str| match Session::open(&folder.0.join(name), &folder.0) {
+        Err(reason) => reason,
+        Ok(_) => panic!("{name} was opened"),
+    };
+    assert!(open("missing.exe").starts_with("The file is not there any more."));
+    assert_eq!(open("."), "This is a folder, not a file.");
+}
+
+#[test]
 fn lists_can_be_filtered_and_sorted() {
     let session = Folder::new("lists").open(&invented_program()).unwrap();
 

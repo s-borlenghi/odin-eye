@@ -1071,5 +1071,8 @@
   "Hide bytes": "Nascondi byte",
   "Made by fixed rules: names and arguments are guesses. Choose a line to read what it does.": "Fatto con regole fisse: nomi e argomenti sono ipotesi. Scegli una riga per leggere che cosa fa.",
   "Wide menu": "Menu largo",
-  "Narrow menu": "Menu stretto"
+  "Narrow menu": "Menu stretto",
+  "The file is not there any more. It was moved, renamed or deleted.": "Il file non c'è più. È stato spostato, rinominato o eliminato.",
+  "This is a folder, not a file.": "Questa è una cartella, non un file.",
+  "You are not allowed to read this file.": "Non hai il permesso di leggere questo file."
 }

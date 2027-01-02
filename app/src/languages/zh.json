@@ -1070,5 +1070,8 @@
   "Hide bytes": "隐藏字节",
   "Made by fixed rules: names and arguments are guesses. Choose a line to read what it does.": "按固定规则生成：名称和参数是推测的。选择一行可阅读它的作用。",
   "Wide menu": "宽菜单",
-  "Narrow menu": "窄菜单"
+  "Narrow menu": "窄菜单",
+  "The file is not there any more. It was moved, renamed or deleted.": "文件已不在原处。它可能被移动、重命名或删除。",
+  "This is a folder, not a file.": "这是文件夹，不是文件。",
+  "You are not allowed to read this file.": "您没有读取此文件的权限。"
 }
