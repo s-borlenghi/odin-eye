@@ -2007,7 +2007,7 @@ dependencies = [
 
 [[package]]
 name = "odin-eye"
-version = "3.2.0"
+version = "3.3.0"
 dependencies = [
  "cpp_demangle",
  "iced-x86",
@@ -2019,7 +2019,7 @@ dependencies = [
 
 [[package]]
 name = "odin-eye-app"
-version = "3.2.0"
+version = "3.3.0"
 dependencies = [
  "odin-eye",
  "odin-eye-debugger",
@@ -2033,7 +2033,7 @@ dependencies = [
 
 [[package]]
 name = "odin-eye-debugger"
-version = "3.2.0"
+version = "3.3.0"
 dependencies = [
  "iced-x86",
  "windows-sys 0.61.2",
