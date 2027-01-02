@@ -5,6 +5,7 @@ Newest first. `/design` adds a line after each decision.
 ## Decided
 | Date | Decision | Reason |
 |---|---|---|
+| 2027-01-02 | The debugger joins only programs that come from the open file. The start page lists the running programs, but choosing one only opens its file | So the page always shows the right code, and one wrong click changes nothing. A second question comes before joining |
 | 2027-01-02 | The debugger may search the memory of a program, hold values and join a program that already runs. It asks first, and it does not hide from protections of games | The engineer wants one tool for what Ghidra, x64dbg and Cheat Engine do. This changes the refusal of 2026-12-31 |
 | 2027-01-02 | The Rust view shows structures and lists (`rcx.field_10`, `rcx[rdx]`), only from what one function does with an address, and only without signs against it | A field is easier to read than a calculation. Looking only at one function keeps it fast, and a wrong guess still names the right address |
 | 2027-01-02 | Numbers in structures have no sign (`u32`), and `as i32` stands where a sign counts | The instructions say it for each use, not for the field |

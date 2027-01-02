@@ -232,7 +232,7 @@ const NO_TEXT: &str = "Write the text to search for.";
 fn running(session: &Session) -> Result<&Debugging, String> {
     let debugging = debugging(session)?;
     match debugging.debugger.look().state {
-        State::Ended { .. } => Err(not_started()),
+        State::Ended { .. } | State::Left => Err(not_started()),
         _ => Ok(debugging),
     }
 }

@@ -1204,5 +1204,21 @@
   "This is no condition, for example rcx == 5 or u32[rsp+8] > 100.": "这不是条件，例如 rcx == 5 或 u32[rsp+8] > 100。",
   "always": "总是",
   "reading, writing": "读取、写入",
-  "writing": "写入"
+  "writing": "写入",
+  "Choose a running program": "选择正在运行的程序",
+  "Do not join": "不加入",
+  "Join {name}?": "加入 {name}？",
+  "Join": "加入",
+  "Leave": "离开",
+  "Odin Eye opens the file of the program. On the page Debugger you can then join the program itself.": "Odin Eye 会打开该程序的文件。然后您可以在\"调试器\"页面加入程序本身。",
+  "Running programs": "正在运行的程序",
+  "Save your work in this program first: a wrong change can make it crash. Online games often forbid debuggers and can lock your account.": "请先在该程序中保存您的工作：错误的更改可能使它崩溃。网络游戏通常禁止使用调试器，并可能封锁您的账号。",
+  "The debugger has joined, and the whole program stands still. Look at the calls at the right to see what it was doing. Then set breakpoints, or let it run.": "调试器已加入，整个程序都已停住。查看右侧的调用，了解它刚才在做什么。然后设置断点，或让它继续运行。",
+  "The debugger has left the program. It runs on without it.": "调试器已离开程序。程序在没有它的情况下继续运行。",
+  "The program runs already. The debugger stops it, and can then change it and let it run on. When you leave it or close Odin Eye, it runs on alone.": "程序已经在运行。调试器会让它停住，之后可以更改它并让它继续运行。当您离开它或关闭 Odin Eye 时，它会自行继续运行。",
+  "The program runs on without the debugger.": "程序在没有调试器的情况下继续运行。",
+  "This program does not run any more.": "此程序已不再运行。",
+  "This program runs already. The debugger can join it:": "此程序已在运行。调试器可以加入它：",
+  "The program cannot be joined: {reason}": "无法加入程序：{reason}",
+  "The program runs already? Open its file, or choose it on the start page under \"Choose a running program\". On this page press \"Join\". With \"Leave\" it runs on as if nothing had happened.": "程序已经在运行？打开它的文件，或在起始页的\"选择正在运行的程序\"中选择它。在此页面按\"加入\"。按\"离开\"后，它会像什么都没发生一样继续运行。"
 }

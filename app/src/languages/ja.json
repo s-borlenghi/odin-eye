@@ -1204,5 +1204,21 @@
   "This is no condition, for example rcx == 5 or u32[rsp+8] > 100.": "条件ではありません。例: rcx == 5、u32[rsp+8] > 100",
   "always": "常に",
   "reading, writing": "読み書き",
-  "writing": "書き込み"
+  "writing": "書き込み",
+  "Choose a running program": "実行中のプログラムを選ぶ",
+  "Do not join": "接続しない",
+  "Join {name}?": "{name} に接続しますか？",
+  "Join": "接続",
+  "Leave": "切り離す",
+  "Odin Eye opens the file of the program. On the page Debugger you can then join the program itself.": "Odin Eye はプログラムのファイルを開きます。その後「デバッガー」のページで、プログラム自体に接続できます。",
+  "Running programs": "実行中のプログラム",
+  "Save your work in this program first: a wrong change can make it crash. Online games often forbid debuggers and can lock your account.": "先にこのプログラムでの作業を保存してください。誤った変更でクラッシュすることがあります。オンラインゲームはデバッガーを禁止していることが多く、アカウントが停止される場合があります。",
+  "The debugger has joined, and the whole program stands still. Look at the calls at the right to see what it was doing. Then set breakpoints, or let it run.": "デバッガーが接続し、プログラム全体が止まっています。右の呼び出しを見ると、何をしていたかがわかります。その後、ブレークポイントを置くか、実行を続けてください。",
+  "The debugger has left the program. It runs on without it.": "デバッガーはプログラムから離れました。プログラムはそのまま動き続けます。",
+  "The program runs already. The debugger stops it, and can then change it and let it run on. When you leave it or close Odin Eye, it runs on alone.": "プログラムはすでに動いています。デバッガーはそれを止め、変更したり実行を続けさせたりできます。切り離すか Odin Eye を閉じると、単独で動き続けます。",
+  "The program runs on without the debugger.": "プログラムはデバッガーなしで動き続けます。",
+  "This program does not run any more.": "このプログラムはもう動いていません。",
+  "This program runs already. The debugger can join it:": "このプログラムはすでに動いています。デバッガーを接続できます:",
+  "The program cannot be joined: {reason}": "プログラムに接続できません: {reason}",
+  "The program runs already? Open its file, or choose it on the start page under \"Choose a running program\". On this page press \"Join\". With \"Leave\" it runs on as if nothing had happened.": "プログラムがすでに動いていますか。そのファイルを開くか、最初のページの「実行中のプログラムを選ぶ」で選びます。このページで「接続」を押してください。「切り離す」を押すと、何もなかったように動き続けます。"
 }

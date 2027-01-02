@@ -1199,5 +1199,21 @@
   "This is no condition, for example rcx == 5 or u32[rsp+8] > 100.": "Das ist keine Bedingung, zum Beispiel rcx == 5 oder u32[rsp+8] > 100.",
   "always": "immer",
   "reading, writing": "Lesen, Schreiben",
-  "writing": "Schreiben"
+  "writing": "Schreiben",
+  "Choose a running program": "Ein laufendes Programm wählen",
+  "Do not join": "Nicht beitreten",
+  "Join {name}?": "{name} beitreten?",
+  "Join": "Beitreten",
+  "Leave": "Verlassen",
+  "Odin Eye opens the file of the program. On the page Debugger you can then join the program itself.": "Odin Eye öffnet die Datei des Programms. Auf der Seite Debugger kannst du dann dem Programm selbst beitreten.",
+  "Running programs": "Laufende Programme",
+  "Save your work in this program first: a wrong change can make it crash. Online games often forbid debuggers and can lock your account.": "Speichere zuerst deine Arbeit in diesem Programm: Eine falsche Änderung kann es abstürzen lassen. Onlinespiele verbieten Debugger oft und können dein Konto sperren.",
+  "The debugger has joined, and the whole program stands still. Look at the calls at the right to see what it was doing. Then set breakpoints, or let it run.": "Der Debugger ist beigetreten, und das ganze Programm steht still. Sieh dir rechts die Aufrufe an, um zu sehen, was es gerade tat. Setze dann Haltepunkte oder lass es weiterlaufen.",
+  "The debugger has left the program. It runs on without it.": "Der Debugger hat das Programm verlassen. Es läuft ohne ihn weiter.",
+  "The program runs already. The debugger stops it, and can then change it and let it run on. When you leave it or close Odin Eye, it runs on alone.": "Das Programm läuft schon. Der Debugger hält es an und kann es dann ändern und weiterlaufen lassen. Wenn du es verlässt oder Odin Eye schließt, läuft es allein weiter.",
+  "The program runs on without the debugger.": "Das Programm läuft ohne den Debugger weiter.",
+  "This program does not run any more.": "Dieses Programm läuft nicht mehr.",
+  "This program runs already. The debugger can join it:": "Dieses Programm läuft schon. Der Debugger kann ihm beitreten:",
+  "The program cannot be joined: {reason}": "Dem Programm kann nicht beigetreten werden: {reason}",
+  "The program runs already? Open its file, or choose it on the start page under \"Choose a running program\". On this page press \"Join\". With \"Leave\" it runs on as if nothing had happened.": "Das Programm läuft schon? Öffne seine Datei, oder wähle es auf der Startseite unter \"Ein laufendes Programm wählen\". Drücke auf dieser Seite auf \"Beitreten\". Mit \"Verlassen\" läuft es weiter, als wäre nichts gewesen."
 }

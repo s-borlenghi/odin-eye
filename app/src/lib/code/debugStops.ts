@@ -4,6 +4,7 @@ import { t } from '../../languages/index.ts';
 
 const PAUSES: Record<Extract<DebugState, { kind: 'paused' }>['why'], { title: string }> = {
   start: { title: 'The program is loaded and stands before its first instruction. This is mostly code of the compiler; the author\'s code comes later. Set breakpoints, then let it run.' },
+  joined: { title: 'The debugger has joined, and the whole program stands still. Look at the calls at the right to see what it was doing. Then set breakpoints, or let it run.' },
   early: { title: 'The program stands in a function that runs before its first instruction. Most programs have only code of the compiler here, but malware likes to hide in this place.' },
   breakpoint: { title: 'The program reached a breakpoint.' },
   ownBreakpoint: { title: 'The program itself called the debugger here. Some programs do this to find out whether someone is watching.' },
@@ -32,6 +33,7 @@ const FIRST_REAL = 0x10000n;
 export function explainDebug(state: DebugState): string[] {
   switch (state.kind) {
     case 'running': return [t('The program is running. Use its window, or pause it.')];
+    case 'left': return [t('The debugger has left the program. It runs on without it.')];
     case 'paused': return [t(PAUSES[state.why].title)];
     case 'watched': return [state.old === state.new
       ? t('The program used {name}. The value is still {value}.', { name: state.name, value: state.new })

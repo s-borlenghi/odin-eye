@@ -51,6 +51,11 @@ impl State {
         use_it(session.as_mut().ok_or("No file is open.")?)
     }
 
+    /// A program that was joined must be as before when the app ends.
+    pub fn close(&self) {
+        *self.0.write().unwrap_or_else(|broken| broken.into_inner()) = None;
+    }
+
     pub fn replace(&self, session: Session) {
         *self.0.write().unwrap_or_else(|broken| broken.into_inner()) = Some(session);
     }

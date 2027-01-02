@@ -153,7 +153,7 @@ export function useNewWorkspace(): Workspace {
     if (!isDebugging) return undefined;
     // It can also end while another page is shown.
     const timer = setInterval(() => {
-      api.readDebugger().then((found) => { if (!found || found.state.kind === 'ended') setIsDebugging(false); }, report);
+      api.readDebugger().then((found) => { if (!found || ['ended', 'left'].includes(found.state.kind)) setIsDebugging(false); }, report);
     }, 2000);
     return () => clearInterval(timer);
   }, [isDebugging, report]);

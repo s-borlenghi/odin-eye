@@ -93,6 +93,7 @@ Windows tells only one thread what a program does: the one that started it. So `
 - **Holding a value:** the thread of the debugger writes the value again about 50 times a second. Between two times the program can see its own value.
 - **Stopping when a place in memory is used:** the processor does it, with four registers of each thread, so the program stays as fast as before. It reports it after the instruction, in the same way as a single step. A thread that is just beginning gets its registers from Windows and forgets ours, so all threads are told a second time a moment later (`YOUNG`).
 - **Conditions:** `condition.rs` reads and calculates them. If one is not true, the program goes on like from any breakpoint. That takes much longer than the instruction itself, so a breakpoint in a busy loop makes the program slow.
+- **Joining a running program:** Windows then reports everything that is loaded, and calls the debugger from a thread of its own. Such a program has no job object and must survive. So leaving takes back all breakpoints and watches first and lets the program run for a moment while the debugger still listens: a report that comes too late would end it. The app leaves it too when its window closes (`main.rs`).
 - **Addresses:** Windows loads a program somewhere else each time. `debug.rs` translates: the page shows the addresses of the file, and values are the real ones.
 
 ## How the page works

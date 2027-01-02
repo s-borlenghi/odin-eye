@@ -1204,5 +1204,21 @@
   "This is no condition, for example rcx == 5 or u32[rsp+8] > 100.": "Esto no es una condición, por ejemplo rcx == 5 o u32[rsp+8] > 100.",
   "always": "siempre",
   "reading, writing": "lectura, escritura",
-  "writing": "escritura"
+  "writing": "escritura",
+  "Choose a running program": "Elegir un programa en ejecución",
+  "Do not join": "No unirse",
+  "Join {name}?": "¿Unirse a {name}?",
+  "Join": "Unirse",
+  "Leave": "Dejar",
+  "Odin Eye opens the file of the program. On the page Debugger you can then join the program itself.": "Odin Eye abre el archivo del programa. En la página Depurador puedes unirte después al programa.",
+  "Running programs": "Programas en ejecución",
+  "Save your work in this program first: a wrong change can make it crash. Online games often forbid debuggers and can lock your account.": "Guarda primero tu trabajo en este programa: un cambio incorrecto puede hacer que falle. Los juegos en línea a menudo prohíben los depuradores y pueden bloquear tu cuenta.",
+  "The debugger has joined, and the whole program stands still. Look at the calls at the right to see what it was doing. Then set breakpoints, or let it run.": "El depurador se ha unido y todo el programa está detenido. Mira las llamadas a la derecha para ver qué estaba haciendo. Después pon puntos de interrupción o déjalo seguir.",
+  "The debugger has left the program. It runs on without it.": "El depurador ha dejado el programa, que sigue sin él.",
+  "The program runs already. The debugger stops it, and can then change it and let it run on. When you leave it or close Odin Eye, it runs on alone.": "El programa ya se está ejecutando. El depurador lo detiene, y después puede cambiarlo y dejarlo seguir. Cuando lo dejas o cierras Odin Eye, sigue solo.",
+  "The program runs on without the debugger.": "El programa sigue sin el depurador.",
+  "This program does not run any more.": "Este programa ya no se está ejecutando.",
+  "This program runs already. The debugger can join it:": "Este programa ya se está ejecutando. El depurador puede unirse:",
+  "The program cannot be joined: {reason}": "No es posible unirse al programa: {reason}",
+  "The program runs already? Open its file, or choose it on the start page under \"Choose a running program\". On this page press \"Join\". With \"Leave\" it runs on as if nothing had happened.": "¿El programa ya se está ejecutando? Abre su archivo, o elígelo en la página de inicio con \"Elegir un programa en ejecución\". En esta página pulsa \"Unirse\". Con \"Dejar\" sigue como si nada hubiera pasado."
 }

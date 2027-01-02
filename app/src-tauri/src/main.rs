@@ -17,6 +17,8 @@ mod values;
 mod versions;
 mod views;
 
+use tauri::Manager;
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -54,6 +56,10 @@ fn main() {
             commands::move_debugger,
             commands::pause_debugger,
             commands::stop_debugger,
+            commands::list_processes,
+            commands::read_copies,
+            commands::join_debugger,
+            commands::leave_debugger,
             commands::set_breakpoint,
             commands::read_breakpoints,
             commands::show_thread,
@@ -68,6 +74,11 @@ fn main() {
             commands::set_condition,
             commands::open_site,
         ])
-        .run(tauri::generate_context!())
-        .expect("the window could not be opened");
+        .build(tauri::generate_context!())
+        .expect("the window could not be opened")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                app.state::<session::State>().close();
+            }
+        });
 }
